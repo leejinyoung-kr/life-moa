@@ -8,10 +8,13 @@ FROM base AS deps
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
 COPY frontend/package.json ./frontend/
 COPY backend/package.json ./backend/
+# 패키지 토큰은 설치가 끝나면 같은 RUN 안에서 지운다 — 남겨 두면 deps 이후 단계 레이어 · 빌드 캐시에 토큰이 남는다
+# (runtime 은 base 에서 새로 시작해 원래도 들어가지 않는다)
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     --mount=type=secret,id=npm_read_token \
     pnpm config set "//npm.pkg.github.com/:_authToken" "$(cat /run/secrets/npm_read_token)" \
-    && pnpm install --frozen-lockfile
+    && pnpm install --frozen-lockfile \
+    && pnpm config delete "//npm.pkg.github.com/:_authToken"
 
 FROM deps AS prepare
 COPY frontend ./frontend
