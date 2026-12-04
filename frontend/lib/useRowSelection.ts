@@ -2,15 +2,21 @@
 
 import { useState } from 'react';
 
+// 고른 것 중 지금 보이는 행만 — 검색 조건 · 페이지가 바뀌어 안 보이게 된 선택은 일괄 삭제 대상에서 뺀다
+export function visibleSelection<T>(picked: Set<T>, ids: T[]): Set<T> {
+  return new Set(ids.filter((id) => picked.has(id)));
+}
+
 // 행 다중선택 상태 — 체크박스 단건 토글/전체선택/해제 공통 로직.
 // id 타입은 number(보통) 또는 string(예: 휴지통의 합성 key) 모두 지원.
-// ids 는 현재 화면에 보이는 행들의 id 배열 (보통 paged.map((r) => r.id)).
+// ids 는 현재 화면에 보이는 행들의 id 배열 (보통 paged.map((r) => r.id)). selected 는 그중 고른 것만 돌려준다
 export function useRowSelection<T = number>(ids: T[]) {
-  const [selected, setSelected] = useState<Set<T>>(new Set());
+  const [picked, setSelected] = useState<Set<T>>(new Set());
+  const selected = visibleSelection(picked, ids);
 
   function toggle(id: T) {
     setSelected((prev) => {
-      const next = new Set(prev);
+      const next = visibleSelection(prev, ids);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;

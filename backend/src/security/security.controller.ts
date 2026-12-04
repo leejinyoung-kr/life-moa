@@ -34,14 +34,14 @@ export class SecurityController {
   // 로그인 세션 목록
   @Get('sessions')
   sessions(@CurrentUser() user: AuthUser) {
-    return this.service.sessions(user.id);
+    return this.service.sessions(user.id, user.sid);
   }
 
-  // 전체 세션 로그아웃 (현재 기기 제외) — 남용 방지로 분당 10회 제한
+  // 전체 세션 로그아웃 (요청 기기 제외) — 남용 방지로 분당 10회 제한
   @Post('sessions/revoke-all')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   revokeAll(@CurrentUser() user: AuthUser, @Client() client: ClientInfo) {
-    return this.service.revokeAll(user.id, client);
+    return this.service.revokeAll(user.id, user.sid, client);
   }
 
   // 단일 세션 로그아웃/차단
@@ -51,7 +51,7 @@ export class SecurityController {
     @Param('id', ParseIntPipe) id: number,
     @Client() client: ClientInfo,
   ) {
-    return this.service.revokeSession(user.id, id, client);
+    return this.service.revokeSession(user.id, id, user.sid, client);
   }
 
   // 최근 보관함 열람 기록
@@ -73,8 +73,9 @@ export class SecurityController {
     return this.vault.setup(user.id, dto.password, dto.timeoutMin ?? 5);
   }
 
-  // 마스터 잠금 해제(비활성화)
+  // 마스터 잠금 해제(비활성화) — 같은 마스터 비번을 검사하므로 unlock 과 같이 분당 5회 제한
   @Post('vault/disable')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   vaultDisable(
     @CurrentUser() user: AuthUser,
     @Body() dto: VaultPasswordDto,

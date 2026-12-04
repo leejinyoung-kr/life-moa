@@ -1,12 +1,12 @@
 import { SavingType } from '@prisma/client';
 import {
-  IsDateString,
   IsEnum,
   IsNumber,
   IsOptional,
   IsString,
   MaxLength,
 } from 'class-validator';
+import { IsDay } from '../../common/is-day.validator';
 
 export class CreateSavingDto {
   // 코드 관리 bank code (ADR 0009)
@@ -31,12 +31,13 @@ export class CreateSavingDto {
   @IsNumber()
   monthlyAmount?: number;
 
-  @IsDateString()
+  @IsDay()
   startDate: string;
 
+  // 만기일 — 수정에서 null 이면 지운다
   @IsOptional()
-  @IsDateString()
-  maturityDate?: string;
+  @IsDay()
+  maturityDate?: string | null;
 
   // 현재 잔액(원) — 신규 가입 직후 0 가능, 선택값(미입력 시 0)
   @IsOptional()

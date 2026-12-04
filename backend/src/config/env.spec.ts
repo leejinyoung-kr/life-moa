@@ -98,6 +98,16 @@ describe('환경변수 스키마 (config/env)', () => {
     ]);
   });
 
+  // 공백뿐인 B2 값은 배포 전 점검을 통과하고 부팅(StorageService)에서야 실패했다
+  it('B2 필수 값이 공백뿐이면 실패한다', () => {
+    const problems = problemsOf({
+      ...validSource(),
+      B2_KEY_ID: '   ',
+      B2_BUCKET_NAME: ' ',
+    });
+    expect(problems.map((p) => p.key)).toEqual(['B2_KEY_ID', 'B2_BUCKET_NAME']);
+  });
+
   it('용도별 JWT 시크릿이 같으면 실패한다', () => {
     const source = validSource();
     source.JWT_VAULT_SECRET = source.JWT_SECRET;

@@ -26,7 +26,10 @@ export class RecurringCronService {
 
     for (const u of users) {
       try {
-        txCount += await this.transactionService.materializeRecurring(u.id);
+        const r = await this.transactionService.materializeRecurring(u.id);
+        txCount += r.created;
+        // 설정별 원인은 materializeRecurring 이 시스템 로그에 남겼다 — 여기선 실패한 사용자로만 센다
+        if (r.failed) txFailed += 1;
       } catch (err) {
         txFailed += 1;
         this.logger.error(

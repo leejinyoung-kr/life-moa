@@ -19,7 +19,7 @@ export class ExportService {
     private crypto: CryptoService,
   ) {}
 
-  // 계정 보관함 JSON 백업 — 비밀번호/TOTP 는 평문으로 풀지 않고 암호문으로 담는다.
+  // 계정 보관함 JSON 백업 — 비밀번호/TOTP/백업코드는 평문으로 풀지 않고 암호문으로 담는다.
   // 저장 암호문은 사용자 id 문맥에 묶여 있어(DB 를 다시 만들면 id 가 바뀜) 계정 이메일 문맥으로 다시 감싼다
   // → 같은 계정으로, 이 서버의 암호화 키가 남아 있는 동안 복원된다(import.service)
   async credentialsJson(user: AuthUser, client?: ClientInfo) {
@@ -40,7 +40,7 @@ export class ExportService {
       );
     return {
       exportedAt: new Date().toISOString(),
-      note: '비밀번호/TOTP 는 AES-256-GCM 암호문입니다. 같은 계정(이메일)으로, 이 서버의 암호화 키가 남아 있는 동안만 복원됩니다.',
+      note: '비밀번호/TOTP/백업코드는 AES-256-GCM 암호문입니다. 같은 계정(이메일)으로, 이 서버의 암호화 키가 남아 있는 동안만 복원됩니다.',
       count: rows.length,
       credentials: rows.map((c) => ({
         name: c.name,
@@ -49,6 +49,9 @@ export class ExportService {
         username: c.username,
         password_enc: rewrap(c.password_enc, 'credential.password_enc'),
         totp_enc: c.totp_enc ? rewrap(c.totp_enc, 'credential.totp_enc') : null,
+        backup_codes_enc: c.backup_codes_enc
+          ? rewrap(c.backup_codes_enc, 'credential.backup_codes_enc')
+          : null,
         memo: c.memo,
         createdAt: c.created_at.toISOString(),
       })),

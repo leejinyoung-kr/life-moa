@@ -69,8 +69,14 @@ export class PrismaOutboxStore extends OutboxStore {
 
     const claimed: OutboxPending[] = [];
     for (const row of candidates) {
+      // 읽은 값 그대로일 때만 — 그사이 다른 프로세스가 실패로 재시도를 미뤘으면 attempts · available_at 이 바뀌어 건너뛴다
       const { count } = await this.prisma.outboxMessage.updateMany({
-        where: { id: row.id, status: 'pending' },
+        where: {
+          id: row.id,
+          status: 'pending',
+          attempts: row.attempts,
+          available_at: { lte: now },
+        },
         data: { status: 'sending', claimed_until: claimUntil },
       });
       if (count !== 1) continue; // 다른 프로세스가 먼저 가져갔다

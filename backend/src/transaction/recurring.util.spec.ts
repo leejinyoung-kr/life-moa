@@ -6,6 +6,8 @@ import {
   monthRange,
   toDateStr,
   isWeekday,
+  markOf,
+  occurrences,
   type RRule,
 } from './recurring.util';
 
@@ -135,6 +137,49 @@ describe('recurring.util', () => {
       expect(toDateStr(nthOccurrence(base, daily, 1))).toBe('2026-06-02'); // 화
       expect(toDateStr(nthOccurrence(base, daily, 4))).toBe('2026-06-05'); // 금
     });
+  });
+
+  describe('occurrences', () => {
+    const take = (base: Date, rule: RRule, n: number) => {
+      const out: string[] = [];
+      for (const o of occurrences(base, rule)) {
+        out.push(`${toDateStr(o.date)}@${o.period}`);
+        if (out.length >= n) break;
+      }
+      return out;
+    };
+
+    // 예전에는 보정된 날짜로 회차 키를 만들어 1월(1일)과 2월(1월 30일로 당겨짐)이 같은 '2026-01' 이 되어 2월이 빠졌다
+    it('monthly 주말 앞당김 — 회차 키는 보정 전 기준월', () => {
+      const base = utc(2026, 0, 1);
+      expect(
+        take(base, { cycle: 'monthly', day: 1, weekendAdjust: 'before' }, 2),
+      ).toEqual(['2026-01-01@2026-01', '2026-01-30@2026-02']);
+    });
+
+    // 예전에는 시작일이 주말이어도 첫 회차를 그날로 만들었다
+    it('daily(평일) 시작일이 토요일이면 첫 회차는 월요일', () => {
+      const base = utc(2026, 11, 5); // 2026-12-05 = 토
+      expect(take(base, { cycle: 'daily', day: 0 }, 2)).toEqual([
+        '2026-12-07@2026-12-07',
+        '2026-12-08@2026-12-08',
+      ]);
+    });
+
+    it('시작일보다 이른 회차는 내지 않는다', () => {
+      const base = utc(2026, 0, 20);
+      expect(take(base, { cycle: 'monthly', day: 15 }, 1)).toEqual([
+        '2026-02-15@2026-02',
+      ]);
+    });
+  });
+
+  describe('markOf — 처리 기준선', () => {
+    it('날짜 형식은 그 날짜', () =>
+      expect(toDateStr(markOf('2026-03-15')!)).toBe('2026-03-15'));
+    it('옛 월 형식(YYYY-MM)은 그 달 말일', () =>
+      expect(toDateStr(markOf('2026-02')!)).toBe('2026-02-28'));
+    it('없으면 null', () => expect(markOf(null)).toBeNull());
   });
 
   describe('monthRange', () => {

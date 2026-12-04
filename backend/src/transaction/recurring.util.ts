@@ -62,8 +62,9 @@ export function nthOccurrence(base: Date, rule: RRule, i: number): Date {
   const m = base.getUTCMonth();
   const day = rule.day || base.getUTCDate();
   if (rule.cycle === 'daily') {
-    // 평일(월~금)만 카운트 — 시작일 다음날부터 i번째 평일
+    // 평일(월~금)만 카운트 — 0번째는 시작일부터 첫 평일(시작일이 주말이면 다음 월요일), 그 뒤 i번째 평일
     const d = new Date(base);
+    while (!isWeekday(d)) d.setUTCDate(d.getUTCDate() + 1);
     let remaining = i;
     while (remaining > 0) {
       d.setUTCDate(d.getUTCDate() + 1);
@@ -83,6 +84,61 @@ export function nthOccurrence(base: Date, rule: RRule, i: number): Date {
     return monthlyDate(y + i, month, day, rule.weekendAdjust);
   }
   return monthlyDate(y, m + i, day, rule.weekendAdjust); // monthly
+}
+
+// 회차를 날짜순으로 끝없이 낸다 — 날짜는 주말 보정 뒤 실행일, period 는 회차 키(월간·연간은 보정 전 기준월, 주간·일간은 실행일).
+// 시작일보다 이른 회차는 건너뛴다. 부르는 쪽이 날짜가 지나면 멈춘다
+export function* occurrences(
+  base: Date,
+  rule: RRule,
+): Generator<{ date: Date; period: string }> {
+  if (rule.cycle === 'daily') {
+    // 회차마다 처음부터 세면 느려서 하루씩 나아간다
+    const d = new Date(base);
+    for (;;) {
+      if (isWeekday(d)) yield { date: new Date(d), period: toDateStr(d) };
+      d.setUTCDate(d.getUTCDate() + 1);
+    }
+  }
+  for (let i = 0; ; i++) {
+    const date = nthOccurrence(base, rule, i);
+    if (date < base) continue;
+    let period: string;
+    if (rule.cycle === 'weekly') period = toDateStr(date);
+    else {
+      const y = base.getUTCFullYear();
+      const nominal =
+        rule.cycle === 'yearly'
+          ? new Date(
+              Date.UTC(
+                y + i,
+                rule.month ? rule.month - 1 : base.getUTCMonth(),
+                1,
+              ),
+            )
+          : new Date(Date.UTC(y, base.getUTCMonth() + i, 1));
+      period = periodOf(nominal, rule.cycle);
+    }
+    yield { date, period };
+  }
+}
+
+// 설정의 last_period(마지막으로 만든 회차) → 처리 기준선 날짜. 이 날짜까지의 회차는 다시 만들지 않는다.
+// 지금은 실행일(YYYY-MM-DD)을 적는다. 옛 형식(월 YYYY-MM · 연 YYYY)은 그 기간의 마지막 날로 본다
+// 기준선이 새 형식(실제로 만든 실행일 YYYY-MM-DD)인지 — 옛 형식(월 · 연)은 그 기간 끝날로 어림한 값이다
+export function isDayMark(lastPeriod: string | null | undefined): boolean {
+  return !!lastPeriod && /^\d{4}-\d{2}-\d{2}$/.test(lastPeriod);
+}
+
+export function markOf(lastPeriod: string | null | undefined): Date | null {
+  if (!lastPeriod) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(lastPeriod))
+    return new Date(`${lastPeriod}T00:00:00.000Z`);
+  const ym = /^(\d{4})-(\d{2})$/.exec(lastPeriod);
+  if (ym) return new Date(Date.UTC(Number(ym[1]), Number(ym[2]), 0));
+  const y = /^(\d{4})$/.exec(lastPeriod);
+  if (y) return new Date(Date.UTC(Number(y[1]), 11, 31));
+  return null;
 }
 
 // 'YYYY-MM' → 해당 월 [시작, 다음달 시작) 범위

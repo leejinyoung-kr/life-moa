@@ -66,11 +66,11 @@ export const envShape = {
   // 로그인 허용 이메일 — 비면 부팅 실패. 빈 리스트가 "전체 허용"으로 조용히 바뀌는 것을 막는다
   ALLOWED_EMAILS: csv(z.email().toLowerCase()),
 
-  // 파일 보관함 (Backblaze B2, S3 호환)
-  B2_KEY_ID: z.string(),
-  B2_APPLICATION_KEY: z.string(),
-  B2_BUCKET_NAME: z.string(),
-  B2_BUCKET_REGION: z.string(),
+  // 파일 보관함 (Backblaze B2, S3 호환) — 공백뿐인 값은 StorageService 가 부팅에서 거부하므로 배포 전 점검에서도 막는다
+  B2_KEY_ID: z.string().trim().min(1),
+  B2_APPLICATION_KEY: z.string().trim().min(1),
+  B2_BUCKET_NAME: z.string().trim().min(1),
+  B2_BUCKET_REGION: z.string().trim().min(1),
   B2_ENDPOINT: z.url(),
 
   // 공휴일 API — 미설정이면 캘린더 공휴일 표시만 꺼진다

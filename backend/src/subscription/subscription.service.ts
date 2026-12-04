@@ -112,14 +112,13 @@ export class SubscriptionService {
       ? await this.exchangeRate.getExchangeRate('USD', 'KRW')
       : 1;
 
-    const monthlyTotal = Math.round(
-      billing.reduce(
-        (sum, r) =>
-          sum +
-          toMonthly(r.amount.toNumber(), r.cycle, r.currency, usdToKrwRate),
-        0,
-      ),
+    // 월 · 연 합계는 각각 반올림 전 값에서 — 반올림한 월 합계에 12를 곱하면 연 구독료가 몇 원씩 틀어진다
+    const monthlyRaw = billing.reduce(
+      (sum, r) =>
+        sum + toMonthly(r.amount.toNumber(), r.cycle, r.currency, usdToKrwRate),
+      0,
     );
+    const monthlyTotal = Math.round(monthlyRaw);
 
     // 다음 결제 임박 — 오늘(KST) 이후 가장 가까운 결제일
     const today = kstToday();
@@ -149,7 +148,7 @@ export class SubscriptionService {
 
     return {
       monthlyTotal,
-      yearlyTotal: monthlyTotal * 12,
+      yearlyTotal: Math.round(monthlyRaw * 12),
       activeCount: billing.length,
       nextPayment: upcoming ? { days: nextDays, name: upcoming.name } : null,
       trial,
@@ -226,8 +225,14 @@ export class SubscriptionService {
         billing_day: dateChanged ? billingDay : undefined,
         pay_method: dto.payMethod,
         auto_ledger: dto.autoLedger,
-        last_used_at: dto.lastUsedAt ? new Date(dto.lastUsedAt) : undefined,
-        memo: dto.memo,
+        // null 은 지우기, 보내지 않으면 그대로
+        last_used_at:
+          dto.lastUsedAt === null
+            ? null
+            : dto.lastUsedAt
+              ? new Date(dto.lastUsedAt)
+              : undefined,
+        memo: dto.memo === undefined ? undefined : dto.memo || null, // '' 는 지우기
       },
     });
     return this.toDto(updated);

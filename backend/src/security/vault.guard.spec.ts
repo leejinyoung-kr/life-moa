@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { ExecutionContext, HttpException, HttpStatus } from '@nestjs/common';
 import { VaultGuard } from './vault.guard';
 import { VaultService } from './vault.service';
@@ -101,21 +102,39 @@ describe('VaultGuard', () => {
     await expect(promise).rejects.toMatchObject({ status: HttpStatus.LOCKED });
   });
 
+  // 잠금해제 토큰은 발급 때의 잠금 설정 판(저장 해시에서 뽑은 값)을 싣는다
+  const HASH = 'aa:bb';
+  const V = createHash('sha256').update(HASH).digest('hex').slice(0, 16);
+
   it('잠금 활성 + 본인 vault 토큰이면 통과시킨다', async () => {
     prisma.userSettings.findUnique.mockResolvedValue({
       master_lock_enabled: true,
+      master_lock_hash: HASH,
     });
-    jwt.verify.mockReturnValue({ sub: 1, type: 'vault' });
+    jwt.verify.mockReturnValue({ sub: 1, type: 'vault', v: V });
     await expect(
       guard().canActivate(ctx({ id: 1 }, { 'x-vault-token': 'tok' })),
     ).resolves.toBe(true);
   });
 
+  it('잠금 활성 + 판이 다른(비번 바꾸기 전) 토큰이면 -> 423 LOCKED', async () => {
+    prisma.userSettings.findUnique.mockResolvedValue({
+      master_lock_enabled: true,
+      master_lock_hash: HASH,
+    });
+    jwt.verify.mockReturnValue({ sub: 1, type: 'vault', v: 'old' });
+    const promise = guard().canActivate(
+      ctx({ id: 1 }, { 'x-vault-token': 'tok' }),
+    );
+    await expect(promise).rejects.toMatchObject({ status: HttpStatus.LOCKED });
+  });
+
   it('헤더가 배열로 전달되어도 첫 번째 값을 토큰으로 사용한다', async () => {
     prisma.userSettings.findUnique.mockResolvedValue({
       master_lock_enabled: true,
+      master_lock_hash: HASH,
     });
-    jwt.verify.mockReturnValue({ sub: 1, type: 'vault' });
+    jwt.verify.mockReturnValue({ sub: 1, type: 'vault', v: V });
     await expect(
       guard().canActivate(
         ctx({ id: 1 }, { 'x-vault-token': ['tok', 'extra'] }),

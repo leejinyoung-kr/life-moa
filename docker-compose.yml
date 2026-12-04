@@ -18,6 +18,8 @@ services:
     env_file:
       - backend/.env
     environment:
+      # env_file 에 development · test 가 남아 있어도 덮는다 — 그대로 두면 Swagger · 개발 로그인이 열린다
+      NODE_ENV: production
       # backend/.env 는 호스트 기준(localhost:13306)이라 컨테이너 값으로 덮는다. 전용 사용자 lifemoa — 비밀번호는 infra/.env 의 LIFEMOA_DB_PASSWORD
       DATABASE_URL: "mysql://lifemoa:${DB_PASSWORD}@mariadb:3306/lifemoa?timezone=+09:00"
       BACKUP_DIR: /app/backend/backups

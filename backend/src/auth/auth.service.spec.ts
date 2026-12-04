@@ -25,7 +25,12 @@ describe('AuthService', () => {
       sendLoginCode: jest.fn().mockResolvedValue(true),
     };
     prisma = {
-      user: { upsert: jest.fn(), findUnique: jest.fn(), delete: jest.fn() },
+      user: {
+        upsert: jest.fn(),
+        findUnique: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
+      },
       loginSession: {
         count: jest.fn(),
         findFirst: jest.fn(),
@@ -85,7 +90,10 @@ describe('AuthService', () => {
         revoked_at: new Date(),
         replaced_by: null,
       });
-      prisma.user.findUnique.mockResolvedValue({ id: 1 });
+      prisma.user.findUnique.mockResolvedValue({
+        id: 1,
+        email: 'tester@example.com',
+      });
       await expect(svc().refresh('x')).rejects.toThrow(UnauthorizedException);
       expect(prisma.loginSession.updateMany).not.toHaveBeenCalled();
       expect(accessLog.log).not.toHaveBeenCalled();
@@ -114,7 +122,7 @@ describe('AuthService', () => {
       prisma.user.findUnique.mockResolvedValue({
         id: 7,
         google_id: 'g',
-        email: 'e',
+        email: 'tester@example.com',
         name: 'n',
         picture: 'p',
       });
@@ -143,13 +151,39 @@ describe('AuthService', () => {
       expect(prisma.refreshToken.create.mock.calls[0][0].data.jti).toBe(
         replacedBy,
       );
+      // 새 access 에도 같은 세션 id 를 싣는다 — 보안 화면이 「이 기기」 를 가린다
+      expect(jwt.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'access', sid: 9 }),
+        expect.anything(),
+      );
+    });
+
+    // 허용 목록에서 뺀 이메일이 남은 갱신 토큰으로 계속 들어오지 못하게 한다
+    it('허용 목록에 없는 계정이면 그 토큰을 폐기하고 Unauthorized', async () => {
+      jwt.verify.mockReturnValue({ sub: 7, jti: 'old-jti', type: 'refresh' });
+      prisma.refreshToken.findUnique.mockResolvedValue({
+        id: 1,
+        user_id: 7,
+        session_id: 9,
+        revoked_at: null,
+      });
+      prisma.user.findUnique.mockResolvedValue({
+        id: 7,
+        email: 'removed@example.com',
+      });
+      await expect(svc().refresh('x')).rejects.toThrow(UnauthorizedException);
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { id: 1, revoked_at: null },
+        data: { revoked_at: expect.any(Date) },
+      });
+      expect(prisma.refreshToken.create).not.toHaveBeenCalled();
     });
 
     describe('회전된 옛 토큰 재사용', () => {
       const user = {
         id: 7,
         google_id: 'g',
-        email: 'e',
+        email: 'tester@example.com',
         name: 'n',
         picture: 'p',
       };
@@ -307,7 +341,7 @@ describe('AuthService', () => {
       prisma.user.findUnique.mockResolvedValue({
         id: 7,
         google_id: 'g',
-        email: 'e',
+        email: 'tester@example.com',
         name: 'n',
         picture: 'p',
       });
@@ -395,26 +429,49 @@ describe('AuthService', () => {
       expect(prisma.pushSubscription.deleteMany).not.toHaveBeenCalled();
     });
 
-    it('검증 실패해도 decode 결과의 jti 로 폐기 시도', async () => {
+    // 서명 없는 디코드 결과로 폐기하면 jti 만 아는 사람이 남의 로그아웃을 일으킬 수 있다
+    it('서명 검증에 실패하면 서버 상태를 바꾸지 않는다', async () => {
       jwt.verify.mockImplementation(() => {
-        throw new Error('expired');
+        throw new Error('invalid signature');
       });
-      jwt.decode.mockReturnValue({ jti: 'expired-jti' });
+      jwt.decode.mockReturnValue({ jti: 'forged-jti' });
+      await svc().logout('x');
+      expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+      expect(prisma.pushSubscription.deleteMany).not.toHaveBeenCalled();
+    });
+
+    // 다른 탭의 갱신이 먼저 회전시킨 뒤 옛 쿠키로 로그아웃해도 이어 받은 새 토큰까지 끊는다
+    it('회전으로 이어 받은 새 토큰도 따라가며 폐기한다', async () => {
+      jwt.verify.mockReturnValue({ jti: 'old' });
+      prisma.refreshToken.findUnique.mockImplementation(
+        ({ where }: { where: { jti: string } }) =>
+          Promise.resolve(
+            where.jti === 'old'
+              ? { session_id: 9, replaced_by: 'new' }
+              : { session_id: 9, replaced_by: null },
+          ),
+      );
       await svc().logout('x');
       expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { jti: 'expired-jti', revoked_at: null },
-        }),
+        expect.objectContaining({ where: { jti: 'old', revoked_at: null } }),
+      );
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { jti: 'new', revoked_at: null } }),
       );
     });
   });
 
   describe('login', () => {
-    const gUser = { googleId: 'g1', email: 'e', name: 'n', picture: 'p' };
+    const gUser = {
+      googleId: 'g1',
+      email: 'tester@example.com',
+      name: 'n',
+      picture: 'p',
+    };
     const user = {
       id: 3,
       google_id: 'g1',
-      email: 'e',
+      email: 'tester@example.com',
       name: 'n',
       picture: 'p',
     };
@@ -470,6 +527,32 @@ describe('AuthService', () => {
       );
     });
 
+    // 이메일 코드로 먼저 만든 계정(google_id 없음)에 구글로 들어오면 새 행을 만들다 이메일 고유 제약에 걸렸다
+    it('이메일로 먼저 만든 계정이면 구글 계정을 그 행에 잇는다', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 3,
+        google_id: null,
+        email: 'tester@example.com',
+      });
+      prisma.user.upsert.mockResolvedValue(user);
+      await svc().login(gUser);
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 3 },
+        data: { google_id: 'g1' },
+      });
+    });
+
+    it('이미 다른 구글 계정과 이어진 행은 건드리지 않는다', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 3,
+        google_id: 'other',
+        email: 'tester@example.com',
+      });
+      prisma.user.upsert.mockResolvedValue(user);
+      await svc().login(gUser);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
     it('동일 기기 재로그인 → 기존 세션 갱신, create 없음', async () => {
       prisma.user.upsert.mockResolvedValue(user);
       prisma.loginSession.count.mockResolvedValue(1);
@@ -484,6 +567,11 @@ describe('AuthService', () => {
           data: expect.objectContaining({ session_id: 99 }),
         }),
       );
+      // is_current 는 「마지막 로그인 기기」 라 요청 기기를 가리지 못한다 — access 에 세션 id 를 싣는다
+      expect(jwt.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'access', sid: 99 }),
+        expect.anything(),
+      );
     });
   });
 
@@ -491,11 +579,16 @@ describe('AuthService', () => {
   describe('토큰 시크릿 분리 (실제 JwtService)', () => {
     const ACCESS_SECRET = env.JWT_SECRET;
     const REFRESH_SECRET = env.JWT_REFRESH_SECRET;
-    const gUser = { googleId: 'g1', email: 'e', name: 'n', picture: 'p' };
+    const gUser = {
+      googleId: 'g1',
+      email: 'tester@example.com',
+      name: 'n',
+      picture: 'p',
+    };
     const user = {
       id: 3,
       google_id: 'g1',
-      email: 'e',
+      email: 'tester@example.com',
       name: 'n',
       picture: 'p',
     };

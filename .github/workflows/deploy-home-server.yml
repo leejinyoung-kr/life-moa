@@ -10,6 +10,11 @@ on:
       - 'docker-compose.demo.yml'
       - 'tailscale/**'
       - 'nginx/**'
+      # 두 Dockerfile 이 같이 복사하는 루트 빌드 입력 — 의존성 보안 오버라이드만 바꿔도 배포한다
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.dockerignore'
       - '.github/workflows/deploy-home-server.yml'
   # 코드 변경 없이 서버 .env 만 바꿨을 때(암호화 키 교체 등) 같은 점검을 거쳐 다시 배포한다.
   # 수동 실행은 before 가 없어 diff 가 비므로 backend·frontend 를 둘 다 빌드한다
@@ -54,10 +59,12 @@ jobs:
             # bash -e 라 diff 실패가 대입에서 스크립트를 끝내지 않도록 || true (수동 실행은 BEFORE_SHA 가 비어 git 이 128 로 실패)
             CHANGED=$(git diff --name-only "$BEFORE_SHA" "$AFTER_SHA" 2>/dev/null || true)
             SERVICES=""
-            if [ -z "$CHANGED" ] || echo "$CHANGED" | grep -qE '^(backend/|docker-compose\.yml)'; then
+            # 루트 빌드 입력(package.json · pnpm-lock · pnpm-workspace · .dockerignore)이 바뀌면 둘 다 다시 빌드한다
+            COMMON='^(docker-compose\.yml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.dockerignore)$'
+            if [ -z "$CHANGED" ] || echo "$CHANGED" | grep -qE '^backend/' || echo "$CHANGED" | grep -qE "$COMMON"; then
               SERVICES="$SERVICES backend"
             fi
-            if [ -z "$CHANGED" ] || echo "$CHANGED" | grep -qE '^(frontend/|docker-compose\.yml)'; then
+            if [ -z "$CHANGED" ] || echo "$CHANGED" | grep -qE '^frontend/' || echo "$CHANGED" | grep -qE "$COMMON"; then
               SERVICES="$SERVICES frontend"
             fi
             echo "changed files: $CHANGED"

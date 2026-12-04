@@ -16,16 +16,23 @@ export interface RestoreResult {
   errors: string[];
 }
 
-// 백업 JSON 의 계정 1건 형태 (export.credentialsJson 과 대응)
-interface BackupCredential {
-  name?: string;
-  url?: string | null;
-  category?: string;
-  username?: string;
-  password_enc?: string;
-  totp_enc?: string | null;
-  memo?: string | null;
-}
+// 백업 JSON 의 계정 1건에서 읽는 칸 (export.credentialsJson 과 대응) — 업로드 내용이라 타입은 행마다 확인한다
+const TEXT_FIELDS = [
+  'name',
+  'url',
+  'category',
+  'username',
+  'password_enc',
+  'totp_enc',
+  'backup_codes_enc',
+  'memo',
+] as const;
+type BackupCredential = Partial<
+  Record<(typeof TEXT_FIELDS)[number], string | null>
+>;
+
+// credential 열 한도(schema.prisma) — 넘는 행은 저장 전에 막아 뒤쪽에서 실패하지 않게 한다
+const MAX_LEN = { name: 100, url: 300, category: 50, username: 200, memo: 300 };
 
 @Injectable()
 export class ImportService {
@@ -69,18 +76,18 @@ export class ImportService {
     }
 
     // { credentials: [...] } 또는 배열 자체 허용
-    const list: BackupCredential[] = Array.isArray(parsed)
-      ? (parsed as BackupCredential[])
-      : ((parsed as { credentials?: BackupCredential[] })?.credentials ?? []);
+    const list: unknown = Array.isArray(parsed)
+      ? parsed
+      : (parsed as { credentials?: unknown } | null)?.credentials;
     if (!Array.isArray(list) || list.length === 0) {
       throw new BadRequestException(
         '복원할 계정 데이터가 없습니다. (credentials 배열 필요)',
       );
     }
 
-    // 기존 계정 (name|username) 집합 — 반복 업로드 시 중복 삽입 방지(멱등성)
+    // 기존 계정 (name|username) 집합 — 반복 업로드 시 중복 삽입 방지(멱등성). 지운 계정은 백업에서 되살릴 수 있게 뺀다
     const existing = await this.prisma.credential.findMany({
-      where: { user_id: user.id },
+      where: { user_id: user.id, deleted_at: null },
       select: { name: true, username: true },
     });
     const seen = new Set(existing.map((e) => `${e.name} ${e.username}`));
@@ -89,7 +96,13 @@ export class ImportService {
     const errors: string[] = [];
     let skipped = 0;
 
-    list.forEach((c, i) => {
+    list.forEach((raw: unknown, i) => {
+      const c = this.readRow(raw);
+      if (!c) {
+        errors.push(`${i + 1}행: 형식 오류 (객체 · 글자 값이 아님)`);
+        skipped++;
+        return;
+      }
       const name = c.name?.trim();
       const username = c.username?.trim();
       const enc = c.password_enc;
@@ -97,11 +110,23 @@ export class ImportService {
         skipped++;
         return;
       }
-      const row = `${i + 1}행 '${name}'`;
-      // 암호문 형식 검증 — 평문/손상 데이터 차단. 2FA 가 깨졌을 때 조용히 빼면 2FA 없이 복원되므로 행 전체를 오류로 본다
+      const row = `${i + 1}행 '${name.slice(0, 50)}'`;
+      const url = c.url || null;
+      const category = c.category || '기타';
+      const memo = c.memo || null;
+      const tooLong = Object.entries({ name, url, category, username, memo })
+        .filter(([k, v]) => v && v.length > MAX_LEN[k as keyof typeof MAX_LEN])
+        .map(([k]) => k);
+      if (tooLong.length) {
+        errors.push(`${row}: 너무 긴 값 (${tooLong.join(', ')})`);
+        skipped++;
+        return;
+      }
+      // 암호문 형식 검증 — 평문/손상 데이터 차단. 2FA · 백업코드가 깨졌을 때 조용히 빼면 그것 없이 복원되므로 행 전체를 오류로 본다
       if (
         !readCipherHeader(enc) ||
-        (c.totp_enc && !readCipherHeader(c.totp_enc))
+        (c.totp_enc && !readCipherHeader(c.totp_enc)) ||
+        (c.backup_codes_enc && !readCipherHeader(c.backup_codes_enc))
       ) {
         errors.push(`${row}: 암호문 형식 오류 (동일 백업 파일인지 확인)`);
         skipped++;
@@ -117,7 +142,14 @@ export class ImportService {
       const totp = c.totp_enc
         ? this.unwrap(c.totp_enc, 'credential.totp_enc', user)
         : null;
-      if (password === null || (c.totp_enc && totp === null)) {
+      const codes = c.backup_codes_enc
+        ? this.unwrap(c.backup_codes_enc, 'credential.backup_codes_enc', user)
+        : null;
+      if (
+        password === null ||
+        (c.totp_enc && totp === null) ||
+        (c.backup_codes_enc && codes === null)
+      ) {
         errors.push(
           `${row}: 복호화 실패 — 다른 계정의 백업이거나 백업에 쓰인 키가 이 서버에 없음`,
         );
@@ -125,34 +157,50 @@ export class ImportService {
         return;
       }
       seen.add(dedupKey);
+      const seal = (plain: string | null, field: CipherField) =>
+        plain === null
+          ? null
+          : this.crypto.encrypt(plain, cipherContext(field, user.id));
       valid.push({
         user_id: user.id,
         name,
-        url: c.url || null,
-        category: c.category || '기타',
+        url,
+        category,
         username,
         password_enc: this.crypto.encrypt(
           password,
           cipherContext('credential.password_enc', user.id),
         ),
-        totp_enc:
-          totp === null
-            ? null
-            : this.crypto.encrypt(
-                totp,
-                cipherContext('credential.totp_enc', user.id),
-              ),
+        totp_enc: seal(totp, 'credential.totp_enc'),
+        backup_codes_enc: seal(codes, 'credential.backup_codes_enc'),
         password_changed_at: new Date(),
-        memo: c.memo || null,
+        memo,
       });
     });
 
+    // 묶음마다 따로 저장하면 뒤 묶음이 실패할 때 앞 묶음만 남는다 — 한 트랜잭션으로 넣는다
     const CHUNK = 500;
-    for (let i = 0; i < valid.length; i += CHUNK) {
-      await this.prisma.credential.createMany({
-        data: valid.slice(i, i + CHUNK),
+    if (valid.length) {
+      await this.prisma.$transaction(async (tx) => {
+        for (let i = 0; i < valid.length; i += CHUNK) {
+          await tx.credential.createMany({ data: valid.slice(i, i + CHUNK) });
+        }
       });
     }
     return { imported: valid.length, skipped, errors };
+  }
+
+  // 업로드한 행 하나를 읽는다 — 객체가 아니거나 칸 값이 글자 · null 이 아니면 null
+  private readRow(raw: unknown): BackupCredential | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const obj = raw as Record<string, unknown>;
+    const row: BackupCredential = {};
+    for (const k of TEXT_FIELDS) {
+      const v = obj[k];
+      if (v === undefined || v === null) continue;
+      if (typeof v !== 'string') return null;
+      row[k] = v;
+    }
+    return row;
   }
 }

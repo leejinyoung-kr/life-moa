@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApiQuery } from '@/lib/query';
+import { RECENT_SEARCH_KEY } from '@/lib/signout';
 import { IconClock, IconKey, IconSearch, IconWon } from './icons';
 
 type SearchType = 'tx' | 'cred';
@@ -28,8 +29,8 @@ const FILTERS: { key: SearchType | 'all'; label: string }[] = [
   { key: 'cred', label: '계정' },
 ];
 
-// 최근 검색어 (localStorage, 최대 6개)
-const RECENT_KEY = 'll_recent_search';
+// 최근 검색어 (localStorage, 최대 6개) — 로그아웃 때 지운다(leaveToLogin)
+const RECENT_KEY = RECENT_SEARCH_KEY;
 function loadRecent(): string[] {
   if (typeof window === 'undefined') return [];
   try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]') as string[]; } catch { return []; }

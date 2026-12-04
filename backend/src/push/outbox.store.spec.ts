@@ -115,8 +115,14 @@ describe('PrismaOutboxStore', () => {
         maxAttempts: 5,
       },
     ]);
+    // 읽은 뒤 다른 프로세스가 실패로 재시도를 미뤘으면(available_at · attempts 바뀜) 가져가지 않는다
     expect(prisma.outboxMessage.updateMany).toHaveBeenCalledWith({
-      where: { id: 3, status: 'pending' },
+      where: {
+        id: 3,
+        status: 'pending',
+        attempts: 1,
+        available_at: { lte: now },
+      },
       data: { status: 'sending', claimed_until: claimUntil },
     });
   });

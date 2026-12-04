@@ -83,6 +83,41 @@ describe('CalendarService', () => {
     });
   });
 
+  // 일시정지 구독은 결제가 없는데 캘린더에 결제 일정으로 나왔다
+  it('구독 결제 일정에서 일시정지 구독은 뺀다', async () => {
+    prisma.subscription = { findMany: jest.fn(async () => []) };
+    prisma.saving = { findMany: jest.fn(async () => []) };
+
+    await (svc() as any).virtualEvents(1);
+
+    expect(prisma.subscription.findMany.mock.calls[0][0].where).toMatchObject({
+      status: { not: 'paused' },
+    });
+  });
+
+  // 대시보드는 원본 날짜가 오늘 이후인 일정만 봐서, 지난달 시작한 매주 일정의 이번 주 회차가 빠졌다
+  it('내 일정 다가오는 회차 — 반복 일정은 다음 회차로, 가까운 순 limit 건', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-27T03:00:00Z')); // KST 10-27
+    prisma.calendarEvent.findMany.mockResolvedValue([
+      row({ id: 1, title: '다음 달 한 번', date: d('2026-11-20') }),
+      row({
+        id: 2,
+        title: '지난달부터 매주',
+        date: d('2026-09-29'),
+        recur_freq: 'weekly',
+      }),
+      row({ id: 3, title: '모레 한 번', date: d('2026-10-29') }),
+    ]);
+
+    const res = await svc().upcomingOwnEvents(1, 2);
+
+    expect(res).toEqual([
+      { type: 'task', title: '지난달부터 매주', date: '2026-10-27' },
+      { type: 'task', title: '모레 한 번', date: '2026-10-29' },
+    ]);
+    jest.useRealTimers();
+  });
+
   describe('notifyTargetsOn', () => {
     it('알림을 켠 일정만, 반복 일정은 그날 회차가 있을 때만 돌려준다', async () => {
       prisma.calendarEvent.findMany.mockResolvedValue([
@@ -114,6 +149,38 @@ describe('CalendarService', () => {
         '3주 전부터 매주',
         '매월 27일',
       ]);
+      const where = prisma.calendarEvent.findMany.mock.calls[0][0].where;
+      expect(where).toBeDefined();
+    });
+
+    // 예전에는 첫 회차부터 1,000번만 세어, 2000년에 시작한 매주 일정(약 1,400주)이 오늘 회차를 놓쳤다
+    it('오래전에 시작한 반복 일정도 오늘 회차를 찾는다', async () => {
+      prisma.calendarEvent.findMany.mockResolvedValue([
+        row({
+          id: 5,
+          title: '2000년부터 매주 화요일',
+          date: d('2000-01-04'),
+          recur_freq: 'weekly',
+        }),
+        row({
+          id: 6,
+          title: '1990년부터 매월 27일',
+          date: d('1990-01-27'),
+          recur_freq: 'monthly',
+        }),
+      ]);
+
+      const res = await svc().notifyTargetsOn(1, d('2026-10-27'));
+
+      expect(res.map((e) => e.title)).toEqual([
+        '2000년부터 매주 화요일',
+        '1990년부터 매월 27일',
+      ]);
+    });
+
+    it('알림 대상 조회 조건', async () => {
+      prisma.calendarEvent.findMany.mockResolvedValue([]);
+      await svc().notifyTargetsOn(1, d('2026-10-27'));
       const where = prisma.calendarEvent.findMany.mock.calls[0][0].where;
       expect(where).toMatchObject({
         user_id: 1,

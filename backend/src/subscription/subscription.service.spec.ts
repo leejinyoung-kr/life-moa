@@ -60,6 +60,14 @@ describe('SubscriptionService.summary', () => {
     expect(res.monthlyTotal).toBe(24000);
     expect(res.yearlyTotal).toBe(24000 * 12);
   });
+
+  // 예전에는 월 환산액(7,417)을 반올림한 뒤 12를 곱해 89,004원이 나왔다
+  it('연 구독료 합계는 반올림 전 월 환산액으로 계산한다', async () => {
+    row({ amount: 89000, cycle: 'yearly' });
+    const res = await svc().summary(1);
+    expect(res.monthlyTotal).toBe(7417);
+    expect(res.yearlyTotal).toBe(89000);
+  });
 });
 
 // update() 의 일시정지 해제 — 쉬는 동안 지난 결제일이 가계부에 자동 등록되지 않게 오늘 이후로 넘긴다
@@ -122,5 +130,20 @@ describe('SubscriptionService.update (일시정지 해제)', () => {
       nextPaymentDate: '2026-07-21',
     });
     expect(res.nextPaymentDate).toBe('2026-07-21');
+  });
+
+  it('메모를 빈 문자열로 보내면 지운다(null)', async () => {
+    current.memo = '옛 메모';
+    await svc().update(1, 1, { memo: '' });
+    expect(prisma.subscription.update.mock.calls[0][0].data.memo).toBeNull();
+  });
+
+  // 예전에는 null 을 「보내지 않음」 과 똑같이 봐서 한번 넣은 사용일을 비울 수 없었다
+  it('마지막 사용일을 null 로 보내면 지운다', async () => {
+    current.last_used_at = d('2026-10-01');
+    await svc().update(1, 1, { lastUsedAt: null });
+    expect(
+      prisma.subscription.update.mock.calls[0][0].data.last_used_at,
+    ).toBeNull();
   });
 });

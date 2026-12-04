@@ -17,6 +17,8 @@ jest.mock('@aws-sdk/s3-request-presigner', () => ({
   getSignedUrl: jest.fn().mockResolvedValue('https://signed.example/url'),
 }));
 
+import { EventEmitter } from 'events';
+import { PassThrough } from 'stream';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { StorageService } from '@leejinyoung-kr/core-storage';
 import { FileService } from './file.service';
@@ -127,6 +129,17 @@ describe('FileService', () => {
       const file = baseFile({ mimetype: 'text/plain', originalname: 'a.txt' });
       const out = await svc().upload(1, file);
       expect(out.mimeType).toBe('text/plain');
+    });
+  });
+
+  describe('업로드 — 같은 내용 재사용', () => {
+    // B2 는 처음 올린 Content-Type 으로 응답한다 — MIME 이 다른 행이 같은 원본을 가리키면 미리보기 판정과 실제 응답이 어긋난다
+    it('같은 해시라도 MIME 이 같은 파일만 원본을 재사용한다', async () => {
+      const file = baseFile({ mimetype: 'text/plain', originalname: 'a.txt' });
+      await svc().upload(1, file);
+      expect(prisma.storageFile.findFirst).toHaveBeenCalledWith({
+        where: expect.objectContaining({ mime_type: 'text/plain' }),
+      });
     });
   });
 
@@ -465,6 +478,66 @@ describe('FileService', () => {
       ).not.toThrow();
     });
   });
+
+  describe('streamZip — 원본 스트림 오류', () => {
+    const realFetch = global.fetch;
+    afterEach(() => {
+      global.fetch = realFetch;
+    });
+
+    // archiver 가짜 — 진짜처럼 원본을 pipe 만 하고 원본의 오류는 넘기지 않는다
+    class FakeArchive extends EventEmitter {
+      pipe() {}
+      abort() {}
+      append(source: NodeJS.ReadableStream) {
+        const sink = new PassThrough();
+        sink.resume();
+        source.pipe(sink);
+        source.on('end', () => this.emit('entry'));
+      }
+      finalize() {
+        return Promise.resolve();
+      }
+    }
+    const zipSvc = () => {
+      const s = svc();
+      (s as any).loadArchiver = () =>
+        Promise.resolve({ ZipArchive: FakeArchive });
+      return s;
+    };
+
+    // 예전에는 B2 본문이 받다가 끊기면 원본 스트림의 'error' 를 아무도 듣지 않아 프로세스가 죽었다
+    it('B2 본문이 끊기면 처리되지 않은 오류 대신 실패로 돌려준다', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        body: new ReadableStream({
+          start(c) {
+            c.error(new Error('연결 끊김'));
+          },
+        }),
+      });
+      const out = new PassThrough();
+      out.resume();
+      await expect(
+        zipSvc().streamZip(
+          1,
+          [
+            {
+              path: 'a.txt',
+              name: 'a.txt',
+              objectKey: 'k1',
+              mimeType: 'text/plain',
+              createdAt: new Date(),
+            },
+          ],
+          out,
+        ),
+      ).rejects.toThrow('연결 끊김');
+      expect(sysLog.error).toHaveBeenCalled();
+    });
+  });
+
   describe('clear — 비우기', () => {
     const file = (id: number, folder_id: number | null, size = 100) => ({
       id,
@@ -548,5 +621,20 @@ describe('FileService', () => {
         purgedObjects: 3,
       });
     });
+  });
+
+  // 예전에는 계정 삭제가 끝난 뒤 정리 조회가 실패하면 그 오류가 응답으로 나가, 이미 지운 계정을 「삭제 실패」 로 보였다
+  it('계정 삭제 뒤 원본 정리가 실패해도 던지지 않고, 남은 키를 시스템 로그에 적는다', async () => {
+    prisma.storageFile.findMany = jest
+      .fn()
+      .mockRejectedValue(new Error('db down'));
+    sysLog.error.mockClear();
+
+    await expect(svc().purgeObjects(1, ['users/1/a.pdf'])).resolves.toBe(0);
+    expect(sysLog.error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ keys: ['users/1/a.pdf'] }),
+      }),
+    );
   });
 });

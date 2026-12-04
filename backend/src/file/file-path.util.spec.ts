@@ -71,4 +71,16 @@ describe('file-path.util', () => {
       '영수증/b.jpg',
     ]);
   });
+
+  // 같은 자리에 「보험」 폴더와 「보험」 파일이 있으면 ZIP 에서 한 경로가 파일이자 폴더가 되어 풀 때 하나가 빠진다
+  it('zipPaths 는 폴더 경로와 겹치는 파일 이름에 번호를 붙인다', () => {
+    const files = [
+      { id: 20, name: '보험', folder_id: null },
+      { id: 21, name: 'a.pdf', folder_id: 1 },
+    ];
+    expect([...zipPaths(byId, null, files).values()]).toEqual([
+      '보험 (2)',
+      '보험/a.pdf',
+    ]);
+  });
 });

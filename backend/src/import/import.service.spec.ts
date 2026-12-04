@@ -38,6 +38,7 @@ describe('ImportService (계정 복원)', () => {
         return { count: data.length };
       }),
     },
+    $transaction: jest.fn((fn: (tx: any) => Promise<unknown>) => fn(prisma)),
   };
   const svc = (c: CryptoService = crypto) => new ImportService(prisma, c);
   const buf = (obj: any) => Buffer.from(JSON.stringify(obj), 'utf8');
@@ -236,5 +237,73 @@ describe('ImportService (계정 복원)', () => {
     );
     expect(res.imported).toBe(1);
     expect(res.skipped).toBe(1);
+  });
+
+  // 예전에는 지운 계정까지 중복으로 봐서 백업에서 되살릴 수 없었다
+  it('지운 계정은 중복 판정에 넣지 않는다', async () => {
+    await svc().restoreCredentials(
+      me,
+      buf([{ name: 'A', username: 'u', password_enc: backup('x') }]),
+    );
+    expect(prisma.credential.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { user_id: 1, deleted_at: null },
+      }),
+    );
+  });
+
+  // 예전에는 null · 숫자 행에서 .trim() 이 터져 500 이 났다
+  it('객체가 아니거나 글자가 아닌 값은 행 오류로 돌려준다', async () => {
+    const res = await svc().restoreCredentials(
+      me,
+      buf([
+        null,
+        7,
+        { name: 123, username: 'u', password_enc: backup('x') },
+        { name: 'OK', username: 'u', password_enc: backup('x') },
+      ]),
+    );
+    expect(res.imported).toBe(1);
+    expect(res.skipped).toBe(3);
+    expect(res.errors).toHaveLength(3);
+  });
+
+  // 열 한도를 넘는 값이 뒤쪽 묶음에 있으면 앞 묶음만 저장된 채 실패했다
+  it('열 한도를 넘는 값은 행 오류로 막고, 저장은 한 트랜잭션으로 한다', async () => {
+    const res = await svc().restoreCredentials(
+      me,
+      buf([
+        { name: 'x'.repeat(101), username: 'u', password_enc: backup('x') },
+        { name: 'OK', username: 'u', password_enc: backup('x') },
+      ]),
+    );
+    expect(res.imported).toBe(1);
+    expect(res.errors[0]).toContain('1행');
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  // 예전에는 백업 · 복원 둘 다 백업코드를 빠뜨려 아무 경고 없이 사라졌다
+  it('2FA 백업코드도 복원한다', async () => {
+    const codes = JSON.stringify(['AAAA-BBBB']);
+    await svc().restoreCredentials(
+      me,
+      buf([
+        {
+          name: 'A',
+          username: 'u',
+          password_enc: backup('x'),
+          backup_codes_enc: crypto.encrypt(
+            codes,
+            exportContext('credential.backup_codes_enc', me.email),
+          ),
+        },
+      ]),
+    );
+    expect(
+      crypto.decrypt(
+        created[0].backup_codes_enc,
+        cipherContext('credential.backup_codes_enc', me.id),
+      ),
+    ).toBe(codes);
   });
 });

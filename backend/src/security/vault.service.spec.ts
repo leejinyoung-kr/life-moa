@@ -1,4 +1,9 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { VaultService } from './vault.service';
 
 // 마스터 잠금 비번 해시(scrypt)·잠금해제 토큰 발급 로직 회귀 테스트.
@@ -48,9 +53,26 @@ describe('VaultService (마스터 잠금)', () => {
     expect(res.expiresIn).toBe(600); // 10분 = 600초
     // access 와 구분되는 type — Bearer 로 넣어도 JwtStrategy 가 거부하게
     expect(jwt.sign).toHaveBeenCalledWith(
-      { sub: 1, type: 'vault' },
+      expect.objectContaining({ sub: 1, type: 'vault' }),
       { expiresIn: 600 },
     );
+  });
+
+  // 예전에는 비번을 바꾸거나 껐다 켜도 옛 비번으로 받은 토큰이 만료까지 통과했다
+  it('마스터 비번을 바꾸면 그 전에 받은 잠금해제 토큰은 거부된다', async () => {
+    const s = new VaultService(
+      prisma,
+      new JwtService({ secret: 'vault-test-secret-0123456789abcdef' }),
+      accessLog,
+    );
+    await s.setup(1, 'master-pw', 10);
+    const { token } = await s.unlock(1, 'master-pw');
+    await expect(s.assertUnlocked(1, token)).resolves.toBeUndefined();
+
+    await s.setup(1, 'new-master-pw', 10);
+    await expect(s.assertUnlocked(1, token)).rejects.toThrow(HttpException);
+    const fresh = (await s.unlock(1, 'new-master-pw')).token;
+    await expect(s.assertUnlocked(1, fresh)).resolves.toBeUndefined();
   });
 
   it('unlock: 틀린 비번 거부', async () => {

@@ -29,6 +29,63 @@ const EXPORT_COLUMNS: { header: string; key: string; width: number }[] = [
 ];
 const REQUIRED_HEADERS = ['서비스명', '카테고리', '아이디', '비밀번호'];
 
+// 엑셀 가져오기 행 상한 — 행 번호만 큰 드문 파일이 마지막 행 번호까지 도는 것을 막는다
+const IMPORT_MAX_ROWS = 5000;
+
+type TotpOptions = NonNullable<Parameters<typeof authenticator.clone>[0]>;
+const TOTP_ALGORITHMS: Record<string, TotpOptions['algorithm']> = {
+  SHA1: 'sha1' as TotpOptions['algorithm'],
+  SHA256: 'sha256' as TotpOptions['algorithm'],
+  SHA512: 'sha512' as TotpOptions['algorithm'],
+};
+
+// 저장된 2FA 값(시크릿 그대로 또는 otpauth:// URI) → 시크릿 + 생성 설정. HOTP · 지원하지 않는 설정은 틀린 코드를 보이지 않게 400
+function parseTotp(raw: string): {
+  secret: string;
+  step: number;
+  digits: number;
+  algorithm: TotpOptions['algorithm'];
+} {
+  const value = raw.trim();
+  const invalid = () =>
+    new BadRequestException('지원하지 않는 2FA 설정입니다.');
+  let secret = value;
+  let step = 30;
+  let digits = 6;
+  let algorithm = TOTP_ALGORITHMS.SHA1;
+  if (/^otpauth:\/\//i.test(value)) {
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      throw invalid();
+    }
+    if (url.hostname.toLowerCase() !== 'totp') throw invalid();
+    const q = url.searchParams;
+    secret = q.get('secret') ?? '';
+    if (q.has('period')) step = Number(q.get('period'));
+    if (q.has('digits')) digits = Number(q.get('digits'));
+    if (q.has('algorithm')) {
+      algorithm = TOTP_ALGORITHMS[(q.get('algorithm') ?? '').toUpperCase()];
+    }
+    // 주기 하한 15초 — 상세 창이 회차마다 코드를 다시 받으므로, 더 짧으면 열람 횟수 제한(분당 20회)에 걸린다
+    if (
+      !Number.isInteger(step) ||
+      step < 15 ||
+      step > 300 ||
+      ![6, 7, 8].includes(digits) ||
+      !algorithm
+    )
+      throw invalid();
+  }
+  return {
+    secret: secret.replace(/\s/g, '').toUpperCase(),
+    step,
+    digits,
+    algorithm,
+  };
+}
+
 // 헤더 라벨 정규화 ('서비스명*' → '서비스명')
 function normalizeHeader(s: string): string {
   return s.replace(/\*/g, '').trim();
@@ -183,19 +240,18 @@ export class CredentialService {
       { type: 'credential', id, name: row.name },
       client,
     );
-    let secret = this.crypto
-      .decrypt(row.totp_enc, cipherContext('credential.totp_enc', row.user_id))
-      .trim();
-    if (secret.startsWith('otpauth://')) {
-      const m = /[?&]secret=([^&]+)/i.exec(secret);
-      if (m) secret = decodeURIComponent(m[1]);
-    }
-    secret = secret.replace(/\s/g, '').toUpperCase();
+    const { secret, step, digits, algorithm } = parseTotp(
+      this.crypto.decrypt(
+        row.totp_enc,
+        cipherContext('credential.totp_enc', row.user_id),
+      ),
+    );
     try {
+      const otp = authenticator.clone({ step, digits, algorithm });
       return {
-        code: authenticator.generate(secret),
-        period: 30,
-        remaining: authenticator.timeRemaining(),
+        code: otp.generate(secret),
+        period: step,
+        remaining: otp.timeRemaining(),
       };
     } catch {
       throw new BadRequestException('유효하지 않은 2FA 시크릿입니다.');
@@ -364,9 +420,15 @@ export class CredentialService {
     const missing = REQUIRED_HEADERS.filter((h) => !colOf[h]);
     if (missing.length)
       throw new BadRequestException(`양식 헤더 누락: ${missing.join(', ')}`);
+    if (ws.rowCount > IMPORT_MAX_ROWS + 1)
+      throw new BadRequestException(
+        `한 번에 ${IMPORT_MAX_ROWS}행까지 가져올 수 있습니다.`,
+      );
 
-    const cell = (row: ExcelJS.Row, h: string) =>
-      colOf[h] ? String(row.getCell(colOf[h]).text ?? '').trim() : '';
+    // 원문 그대로 — 비밀번호는 앞뒤 공백도 값의 일부라 이것으로 읽는다(내보내기도 그대로 쓴다)
+    const rawCell = (row: ExcelJS.Row, h: string) =>
+      colOf[h] ? String(row.getCell(colOf[h]).text ?? '') : '';
+    const cell = (row: ExcelJS.Row, h: string) => rawCell(row, h).trim();
 
     const valid: Prisma.CredentialCreateManyInput[] = [];
     const errors: { row: number; message: string }[] = [];
@@ -376,14 +438,15 @@ export class CredentialService {
       const name = cell(row, '서비스명');
       const category = cell(row, '카테고리');
       const username = cell(row, '아이디');
-      const password = cell(row, '비밀번호');
-      if (!name && !category && !username && !password) continue; // 빈 행
+      const password = rawCell(row, '비밀번호');
+      const hasPassword = password.trim() !== '';
+      if (!name && !category && !username && !hasPassword) continue; // 빈 행
 
       const bad: string[] = [];
       if (!name) bad.push('서비스명');
       if (!category) bad.push('카테고리');
       if (!username) bad.push('아이디');
-      if (!password) bad.push('비밀번호');
+      if (!hasPassword) bad.push('비밀번호');
       if (bad.length) {
         errors.push({ row: r, message: `${bad.join(', ')} 값 오류` });
         continue;

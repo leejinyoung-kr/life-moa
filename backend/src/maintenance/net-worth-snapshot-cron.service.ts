@@ -30,24 +30,21 @@ export class NetWorthSnapshotCronService {
     let ok = 0;
     for (const u of users) {
       try {
-        const summary = await this.assetService.summary(u.id);
-        // cash_total은 summary()의 델타 계산 기준점이 되므로 전체 재집계로 정확히 저장 — 뒤늦은 거래 수정도 여기서 자연 치유됨
+        // 총자산 · cash_total 모두 그 달 말까지의 현금으로 — 1일 새벽에 등록된 지난달 말 결제도 둘에 똑같이 들어간다
         // total_debt: 부채(자산관리) 기능 제거 이후로는 항상 0 — 과거 스냅샷의 기록값은 그대로 유지
-        const cashTotal = await this.assetService.cashTotalForSnapshot(
-          u.id,
-          month,
-        );
+        const { cashTotal, totalAssets } =
+          await this.assetService.snapshotTotals(u.id, month);
         await this.prisma.netWorthSnapshot.upsert({
           where: { user_id_month: { user_id: u.id, month } },
           create: {
             user_id: u.id,
             month,
-            total_assets: summary.totalAssets,
+            total_assets: totalAssets,
             total_debt: 0,
             cash_total: cashTotal,
           },
           update: {
-            total_assets: summary.totalAssets,
+            total_assets: totalAssets,
             total_debt: 0,
             cash_total: cashTotal,
           },

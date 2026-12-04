@@ -20,5 +20,7 @@ import { SystemLogModule } from '../system-log/system-log.module';
   ],
   controllers: [FileController],
   providers: [FileService],
+  // 계정 삭제(AuthController)가 B2 원본 정리에 쓴다
+  exports: [FileService],
 })
 export class FileModule {}

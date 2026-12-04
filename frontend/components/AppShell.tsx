@@ -7,7 +7,6 @@
  * 모든 인증 페이지(대시보드 등)가 이 셸로 콘텐츠를 감싼다.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
 import BottomNav from './BottomNav';
@@ -16,6 +15,8 @@ import VaultUnlockModal from './VaultUnlockModal';
 import DemoBand from './DemoBand';
 import { api } from '@/lib/api';
 import { resetPushSync, syncPushSubscription } from '@/lib/push';
+import { leaveToLogin } from '@/lib/signout';
+import { notify } from '@/lib/toast';
 
 interface AppShellProps {
   /** 현재 경로 (메뉴 선택 표시) */
@@ -29,18 +30,23 @@ interface AppShellProps {
 }
 
 export default function AppShell({ activePath, onLogout, bare, children }: AppShellProps) {
-  const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
   const closeMore = useCallback(() => setMoreOpen(false), []);
 
   // 로그인한 화면에 들어오면 이 기기의 푸시 구독을 지금 세션에 다시 묶는다
   useEffect(() => { void syncPushSubscription(); }, []);
 
-  // 기본 로그아웃 — 서버 refresh 쿠키 + 로컬 토큰 제거 후 로그인 페이지로. onLogout 지정 시 그것을 우선
+  // 기본 로그아웃 — 서버 refresh 쿠키 + 로컬 토큰 제거 후 로그인 페이지를 새로 연다(이전 계정 캐시를 버린다). onLogout 지정 시 그것을 우선.
+  // 서버가 쿠키를 못 지웠으면 머문다 — 로그인 화면으로 가도 남은 쿠키로 다시 들어오게 된다
   const handleLogout = onLogout ?? (async () => {
-    await api.logout();
+    try {
+      await api.logout();
+    } catch (e) {
+      notify.error(`${(e as Error).message} 다시 시도하세요.`);
+      return;
+    }
     resetPushSync();
-    router.push('/login');
+    leaveToLogin();
   });
 
   return (

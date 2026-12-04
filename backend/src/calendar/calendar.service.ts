@@ -46,6 +46,30 @@ function addPeriod(
   );
 }
 
+// from 바로 전 회차 번호(0 이상) — 오래전에 시작한 반복 일정도 첫 회차부터 세지 않고 조회 기간 근처에서 센다.
+// 월/년은 말일 클램프로 하루 이틀 당겨질 수 있어 한 회차 앞에서 시작한다
+function firstIndexNear(
+  base: Date,
+  freq: 'weekly' | 'monthly' | 'yearly',
+  from: Date,
+): number {
+  if (from <= base) return 0;
+  if (freq === 'weekly')
+    return Math.floor(
+      (from.getTime() - base.getTime()) / (7 * 24 * 60 * 60 * 1000),
+    );
+  const months =
+    (from.getUTCFullYear() - base.getUTCFullYear()) * 12 +
+    (from.getUTCMonth() - base.getUTCMonth());
+  return Math.max(
+    0,
+    (freq === 'yearly' ? Math.floor(months / 12) : months) - 1,
+  );
+}
+
+// 조회 기간 근처부터 볼 최대 회차 수 — 몇 년치 기간도 넉넉히 덮는다
+const OCCURRENCE_SCAN_MAX = 1000;
+
 // 음력(lunarMonth/lunarDay) → 특정 lunarYear 기준 양력 날짜. 변환 불가(윤달 없는 해 등)면 null
 function lunarToSolar(
   lunarYear: number,
@@ -145,7 +169,8 @@ function occurrencesInRange(
     );
   }
   const dates: Date[] = [];
-  for (let n = 0; n < 1000; n++) {
+  const start = firstIndexNear(base, freq, range.gte);
+  for (let n = start; n < start + OCCURRENCE_SCAN_MAX; n++) {
     const occ = addPeriod(base, freq, n);
     if (occ >= range.lt || (until && occ > until)) break;
     if (occ >= range.gte) dates.push(occ);
@@ -175,7 +200,8 @@ function nextOccurrenceOnOrAfter(
       from,
     );
   }
-  for (let n = 0; n < 1000; n++) {
+  const start = firstIndexNear(base, freq, from);
+  for (let n = start; n < start + OCCURRENCE_SCAN_MAX; n++) {
     const occ = addPeriod(base, freq, n);
     if (until && occ > until) return null;
     if (occ >= from) return occ;
@@ -287,6 +313,7 @@ export class CalendarService {
         where: {
           user_id: userId,
           deleted_at: null,
+          status: { not: 'paused' }, // 일시정지는 결제가 없다
           ...(dateFilter ? { next_payment_date: dateFilter } : {}),
         },
         select: {
@@ -389,6 +416,43 @@ export class CalendarService {
     return this.toHolidayDtos(holidays);
   }
 
+  // 내 일정(실제 행)의 오늘 이후 회차 — 반복 일정은 다음 발생일 1건으로. 다가오는 일정 · 대시보드가 같이 쓴다
+  private async ownUpcoming(
+    userId: number,
+    today: Date,
+  ): Promise<CalEventDto[]> {
+    const rows = await this.prisma.calendarEvent.findMany({
+      where: {
+        user_id: userId,
+        deleted_at: null,
+        OR: [
+          { recur_freq: 'none', date: { gte: today } },
+          {
+            recur_freq: { not: 'none' },
+            OR: [{ recur_until: null }, { recur_until: { gte: today } }],
+          },
+        ],
+      },
+      orderBy: { date: 'asc' },
+    });
+    return rows
+      .map((r) => {
+        const occ =
+          r.recur_freq === 'none' ? r.date : nextOccurrenceOnOrAfter(r, today);
+        return occ ? this.toDto(r, occ) : null;
+      })
+      .filter((d): d is CalEventDto => d !== null);
+  }
+
+  // 대시보드용 — 내 일정의 다가오는 회차를 가까운 순 limit 건 (구독 · 예적금 · 공휴일 제외)
+  async upcomingOwnEvents(userId: number, limit: number) {
+    const list = await this.ownUpcoming(userId, kstToday());
+    return list
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
+      .slice(0, limit)
+      .map((e) => ({ type: e.type, title: e.title, date: e.date }));
+  }
+
   // 다가오는 일정 — 오늘 이후 가까운 순(반복 일정은 다음 발생일 1건). 실제 + 가상 합산 후 limit 적용
   async upcoming(userId: number, limit = 5) {
     const today = kstToday();
@@ -401,21 +465,8 @@ export class CalendarService {
       ),
     );
 
-    const [rows, virtual, holidays] = await Promise.all([
-      this.prisma.calendarEvent.findMany({
-        where: {
-          user_id: userId,
-          deleted_at: null,
-          OR: [
-            { recur_freq: 'none', date: { gte: today } },
-            {
-              recur_freq: { not: 'none' },
-              OR: [{ recur_until: null }, { recur_until: { gte: today } }],
-            },
-          ],
-        },
-        orderBy: { date: 'asc' },
-      }),
+    const [upcomingRows, virtual, holidays] = await Promise.all([
+      this.ownUpcoming(userId, today),
       this.virtualEvents(userId, { gte: today }),
       this.holidaysForRange(userId, { gte: today, lt: oneYearLater }),
     ]);
@@ -426,14 +477,6 @@ export class CalendarService {
         (new Date(ev.date).getTime() - today.getTime()) / (24 * 60 * 60 * 1000),
       ),
     });
-
-    const upcomingRows = rows
-      .map((r) => {
-        const occ =
-          r.recur_freq === 'none' ? r.date : nextOccurrenceOnOrAfter(r, today);
-        return occ ? this.toDto(r, occ) : null;
-      })
-      .filter((d): d is CalEventDto => d !== null);
 
     return [
       ...upcomingRows.map(addDays),

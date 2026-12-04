@@ -305,7 +305,8 @@ function SavingsModal({ state, savingCats, bankCats: allBanks, onClose, onSaved 
         bank, name, type,
         interestRate: interestRate ? Number(interestRate) : undefined,
         monthlyAmount: monthlyAmount ? Number(monthlyAmount) : undefined,
-        startDate, maturityDate: maturityDate || undefined,
+        // 비운 만기일은 null 로 보내야 서버가 지운다(undefined 는 「그대로」)
+        startDate, maturityDate: maturityDate || null,
         balance: balance ? Number(balance) : undefined,
         memo: memo || undefined,
       };

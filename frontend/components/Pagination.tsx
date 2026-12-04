@@ -6,6 +6,7 @@
  * - LimitSelect: 상단 오른쪽에 배치하는 "n개씩 보기" 선택박스
  */
 
+import { useEffect } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 const LIMIT_OPTIONS = [10, 20, 30];
@@ -25,6 +26,11 @@ interface PaginationProps {
 }
 
 export default function Pagination({ page, totalPages, totalItems, onPageChange }: PaginationProps) {
+  // 마지막 쪽의 마지막 항목을 지워 쪽 수가 줄면 남은 마지막 쪽으로 옮긴다 — 그대로 두면 빈 쪽을 보는데 이동 버튼도 숨는다
+  useEffect(() => {
+    if (totalItems > 0 && totalPages >= 1 && page > totalPages) onPageChange(totalPages);
+  }, [page, totalPages, totalItems, onPageChange]);
+
   if (totalItems === 0 || totalPages <= 1) return null;
 
   const pages = buildPageRange(page, totalPages);

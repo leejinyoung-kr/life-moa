@@ -9,18 +9,29 @@ import { DEFAULT_CATEGORIES } from './settings.defaults';
 export class SettingsService {
   constructor(private prisma: PrismaService) {}
 
-  // 설정 행 조회, 없으면 기본값으로 생성 (1:1 보장)
+  // 설정 행 조회, 없으면 기본값으로 생성 (1:1 보장). 처음 여는 요청이 겹쳐 유니크 충돌(P2002)이 나면 먼저 만든 행을 읽는다
   private async getOrCreate(userId: number): Promise<UserSettings> {
     const existing = await this.prisma.userSettings.findUnique({
       where: { user_id: userId },
     });
     if (existing) return existing;
-    return this.prisma.userSettings.create({
-      data: {
-        user_id: userId,
-        categories: DEFAULT_CATEGORIES,
-      },
-    });
+    try {
+      return await this.prisma.userSettings.create({
+        data: {
+          user_id: userId,
+          categories: DEFAULT_CATEGORIES,
+        },
+      });
+    } catch (e) {
+      if (
+        !(e instanceof Prisma.PrismaClientKnownRequestError) ||
+        e.code !== 'P2002'
+      )
+        throw e;
+      return this.prisma.userSettings.findUniqueOrThrow({
+        where: { user_id: userId },
+      });
+    }
   }
 
   // 구글 계정과 연결됐는지 — 이메일 인증코드로만 만든 계정은 google_id 가 없다

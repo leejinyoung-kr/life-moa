@@ -1,16 +1,16 @@
 import { CalEventType, CalRecurFreq } from '@prisma/client';
 import {
   IsBoolean,
-  IsDateString,
   IsEnum,
   IsOptional,
   IsString,
   MaxLength,
 } from 'class-validator';
+import { IsDay } from '../../common/is-day.validator';
 
 export class CreateEventDto {
   // 일정 날짜 (YYYY-MM-DD, 양력 — 날짜 선택기로 고른 실제 날짜). 음력 일정(isLunar=true)이면 서버가 이 날짜의 음력 월/일/윤달여부를 계산해 함께 저장한다.
-  @IsDateString()
+  @IsDay()
   date: string;
 
   @IsEnum(CalEventType)
@@ -37,7 +37,7 @@ export class CreateEventDto {
 
   // 반복 종료일 (YYYY-MM-DD, 없으면 무기한)
   @IsOptional()
-  @IsDateString()
+  @IsDay()
   recurUntil?: string;
 
   // 당일 오전 9시 알림(푸시) 여부 (없으면 받지 않음)

@@ -5,13 +5,13 @@ import {
 } from '@prisma/client';
 import {
   IsBoolean,
-  IsDateString,
   IsEnum,
   IsNumber,
   IsOptional,
   IsString,
   MaxLength,
 } from 'class-validator';
+import { IsDay } from '../../common/is-day.validator';
 
 export class CreateSubscriptionDto {
   @IsString()
@@ -40,7 +40,7 @@ export class CreateSubscriptionDto {
   status?: SubscriptionStatus;
 
   // 다음 결제일 (YYYY-MM-DD)
-  @IsDateString()
+  @IsDay()
   nextPaymentDate: string;
 
   // 코드 관리 pay_method code (ADR 0009)
@@ -53,10 +53,10 @@ export class CreateSubscriptionDto {
   @IsBoolean()
   autoLedger?: boolean;
 
-  // 마지막 사용일 (YYYY-MM-DD)
+  // 마지막 사용일 (YYYY-MM-DD) — 수정에서 null 이면 지운다
   @IsOptional()
-  @IsDateString()
-  lastUsedAt?: string;
+  @IsDay()
+  lastUsedAt?: string | null;
 
   @IsOptional()
   @IsString()

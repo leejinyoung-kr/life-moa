@@ -398,7 +398,8 @@ function SubscriptionModal({ state, subCats, payCats, onClose, onSaved }: { stat
       const payload = {
         name, category: chosenCategory, amount: Number(amount), currency, cycle, status,
         nextPaymentDate, payMethod: chosenPay, autoLedger,
-        lastUsedAt: lastUsedAt || undefined, memo: memo || undefined,
+        // 비운 날짜는 null 로 보내야 서버가 지운다(undefined 는 「그대로」)
+        lastUsedAt: lastUsedAt || null, memo: state.mode === 'edit' ? memo : memo || undefined,
       };
       if (state.mode === 'edit' && e) await api.put(`/subscriptions/${e.id}`, payload);
       else await api.post('/subscriptions', payload);

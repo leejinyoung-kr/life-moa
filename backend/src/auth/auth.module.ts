@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { AuthModule as CoreAuthModule } from '@leejinyoung-kr/core-auth';
 import { env } from '../config/env';
 import { NotificationModule } from '../notification/notification.module';
+import { FileModule } from '../file/file.module';
 import { AuthController } from './auth.controller';
 import { DemoAuthController } from './demo-auth.controller';
 import { AuthService } from './auth.service';
@@ -11,6 +12,7 @@ import { JWT_AUDIENCE, JWT_ISSUER } from './jwt.constants';
 @Module({
   imports: [
     NotificationModule,
+    FileModule,
     CoreAuthModule.forRoot({
       jwtSecret: env.JWT_SECRET,
       issuer: JWT_ISSUER,

@@ -21,6 +21,7 @@ import { memoryStorage } from 'multer';
 import { CurrentUser } from '@leejinyoung-kr/core-auth';
 import { JwtAuthGuard } from '@leejinyoung-kr/core-auth';
 import type { AuthUser } from '../auth/auth-user';
+import { OptionalIdPipe } from '../common/optional-id.pipe';
 import { CreateFolderDto, MoveFileDto } from './dto/file.dto';
 import { FileService, ZIP_MAX_BYTES } from './file.service';
 
@@ -36,8 +37,11 @@ export class FileController {
 
   // 현재 폴더의 하위 폴더·파일 + 브레드크럼 + 전체 사용량
   @Get()
-  list(@CurrentUser() user: AuthUser, @Query('folderId') folderId?: string) {
-    return this.service.list(user.id, folderId ? Number(folderId) : undefined);
+  list(
+    @CurrentUser() user: AuthUser,
+    @Query('folderId', OptionalIdPipe) folderId?: number,
+  ) {
+    return this.service.list(user.id, folderId);
   }
 
   // 이름으로 모든 폴더 검색 (폴더·파일, 위치 포함)
@@ -50,12 +54,9 @@ export class FileController {
   @Get('zip/summary')
   async zipSummary(
     @CurrentUser() user: AuthUser,
-    @Query('folderId') folderId?: string,
+    @Query('folderId', OptionalIdPipe) folderId?: number,
   ) {
-    const plan = await this.service.planZip(
-      user.id,
-      folderId ? Number(folderId) : undefined,
-    );
+    const plan = await this.service.planZip(user.id, folderId);
     return {
       fileCount: plan.entries.length,
       totalBytes: plan.totalBytes,
@@ -68,12 +69,9 @@ export class FileController {
   async zip(
     @CurrentUser() user: AuthUser,
     @Res() res: Response,
-    @Query('folderId') folderId?: string,
+    @Query('folderId', OptionalIdPipe) folderId?: number,
   ) {
-    const plan = await this.service.planZip(
-      user.id,
-      folderId ? Number(folderId) : undefined,
-    );
+    const plan = await this.service.planZip(user.id, folderId);
     this.service.assertZippable(plan);
 
     res.setHeader('Content-Type', 'application/zip');
@@ -93,12 +91,9 @@ export class FileController {
   @Get('clear/summary')
   async clearSummary(
     @CurrentUser() user: AuthUser,
-    @Query('folderId') folderId?: string,
+    @Query('folderId', OptionalIdPipe) folderId?: number,
   ) {
-    const plan = await this.service.planClear(
-      user.id,
-      folderId ? Number(folderId) : undefined,
-    );
+    const plan = await this.service.planClear(user.id, folderId);
     return {
       folderCount: plan.folderIds.length,
       fileCount: plan.fileIds.length,
@@ -108,8 +103,11 @@ export class FileController {
 
   // 비우기 — 폴더(없으면 보관함 전체) 안의 하위 폴더·파일을 한 번에 지운다
   @Delete('clear')
-  clear(@CurrentUser() user: AuthUser, @Query('folderId') folderId?: string) {
-    return this.service.clear(user.id, folderId ? Number(folderId) : undefined);
+  clear(
+    @CurrentUser() user: AuthUser,
+    @Query('folderId', OptionalIdPipe) folderId?: number,
+  ) {
+    return this.service.clear(user.id, folderId);
   }
 
   // 파일 업로드 (multipart/form-data). 크기 상한을 multer 에도 걸어 큰 파일을 메모리에 다 받기 전에 끊는다.
@@ -125,15 +123,10 @@ export class FileController {
   upload(
     @CurrentUser() user: AuthUser,
     @UploadedFile() file: Express.Multer.File,
-    @Query('folderId') folderId?: string,
+    @Query('folderId', OptionalIdPipe) folderId?: number,
     @Query('path') relDir?: string,
   ) {
-    return this.service.upload(
-      user.id,
-      file,
-      folderId ? Number(folderId) : undefined,
-      relDir || undefined,
-    );
+    return this.service.upload(user.id, file, folderId, relDir || undefined);
   }
 
   // presigned 다운로드/미리보기 URL 발급 (?disposition=inline 이면 브라우저 내 미리보기용)

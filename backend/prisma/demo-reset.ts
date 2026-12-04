@@ -36,6 +36,12 @@ async function main() {
   // 시각 컬럼은 KST 벽시계로 쓴다 (infra ADR 0008) — 앱과 같은 감싸기
   const prisma = new PrismaClient({ adapter: withKstDateTime(new PrismaMariaDb(process.env.DATABASE_URL!)) });
   try {
+    // 플래그만 믿지 않고 실제로 붙은 DB 이름이 데모 전용(*_demo)인지 확인한다 — 환경을 잘못 복사해 운영 DB 를 비우지 않게
+    const [where] = await prisma.$queryRaw<{ db: string | null }[]>`SELECT DATABASE() AS db`;
+    if (!where?.db?.endsWith('_demo')) {
+      throw new Error(`연결된 DB(${where?.db ?? '없음'})가 데모 DB(*_demo)가 아니라 초기화하지 않습니다.`);
+    }
+
     const tables = await prisma.$queryRaw<{ name: string }[]>`
       SELECT table_name AS name FROM information_schema.tables
       WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'`;

@@ -6,7 +6,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { randomBytes, scryptSync, timingSafeEqual } from 'crypto';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { DEFAULT_CATEGORIES } from '../settings/settings.defaults';
 import { AccessLogService } from '../access-log/access-log.service';
@@ -34,6 +34,11 @@ export class VaultService {
     const salt = randomBytes(16);
     const dk = scryptSync(pw, salt, 32);
     return `${salt.toString('hex')}:${dk.toString('hex')}`;
+  }
+
+  // 잠금 설정 판 — 저장 해시에서 뽑아 잠금해제 토큰에 싣는다. 비번을 바꾸거나 껐다 켜면 salt 가 바뀌어 옛 토큰이 무효가 된다
+  private lockVersion(stored: string): string {
+    return createHash('sha256').update(stored).digest('hex').slice(0, 16);
   }
 
   // 저장 해시와 입력 비번을 상수시간 비교
@@ -115,14 +120,14 @@ export class VaultService {
     return { enabled: false };
   }
 
-  // 마스터 잠금이 켜진 사용자면 유효한 vault 토큰을 요구 — 잠김/만료 시 423 + code:VAULT_LOCKED (VaultGuard·조건부 잠금 공용)
+  // 마스터 잠금이 켜진 사용자면 지금 잠금 설정 판으로 받은 vault 토큰을 요구 — 잠김/만료/비번 변경 시 423 + code:VAULT_LOCKED (VaultGuard·조건부 잠금 공용)
   async assertUnlocked(
     userId: number,
     token: string | undefined,
   ): Promise<void> {
     const settings = await this.prisma.userSettings.findUnique({
       where: { user_id: userId },
-      select: { master_lock_enabled: true },
+      select: { master_lock_enabled: true, master_lock_hash: true },
     });
     if (!settings?.master_lock_enabled) return;
     if (!token)
@@ -131,8 +136,17 @@ export class VaultService {
       );
     try {
       // vault 전용 시크릿·알고리즘은 SecurityModule 의 JwtModule 설정으로 검증된다
-      const payload = this.jwt.verify<{ sub: number; type: string }>(token);
-      if (payload.type !== 'vault' || payload.sub !== userId)
+      const payload = this.jwt.verify<{
+        sub: number;
+        type: string;
+        v?: string;
+      }>(token);
+      if (
+        payload.type !== 'vault' ||
+        payload.sub !== userId ||
+        !settings.master_lock_hash ||
+        payload.v !== this.lockVersion(settings.master_lock_hash)
+      )
         throw new Error('invalid');
     } catch {
       vaultLocked('보관함 잠금이 만료되었습니다. 다시 잠금을 해제하세요.');
@@ -153,7 +167,11 @@ export class VaultService {
       row.master_lock_timeout > 0 ? row.master_lock_timeout * 60 : 12 * 3600;
     // type 을 access 와 다르게 두어 Bearer 로 넣어도 JwtStrategy 가 거부한다(시크릿 분리와 이중 방어)
     const token = this.jwt.sign(
-      { sub: userId, type: 'vault' },
+      {
+        sub: userId,
+        type: 'vault',
+        v: this.lockVersion(row.master_lock_hash),
+      },
       { expiresIn: ttlSec },
     );
     await this.accessLog.log(

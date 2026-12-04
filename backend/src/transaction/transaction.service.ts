@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import {
   Prisma,
+  RecurringSchedule,
   Transaction,
   TransactionType,
   TransferTarget,
@@ -19,10 +20,17 @@ import { parsePage } from '@leejinyoung-kr/core-common';
 import {
   RRule,
   toDateStr,
-  periodOf,
-  nthOccurrence,
+  isDayMark,
+  markOf,
+  occurrences,
   monthRange,
 } from './recurring.util';
+
+// 금액 열(Decimal(15,2))에 들어가는 상한 — 이 값 이상이면 저장에서 실패한다
+const AMOUNT_LIMIT = 1e13;
+
+// 한 설정에서 한 번에 훑는 회차 수 상한 — 평일 매일 규칙이 수십 년 밀려도 끝나게 하는 안전장치(평일 약 40년)
+const RECURRING_SCAN_MAX = 10_000;
 import { SystemLogService } from '../system-log/system-log.service';
 
 // 엑셀 양식 유형 라벨 → TransactionType 코드
@@ -178,10 +186,13 @@ export class TransactionService {
     return updated;
   }
 
-  // 활성 자동이체 설정(RecurringSchedule, kind=transaction)의 회차를 현재 월까지 미리 생성한다.
-  // 회차는 recurring_period 로 식별 — 이미 생성된 회차는 다시 만들지 않는다.
+  // 활성 자동이체 설정(RecurringSchedule, kind=transaction)의 회차를 오늘까지 생성하고, 만든 거래 수를 돌려준다.
+  // 처리 기준선(last_period = 마지막으로 만든 실행일)까지의 회차는 다시 만들지 않는다 — 지운 회차 행이 영구 삭제돼도 되살아나지 않는다.
+  // 한 설정이 실패해도(연결 예적금 삭제 등) 다른 설정은 계속 만들고, 실패한 설정 수를 같이 돌려 예약 작업이 실패로 남기게 한다.
   // RecurringCronService가 매일 오전 9시에 전체 사용자 대상으로 호출(조회/생성 시점에는 호출하지 않음).
-  async materializeRecurring(userId: number): Promise<number> {
+  async materializeRecurring(
+    userId: number,
+  ): Promise<{ created: number; failed: number }> {
     const schedules = await this.prisma.recurringSchedule.findMany({
       where: {
         user_id: userId,
@@ -190,89 +201,116 @@ export class TransactionService {
         active: true,
       },
     });
-    if (!schedules.length) return 0;
+    if (!schedules.length) return { created: 0, failed: 0 };
     const now = new Date();
 
-    // 이미 생성된 회차(삭제분 포함) — 설정마다 조회하지 않고 한 번에 읽어 설정별로 나눈다
+    // 설정별 마지막 회차 날짜(지운 행 포함) — 기준선이 옛 형식(월)일 때 보탠다. 설정마다 조회하지 않고 한 번에 읽는다
     const existing = await this.prisma.transaction.findMany({
       where: {
         user_id: userId,
         recurring_schedule_id: { in: schedules.map((s) => s.id) },
       },
-      select: { recurring_schedule_id: true, recurring_period: true },
+      select: { recurring_schedule_id: true, date: true },
     });
-    const havePeriods = new Map<number, Set<string>>();
+    const latest = new Map<number, Date>();
     for (const e of existing) {
-      if (!e.recurring_schedule_id || !e.recurring_period) continue;
-      const set = havePeriods.get(e.recurring_schedule_id) ?? new Set<string>();
-      set.add(e.recurring_period);
-      havePeriods.set(e.recurring_schedule_id, set);
+      if (!e.recurring_schedule_id) continue;
+      const cur = latest.get(e.recurring_schedule_id);
+      if (!cur || e.date > cur) latest.set(e.recurring_schedule_id, e.date);
     }
 
+    let created = 0;
+    let failed = 0;
     for (const s of schedules) {
-      const rule = s.rule as unknown as RRule | null;
-      if (!rule?.cycle) continue;
-
-      const have = havePeriods.get(s.id) ?? new Set<string>();
-
-      const toCreate: Prisma.TransactionCreateManyInput[] = [];
-      for (let i = 0; i <= 120; i++) {
-        // 안전 상한
-        const occ = nthOccurrence(s.start_date, rule, i);
-        if (occ > now) break;
-        if (occ < s.start_date) continue; // 시작일 이전 회차(연간 i=0이 시작월보다 이른 달인 경우)는 만들지 않음
-        const period = periodOf(occ, rule.cycle);
-        if (have.has(period)) continue;
-        have.add(period);
-        toCreate.push({
-          user_id: userId,
-          type: s.tx_type!,
-          date: occ,
-          title: s.title!,
-          category: s.category!,
-          amount: s.amount!,
-          pay_method: s.pay_method ?? '',
-          memo: s.memo,
-          recurring_schedule_id: s.id,
-          recurring_period: period,
-          target_type: s.target_type,
-          target_id: s.target_id,
-        });
-      }
-      if (toCreate.length) {
-        await this.prisma.$transaction(async (tx) => {
-          await tx.transaction.createMany({ data: toCreate });
-          // 자산이동 자동이체 설정이면 새로 생성된 회차분만큼 대상 잔액에 일괄 누적 (회차당 금액은 설정과 동일)
-          if (s.target_type && s.target_id) {
-            await this.applyTransferEffect(
-              tx,
-              userId,
-              s.target_type,
-              s.target_id,
-              s.amount!.mul(toCreate.length),
-            );
-          }
-          await tx.recurringSchedule.update({
-            where: { id: s.id },
-            data: {
-              last_period: toCreate[toCreate.length - 1]
-                .recurring_period as string,
-            },
-          });
-        });
-        this.sysLog.info({
+      try {
+        created += await this.materializeOne(userId, s, latest.get(s.id), now);
+      } catch (e) {
+        failed += 1;
+        this.sysLog.error({
           userId,
           category: 'recurring_tx',
-          message: `반복거래 '${s.title}' ${toCreate.length}건 회차 생성`,
-          metadata: {
-            scheduleId: s.id,
-            title: s.title,
-            periods: toCreate.map((c) => c.recurring_period),
-          },
+          message: `반복거래 '${s.title}' 회차 생성 실패`,
+          metadata: { scheduleId: s.id, error: (e as Error).message },
         });
       }
     }
-    return schedules.length;
+    return { created, failed };
+  }
+
+  // 설정 하나의 밀린 회차를 만든다 — 거래 생성 · 잔액 반영 · 기준선 갱신을 한 트랜잭션으로. 만든 건수 반환
+  private async materializeOne(
+    userId: number,
+    s: RecurringSchedule,
+    latestRow: Date | undefined,
+    now: Date,
+  ): Promise<number> {
+    const rule = s.rule as unknown as RRule | null;
+    if (!rule?.cycle) return 0;
+    const fromMark = markOf(s.last_period);
+    // 새 형식(실행일)이면 그것만 믿는다 — 거래일은 사용자가 옮길 수 있어 기준이 되면 그 사이 회차를 건너뛴다.
+    // 옛 형식(월 · 연)이거나 비었을 때만 마지막 회차 행 날짜를 보탠다
+    const exact = isDayMark(s.last_period);
+    const mark = exact
+      ? fromMark
+      : fromMark && latestRow
+        ? fromMark > latestRow
+          ? fromMark
+          : latestRow
+        : (fromMark ?? latestRow ?? null);
+
+    const toCreate: Prisma.TransactionCreateManyInput[] = [];
+    let scanned = 0;
+    for (const occ of occurrences(s.start_date, rule)) {
+      if (occ.date > now || ++scanned > RECURRING_SCAN_MAX) break;
+      if (mark && occ.date <= mark) continue;
+      toCreate.push({
+        user_id: userId,
+        type: s.tx_type!,
+        date: occ.date,
+        title: s.title!,
+        category: s.category!,
+        amount: s.amount!,
+        pay_method: s.pay_method ?? '',
+        memo: s.memo,
+        recurring_schedule_id: s.id,
+        recurring_period: occ.period,
+        // 자산이동만 대상을 적는다 — 지출 · 수입 회차에 남기면 그 거래를 고치거나 지울 때 더한 적 없는 금액을 예적금에서 뺀다
+        target_type: s.tx_type === 'transfer' ? s.target_type : null,
+        target_id: s.tx_type === 'transfer' ? s.target_id : null,
+      });
+    }
+    if (!toCreate.length) return 0;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.transaction.createMany({ data: toCreate });
+      // 자산이동 설정이면 새 회차분만큼 대상 잔액에 일괄 누적 (회차당 금액은 설정과 동일). 지출 · 수입은 대상이 남아 있어도 건드리지 않는다
+      if (s.tx_type === 'transfer' && s.target_type && s.target_id) {
+        await this.applyTransferEffect(
+          tx,
+          userId,
+          s.target_type,
+          s.target_id,
+          s.amount!.mul(toCreate.length),
+        );
+      }
+      await tx.recurringSchedule.update({
+        where: { id: s.id },
+        data: {
+          last_period: toDateStr(toCreate[toCreate.length - 1].date as Date),
+        },
+      });
+    });
+    this.sysLog.info({
+      userId,
+      category: 'recurring_tx',
+      message: `반복거래 '${s.title}' ${toCreate.length}건 회차 생성`,
+      metadata: {
+        scheduleId: s.id,
+        title: s.title,
+        periods: toCreate.map((c) => c.recurring_period),
+      },
+    });
+    return toCreate.length;
   }
 
   // 사용자의 가장 최근 거래 월(YYYY-MM). 없으면 null — 더미 데이터(과거)에서도 추이가 보이도록 기준점 사용
@@ -485,7 +523,10 @@ export class TransactionService {
       where: { domain: 'transaction', parent_code: { not: null } },
       select: { code: true, label: true },
     });
-    const catCode = new Map(cats.map((c) => [c.label, c.code]));
+    // 같은 이름 소분류가 여럿이면 어느 쪽인지 알 수 없어 그 이름은 거부한다 — 하나만 남기면 다른 소분류에 들어간다
+    const catCodes = new Map<string, string[]>();
+    for (const c of cats)
+      catCodes.set(c.label, [...(catCodes.get(c.label) ?? []), c.code]);
     // 결제수단 라벨 → 코드
     const payMethods = await this.prisma.category.findMany({
       where: { domain: 'pay_method' },
@@ -520,33 +561,42 @@ export class TransactionService {
         continue;
 
       const type = TYPE_CODE[typeLabel];
-      const category = catCode.get(catLabel);
+      const codes = catCodes.get(catLabel) ?? [];
+      if (codes.length > 1) {
+        errors.push({
+          row: r,
+          message: `카테고리 '${catLabel}' 이름이 여럿입니다 — 코드 관리에서 이름을 다르게 바꾸세요`,
+        });
+        continue;
+      }
+      const category = codes[0];
       const payMethodCd = payMethodCode.get(payMethod);
       const amount = parseAmount(amountRaw);
       const date = parseDate(dateRaw);
+      const memo = memoCol
+        ? String(row.getCell(memoCol).text ?? '').trim()
+        : '';
 
+      // 열 한도(title 200 · memo 300 · 금액 Decimal(15,2))도 여기서 본다 — 저장 중에 실패하지 않게
       const bad: string[] = [];
       if (!type) bad.push('유형');
       if (!category) bad.push('카테고리');
-      if (!title) bad.push('내역');
+      if (!title || title.length > 200) bad.push('내역');
       // 결제수단은 지출일 때만 필수
       if (type === 'expense' && !payMethodCd) bad.push('결제수단');
-      if (amount == null) bad.push('금액');
+      if (amount == null || amount >= AMOUNT_LIMIT) bad.push('금액');
       if (!date) bad.push('날짜');
+      if (memo.length > 300) bad.push('메모');
       if (bad.length) {
         errors.push({ row: r, message: `${bad.join(', ')} 값 오류` });
         continue;
       }
-
-      const memo = memoCol
-        ? String(row.getCell(memoCol).text ?? '').trim()
-        : '';
       valid.push({
         user_id: userId,
         type: type,
         date: date!,
         title,
-        category: category!,
+        category: category,
         amount: new Prisma.Decimal(amount!),
         // 지출만 결제수단 저장 — 수입/자산이동은 빈값
         pay_method: type === 'expense' ? payMethodCd! : '',
@@ -554,11 +604,13 @@ export class TransactionService {
       });
     }
 
-    // 대량 INSERT 패킷 한계 회피 — 1000건씩 분할 등록
+    // 대량 INSERT 패킷 한계 회피 — 1000건씩 나누되 한 트랜잭션으로(뒤 묶음이 실패하면 앞 묶음도 남기지 않는다 — 다시 올려도 중복되지 않게)
     const CHUNK = 1000;
-    for (let i = 0; i < valid.length; i += CHUNK) {
-      await this.prisma.transaction.createMany({
-        data: valid.slice(i, i + CHUNK),
+    if (valid.length) {
+      await this.prisma.$transaction(async (tx) => {
+        for (let i = 0; i < valid.length; i += CHUNK) {
+          await tx.transaction.createMany({ data: valid.slice(i, i + CHUNK) });
+        }
       });
     }
     return { imported: valid.length, failed: errors.length, errors };
@@ -655,9 +707,22 @@ export class TransactionService {
     return row;
   }
 
-  // 내역 수정
+  // 거래 행을 트랜잭션 안에서 잠그고 지금 상태로 다시 읽는다 — 같은 거래를 동시에 수정 · 삭제해도 예적금 잔액은 한 번만 조정된다
+  private async lockOwned(
+    tx: Prisma.TransactionClient,
+    userId: number,
+    ids: number[],
+  ): Promise<Transaction[]> {
+    if (!ids.length) return [];
+    await tx.$queryRaw`SELECT id FROM \`transaction\` WHERE id IN (${Prisma.join(ids)}) AND user_id = ${userId} FOR UPDATE`;
+    return tx.transaction.findMany({
+      where: { id: { in: ids }, user_id: userId, deleted_at: null },
+    });
+  }
+
+  // 내역 수정 — 자산이동이 아닌 유형으로 바꾸면 대상 연동을 푼다(역반영만 하고 다시 더하지 않는다)
   async update(userId: number, id: number, dto: UpdateTransactionDto) {
-    const target = await this.findOwned(userId, id);
+    await this.findOwned(userId, id);
 
     const patch: Prisma.TransactionUpdateInput = {
       type: dto.type,
@@ -667,21 +732,35 @@ export class TransactionService {
       amount:
         dto.amount !== undefined ? new Prisma.Decimal(dto.amount) : undefined,
       pay_method: dto.payMethod,
-      memo: dto.memo,
+      memo: dto.memo === undefined ? undefined : dto.memo || null, // '' 는 지우기
       target_type: dto.targetType !== undefined ? dto.targetType : undefined,
       target_id: dto.targetId !== undefined ? dto.targetId : undefined,
     };
 
     return this.prisma.$transaction(async (tx) => {
-      const updated = await this.applyRowUpdatePatch(tx, userId, target, patch);
+      const [current] = await this.lockOwned(tx, userId, [id]);
+      if (!current)
+        throw new NotFoundException('거래 내역을 찾을 수 없습니다.');
+      if ((dto.type ?? current.type) !== 'transfer') {
+        patch.target_type = null;
+        patch.target_id = null;
+      }
+      const updated = await this.applyRowUpdatePatch(
+        tx,
+        userId,
+        current,
+        patch,
+      );
       return this.toDto(updated);
     });
   }
 
   // 내역 삭제 (soft delete — deleted_at 기록). 자산이동 연동 거래면 대상 잔액도 역반영
   async remove(userId: number, id: number) {
-    const target = await this.findOwned(userId, id);
+    await this.findOwned(userId, id);
     await this.prisma.$transaction(async (tx) => {
+      const [target] = await this.lockOwned(tx, userId, [id]);
+      if (!target) throw new NotFoundException('거래 내역을 찾을 수 없습니다.');
       if (target.target_type && target.target_id) {
         await this.applyTransferEffect(
           tx,
@@ -700,29 +779,28 @@ export class TransactionService {
     return { id };
   }
 
-  // 내역 일괄 삭제 (soft delete) — 자산이동 행은 대상별로 금액을 합쳐 대상마다 한 번 역반영하고, 삭제 표시는 한 번에
+  // 내역 일괄 삭제 (soft delete) — 자산이동 행은 대상별로 금액을 합쳐 대상마다 한 번 역반영하고, 삭제 표시는 한 번에.
+  // 행은 트랜잭션 안에서 잠그고 읽어, 겹친 삭제 요청이 같은 금액을 두 번 빼지 않게 한다
   async removeMany(userId: number, ids: number[]) {
     if (!ids.length) throw new BadRequestException('삭제할 항목이 없습니다.');
-    const rows = await this.prisma.transaction.findMany({
-      where: { id: { in: ids }, user_id: userId, deleted_at: null },
-    });
-    // 행마다 update 하면 행 수(자산이동이면 그 두 배)만큼 쿼리가 나간다(N+1)
-    const byTarget = new Map<
-      string,
-      { type: TransferTarget; id: number; sum: Prisma.Decimal }
-    >();
-    for (const row of rows) {
-      if (!row.target_type || !row.target_id) continue;
-      const key = `${row.target_type}:${row.target_id}`;
-      const cur = byTarget.get(key) ?? {
-        type: row.target_type,
-        id: row.target_id,
-        sum: new Prisma.Decimal(0),
-      };
-      cur.sum = cur.sum.add(row.amount);
-      byTarget.set(key, cur);
-    }
-    await this.prisma.$transaction(async (tx) => {
+    const count = await this.prisma.$transaction(async (tx) => {
+      const rows = await this.lockOwned(tx, userId, ids);
+      // 행마다 update 하면 행 수(자산이동이면 그 두 배)만큼 쿼리가 나간다(N+1)
+      const byTarget = new Map<
+        string,
+        { type: TransferTarget; id: number; sum: Prisma.Decimal }
+      >();
+      for (const row of rows) {
+        if (!row.target_type || !row.target_id) continue;
+        const key = `${row.target_type}:${row.target_id}`;
+        const cur = byTarget.get(key) ?? {
+          type: row.target_type,
+          id: row.target_id,
+          sum: new Prisma.Decimal(0),
+        };
+        cur.sum = cur.sum.add(row.amount);
+        byTarget.set(key, cur);
+      }
       for (const t of byTarget.values()) {
         await this.applyTransferEffect(
           tx,
@@ -737,7 +815,8 @@ export class TransactionService {
         where: { id: { in: rows.map((r) => r.id) }, user_id: userId },
         data: { deleted_at: new Date() },
       });
+      return rows.length;
     });
-    return { count: rows.length };
+    return { count };
   }
 }

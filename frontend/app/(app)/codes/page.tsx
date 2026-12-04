@@ -6,7 +6,7 @@
  * @dnd-kit 으로 드래그 순서 변경 → 순서가 바뀐 항목만 PATCH 호출(최소 요청).
  * 드래그 transform 은 dnd-kit inline style.
  */
-import { Fragment, useState, type CSSProperties } from 'react';
+import { Fragment, useRef, useState, type CSSProperties } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '@/components/ConfirmModal';
 import {
@@ -109,25 +109,31 @@ export default function CodesPage() {
 
     const oldIdx = items.findIndex((i) => i.id === active.id);
     const newIdx = items.findIndex((i) => i.id === over.id);
-    const reordered = arrayMove(items, oldIdx, newIdx);
-    setItems(reordered); // 낙관적 갱신
+    // 새 순서를 sortOrder 에도 바로 적는다 — 예전엔 표시만 바꿔, 저장이 끝나기 전 다시 끌어 되돌리면 옛 sortOrder 와 같다고 보고 되돌리는 요청을 보내지 않았다
+    const withOrder = arrayMove(items, oldIdx, newIdx).map((it, idx) => ({ ...it, sortOrder: idx + 1 }));
+    setItems(withOrder); // 낙관적 갱신
+    const updates = withOrder.filter((it) => items.find((p) => p.id === it.id)?.sortOrder !== it.sortOrder);
+    await saveOrder(updates);
+  }
 
-    const updates = reordered
-      .map((item, idx) => ({ item, newOrder: idx + 1 }))
-      .filter(({ item, newOrder }) => item.sortOrder !== newOrder);
-
-    try {
-      await Promise.all(
-        updates.map(({ item, newOrder }) =>
-          api.patch(`/categories/${item.id}`, { sortOrder: newOrder }),
-        ),
-      );
-      notify.success('순서가 변경됐습니다.');
-      load();
-    } catch {
-      notify.error('순서 저장에 실패했습니다.');
-      load();
-    }
+  // 순서 저장을 하나씩 차례로 — 앞 저장이 끝나기 전에 다음 드래그가 와도 요청이 섞이지 않게 하고, 다 끝난 뒤에만 다시 읽는다
+  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingSavesRef = useRef(0);
+  function saveOrder(updates: CodeItem[]): Promise<void> {
+    pendingSavesRef.current += 1;
+    const run = saveChainRef.current.then(async () => {
+      try {
+        // 하나가 먼저 실패해도 묶음의 나머지 요청이 다 끝난 뒤에 다음 저장으로 넘어간다 — 늦은 요청이 새 순서를 덮지 않게
+        const results = await Promise.allSettled(updates.map((it) => api.patch(`/categories/${it.id}`, { sortOrder: it.sortOrder })));
+        if (results.some((r) => r.status === 'rejected')) notify.error('순서 저장에 실패했습니다.');
+        else notify.success('순서가 변경됐습니다.');
+      } finally {
+        pendingSavesRef.current -= 1;
+        if (pendingSavesRef.current === 0) load();
+      }
+    });
+    saveChainRef.current = run;
+    return run;
   }
 
   // 가계부 2계층 드래그 — 대분류끼리 / 소분류는 같은 대분류 안에서만 정렬(부모 넘나들기 차단)
@@ -162,14 +168,7 @@ export default function CodesPage() {
     const withOrder = newItems.map((it, idx) => ({ ...it, sortOrder: idx + 1 }));
     setItems(withOrder); // 낙관적 갱신
     const updates = withOrder.filter((it) => items.find((p) => p.id === it.id)?.sortOrder !== it.sortOrder);
-    try {
-      await Promise.all(updates.map((it) => api.patch(`/categories/${it.id}`, { sortOrder: it.sortOrder })));
-      notify.success('순서가 변경됐습니다.');
-      load();
-    } catch {
-      notify.error('순서 저장에 실패했습니다.');
-      load();
-    }
+    await saveOrder(updates);
   }
 
   // 항목 추가

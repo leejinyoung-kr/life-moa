@@ -106,6 +106,22 @@ describe('DbBackupCronService', () => {
       );
       expect(await readdir(dir)).toEqual([]);
     });
+
+    // 예전에는 같은 날 다시 돌리면 같은 이름을 바로 덮어써, 덤프가 실패하면 그날 먼저 성공한 백업까지 지웠다
+    it('같은 날 다시 돌리다 실패해도 앞서 성공한 그날 백업은 남긴다', async () => {
+      jest
+        .mocked(spawn)
+        .mockImplementationOnce(() => fakeDump(0, 'GOOD;') as never)
+        .mockImplementationOnce(() => fakeDump(2, 'partial', 'boom') as never);
+      await svc().backup(ctx());
+      await expect(svc().backup(ctx())).rejects.toThrow('boom');
+
+      const files = await readdir(dir);
+      expect(files).toHaveLength(1);
+      expect(gunzipSync(await readFile(join(dir, files[0]))).toString()).toBe(
+        'GOOD;',
+      );
+    });
   });
 
   describe('purgeOld', () => {

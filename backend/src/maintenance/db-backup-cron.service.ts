@@ -3,7 +3,7 @@ import { Job } from '@leejinyoung-kr/core-jobs';
 import type { JobContext } from '@leejinyoung-kr/core-jobs';
 import { spawn } from 'child_process';
 import { createWriteStream } from 'fs';
-import { mkdir, readdir, stat, unlink } from 'fs/promises';
+import { mkdir, readdir, rename, stat, unlink } from 'fs/promises';
 import { basename, join } from 'path';
 import { pipeline } from 'stream/promises';
 import { createGzip } from 'zlib';
@@ -33,7 +33,7 @@ export class DbBackupCronService {
   private readonly logger = new Logger(DbBackupCronService.name);
 
   // 매일 새벽 4시 — mariadb-dump → gzip 저장 + 30일 경과 백업 정리.
-  // 실패하면 쓰다 만 파일을 지우고 던진다(정상 백업처럼 남지 않게). lease 가 끝나면 signal 로 mariadb-dump 도 끝낸다
+  // 임시 파일(.part)에 쓰고 성공하면 이름을 바꾼다. 실패하면 임시 파일만 지우고 던진다(그날 앞선 정상 백업은 남는다). lease 가 끝나면 signal 로 mariadb-dump 도 끝낸다
   @Job({ name: 'db-backup', cron: '0 4 * * *', leaseMs: 30 * 60_000 })
   async backup(ctx: JobContext): Promise<string> {
     const dir = env.BACKUP_DIR ?? join(process.cwd(), 'backups');
@@ -43,6 +43,8 @@ export class DbBackupCronService {
       .toISOString()
       .slice(0, 10); // KST 날짜
     const filePath = join(dir, `${BACKUP_PREFIX}${date}.sql.gz`);
+    // 임시 이름에 다 쓴 뒤 바꾼다 — 같은 날 다시 돌리다 실패해도 그날 먼저 성공한 백업을 지우지 않게
+    const tmpPath = `${filePath}.part`;
     const { host, port, user, password, database } = parseDbUrl(
       env.DATABASE_URL,
     );
@@ -77,11 +79,12 @@ export class DbBackupCronService {
       });
       // 파일까지 다 써진 뒤에 성공으로 본다(프로세스 종료만 보면 gzip 끝부분이 덜 써질 수 있다)
       await Promise.all([
-        pipeline(dump.stdout, createGzip(), createWriteStream(filePath)),
+        pipeline(dump.stdout, createGzip(), createWriteStream(tmpPath)),
         exited,
       ]);
+      await rename(tmpPath, filePath);
     } catch (e) {
-      await unlink(filePath).catch(() => undefined);
+      await unlink(tmpPath).catch(() => undefined);
       throw e;
     }
 

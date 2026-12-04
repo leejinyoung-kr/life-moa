@@ -19,7 +19,8 @@ Base URL: `http://localhost:8000/api/v1`
 | GET | /auth/dev-login | 로컬 개발용 원클릭 로그인, 고정 유저(`dev@local`)로 즉시 JWT 발급 (`@Public`, `NODE_ENV=production`에서는 404) |
 | POST | /auth/demo | 데모 로그인 — 데모 사용자 세션 발급, 응답 `{ token }` + refresh 쿠키 (`@Public`, 분당 10회. **데모 인스턴스(`DEMO_MODE`)에서만 등록**되는 라우트라 운영에는 없다, Swagger 에도 안 나온다) |
 
-> 토큰: **Access(15분)** 는 `?token=` 으로 전달 → 프론트 메모리(모듈 변수) → `Authorization: Bearer`.
+> 토큰: **Access(15분)** 는 URL 에 싣지 않는다 — 구글 · dev 로그인은 refresh 쿠키만 심고 `/auth/callback` 으로 보내고, 콜백 화면이 `/auth/refresh` 로 access 를 받는다(2026-12-04, 전에는 `?token=` 이라 앞단 로그 · 브라우저 기록에 남았다) → 프론트 메모리(모듈 변수) → `Authorization: Bearer`. access 에는 로그인 세션 id `sid` 가 실려 보안 화면이 「이 기기」 를 가린다.
+> 로그아웃은 회전으로 이어 받은 refresh 까지 폐기하고, 서명 · 만료 검증에 실패한 토큰으로는 서버 상태를 바꾸지 않는다. 프론트는 로그아웃 요청이 실패하면 세션을 지우지 않고 다시 시도하게 하고, 로그인 · 로그아웃 · 계정 삭제 · 다른 계정으로 갱신될 때 페이지를 새로 읽어 이전 계정 캐시를 버린다. 갱신 때는 허용 목록에서 뺀 계정을 다시 확인해 끊는다.
 > **Refresh** 는 httpOnly 쿠키(`ll_refresh_token`, 힌트 쿠키 `ll_has_session`)로만 저장 — 접두사는 같은 호스트의 다른 포트 앱과 쿠키가 섞이지 않게. 수명은 설정 `session_expiry` 를 따른다: `12h` · `1d` · `7d`(기본) · `none`(사실상 무제한, 10년) (`auth.service.ts`). access 만료(401) 시 프론트가 `/auth/refresh` 1회 호출해 갱신·재요청. refresh 는 부를 때마다 토큰을 바꾼다(회전) — 방금 바뀐 옛 토큰은 15초 안이면 같은 새 토큰으로 이어 주고(탭 동시 갱신 · 응답 유실), 15초가 지나 다시 오면 그 기기 세션을 끊고 401 + 경고 알림 (2026-11-18, ADR 0001). 둘 다 보안 화면 「최근 열람」에 남는다. 프론트는 refresh 가 401 · 네트워크 오류 · 5xx 면 잠깐 뒤 한 번만 다시 시도한다.
 > 전역 JWT 가드 — `@Public()` 이 붙은 곳(위 로그인 · 갱신 · 로그아웃 · 데모, 아래 `GET /health`, 루트 `GET /` → `Hello World!`) 외 **모든** 엔드포인트는 access 토큰 필수.
 

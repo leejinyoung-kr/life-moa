@@ -145,9 +145,13 @@ export class SavingService {
             ? new Prisma.Decimal(dto.monthlyAmount)
             : undefined,
         start_date: dto.startDate ? new Date(dto.startDate) : undefined,
-        maturity_date: dto.maturityDate
-          ? new Date(dto.maturityDate)
-          : undefined,
+        // null 은 지우기, 보내지 않으면 그대로
+        maturity_date:
+          dto.maturityDate === null
+            ? null
+            : dto.maturityDate
+              ? new Date(dto.maturityDate)
+              : undefined,
         balance:
           dto.balance !== undefined
             ? new Prisma.Decimal(dto.balance)
@@ -158,23 +162,42 @@ export class SavingService {
     return this.toDto(updated);
   }
 
-  // 예적금 삭제 (soft delete)
+  // 지운 예적금으로 옮기던 자동이체 규칙을 멈추는 쿼리 — 남겨 두면 매일 없는 예적금으로 회차를 만들다 실패한다
+  private pauseLinkedSchedules(userId: number, ids: number[]) {
+    return this.prisma.recurringSchedule.updateMany({
+      where: {
+        user_id: userId,
+        target_type: 'saving',
+        target_id: { in: ids },
+        active: true,
+      },
+      data: { active: false },
+    });
+  }
+
+  // 예적금 삭제 (soft delete) + 연결된 자동이체 규칙 멈춤
   async remove(userId: number, id: number) {
     await this.findOwned(userId, id);
-    await this.prisma.saving.update({
-      where: { id },
-      data: { deleted_at: new Date() },
-    });
+    await this.prisma.$transaction([
+      this.prisma.saving.update({
+        where: { id },
+        data: { deleted_at: new Date() },
+      }),
+      this.pauseLinkedSchedules(userId, [id]),
+    ]);
     return { id };
   }
 
-  // 예적금 일괄 삭제 (soft delete)
+  // 예적금 일괄 삭제 (soft delete) + 연결된 자동이체 규칙 멈춤
   async removeMany(userId: number, ids: number[]) {
     if (!ids.length) throw new BadRequestException('삭제할 항목이 없습니다.');
-    const { count } = await this.prisma.saving.updateMany({
-      where: { id: { in: ids }, user_id: userId, deleted_at: null },
-      data: { deleted_at: new Date() },
-    });
+    const [{ count }] = await this.prisma.$transaction([
+      this.prisma.saving.updateMany({
+        where: { id: { in: ids }, user_id: userId, deleted_at: null },
+        data: { deleted_at: new Date() },
+      }),
+      this.pauseLinkedSchedules(userId, ids),
+    ]);
     return { count };
   }
 }

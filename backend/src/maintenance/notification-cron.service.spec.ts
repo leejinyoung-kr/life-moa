@@ -55,7 +55,8 @@ describe('NotificationCronService 캘린더 알림', () => {
     expect(res).toBe('알림 1건 생성 (사용자 1명)');
   });
 
-  it('반복 일정은 설명(날짜)까지 같은 안 읽은 알림이 있을 때만 건너뛴다', async () => {
+  // 예전에는 「안 읽은」 같은 제목만 찾아, 읽은 뒤 같은 날 다시 돌리면 알림 · 푸시가 또 나갔다
+  it('오늘 이미 만든 같은 알림(읽었어도)이 있으면 건너뛴다', async () => {
     await svc().generateDaily();
 
     expect(prisma.notification.findFirst).toHaveBeenCalledWith(
@@ -63,8 +64,9 @@ describe('NotificationCronService 캘린더 알림', () => {
         where: {
           user_id: 1,
           title: '연말정산 서류',
-          read_at: null,
           description: '오늘(10월 27일) 할일입니다.',
+          // KST 10-27 0시
+          created_at: { gte: new Date('2026-10-26T15:00:00Z') },
         },
       }),
     );
@@ -77,6 +79,44 @@ describe('NotificationCronService 캘린더 알림', () => {
 
     expect(calendar.notifyTargetsOn).not.toHaveBeenCalled();
     expect(notification.createWithPush).not.toHaveBeenCalled();
+  });
+});
+
+// 매일 9시 알림 — 구독 결제 · 체험 종료 임박
+describe('NotificationCronService 구독 알림', () => {
+  let prisma: any;
+  let notification: { createWithPush: jest.Mock };
+
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-27T00:00:00Z'));
+    prisma = {
+      user: { findMany: jest.fn(async () => [{ id: 1 }]) },
+      userSettings: {
+        findUnique: jest.fn(async () => ({
+          notif_maturity: true,
+          notif_deadline: false,
+          notif_pw_rotation: false,
+        })),
+      },
+      saving: { findMany: jest.fn(async () => []) },
+      subscription: { findMany: jest.fn(async () => []) },
+      notification: { findFirst: jest.fn(async () => null) },
+    };
+    notification = { createWithPush: jest.fn(async () => ({})) };
+  });
+  afterEach(() => jest.useRealTimers());
+
+  // 일시정지 구독은 결제가 없는데 결제 예정 푸시가 갔다
+  it('일시정지 구독은 결제 알림 대상에서 뺀다', async () => {
+    await new NotificationCronService(
+      prisma,
+      notification as unknown as NotificationService,
+      { notifyTargetsOn: jest.fn() } as unknown as CalendarService,
+    ).generateDaily();
+
+    expect(prisma.subscription.findMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({ status: { not: 'paused' } }),
+    });
   });
 });
 

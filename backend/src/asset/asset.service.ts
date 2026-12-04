@@ -35,9 +35,32 @@ export class AssetService {
     return sumOf('income') - sumOf('expense') - sumOf('transfer');
   }
 
-  // 특정 월 말 기준 누적 현금 총액 — 월간 순자산 스냅샷 저장용(NetWorthSnapshotCronService)
-  async cashTotalForSnapshot(userId: number, month: string): Promise<number> {
-    return this.cashFlowSum(userId, { lt: this.firstDayOfMonthAfter(month) });
+  // 월말 순자산 스냅샷 값 — 현금은 그 달 말까지의 거래로, 예적금 · 투자는 이력이 없어 지금 값으로(NetWorthSnapshotCronService).
+  // 총자산과 cash_total 이 같은 월말 현금을 써야 저장한 월말 순자산 · 전월 대비가 어긋나지 않는다
+  async snapshotTotals(
+    userId: number,
+    month: string,
+  ): Promise<{ cashTotal: number; totalAssets: number }> {
+    const [cashTotal, { savingsTotal, investTotal }] = await Promise.all([
+      this.cashFlowSum(userId, { lt: this.firstDayOfMonthAfter(month) }),
+      this.nonCashTotals(userId),
+    ]);
+    return { cashTotal, totalAssets: cashTotal + savingsTotal + investTotal };
+  }
+
+  // 예적금 잔액 합 · 투자 총 평가액 (이력 없이 지금 값)
+  private async nonCashTotals(userId: number) {
+    const [savings, invest] = await Promise.all([
+      this.prisma.saving.findMany({
+        where: { user_id: userId, deleted_at: null },
+        select: { balance: true },
+      }),
+      this.prisma.investmentSummary.findUnique({ where: { user_id: userId } }),
+    ]);
+    return {
+      savingsTotal: savings.reduce((s, r) => s + r.balance.toNumber(), 0),
+      investTotal: invest?.total_krw.toNumber() ?? 0,
+    };
   }
 
   // 요약 — 총자산/순자산 + 전월 대비 증감 + 도넛 구성 + 유형별 집계
@@ -58,15 +81,9 @@ export class AssetService {
       }),
     ]);
 
-    // 현금 총액 = 직전 월말 스냅샷 캐시값 + 그 이후 거래 델타(전체 재집계 대신 이번 달치만 스캔).
-    // 스냅샷에 캐시값이 없으면(첫 크론 이전 신규 사용자 등) 전체 재집계로 폴백.
-    const cashTotal =
-      prevSnap?.cash_total != null
-        ? prevSnap.cash_total.toNumber() +
-          (await this.cashFlowSum(userId, {
-            gte: this.firstDayOfMonthAfter(prevSnap.month),
-          }))
-        : await this.cashFlowSum(userId);
+    // 현금 총액 = 거래 전체 재집계(유형별 합 한 번). 예전에는 직전 월말 스냅샷 cash_total + 그 뒤 거래만 더해,
+    // 월말 마감 뒤 지난달 거래를 고치면 다음 달까지 요약에 반영되지 않았다 — 쿼리 수는 같아 캐시를 쓰지 않는다
+    const cashTotal = await this.cashFlowSum(userId);
 
     const savingsTotal = savings.reduce((s, r) => s + r.balance.toNumber(), 0);
     const savingsAvgRate = savings.length

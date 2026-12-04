@@ -7,7 +7,10 @@
 *.env
 **/.env
 **/.env.demo
+**/.env.production
 **/*.env.local
+# DB 덤프 — git 은 무시하지만 빌드 컨텍스트에 들어가면 빌더 캐시에 남는다
+backend/backups
 *.log
 **/*.log
 .DS_Store

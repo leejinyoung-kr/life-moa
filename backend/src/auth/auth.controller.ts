@@ -22,16 +22,16 @@ import type { AuthUser } from './auth-user';
 import { AuthService, GoogleUser } from './auth.service';
 import { RequestEmailCodeDto, VerifyEmailCodeDto } from './dto/email-login.dto';
 import { VaultGuard } from '../security/vault.guard';
+import { FileService } from '../file/file.service';
 
 // 이름에 앱 접두사 — 같은 호스트의 다른 포트 앱과 쿠키가 섞이지 않게 (쿠키는 포트를 구분하지 않는다)
 export const REFRESH_COOKIE = 'll_refresh_token';
 export const HAS_SESSION_COOKIE = 'll_has_session';
 
-// 요청에서 클라이언트 IP 추출 (x-forwarded-for 우선 — 신규 기기 감지/세션 기록용)
+// 요청에서 클라이언트 IP 추출 (신규 기기 감지/세션 기록용) — trust proxy(TRUST_PROXY)가 정한 req.ip 를 쓴다.
+// X-Forwarded-For 첫 값을 직접 읽으면 프록시 없이 들어온 요청이 헤더로 IP 를 꾸밀 수 있다 (core-logging @Client() 와 같은 기준)
 export function clientIp(req: Request): string | undefined {
-  const fwd = req.headers['x-forwarded-for'];
-  const ip = (Array.isArray(fwd) ? fwd[0] : fwd?.split(',')[0]) ?? req.ip;
-  return ip?.trim();
+  return req.ip?.trim();
 }
 
 // 갱신 토큰 쿠키 옵션 — 항상 SameSite=Lax(운영은 +Secure). 프론트와 API 가 같은 호스트(운영은 같은 origin, 로컬은 다른 포트)라 같은 사이트로 취급되어
@@ -64,7 +64,10 @@ export function hasSessionCookieOptions(maxAge: number): CookieOptions {
 @ApiExcludeController()
 @Controller('auth')
 export class AuthController {
-  constructor(private authService: AuthService) {}
+  constructor(
+    private authService: AuthService,
+    private files: FileService,
+  ) {}
 
   // 현재 로그인 사용자 (토큰 필요) — 사이드바/설정 표시용
   // JwtStrategy(core-auth)는 토큰의 모든 클레임을 req.user에 그대로 싣기 때문에,
@@ -79,11 +82,15 @@ export class AuthController {
     };
   }
 
-  // 계정 영구 삭제 (토큰 필요) — 전 도메인 데이터 + 사용자 제거. 되돌릴 수 없어 마스터 잠금(VaultGuard) 통과도 요구
+  // 계정 영구 삭제 (토큰 필요) — 전 도메인 데이터 + 사용자 제거 + B2 원본 정리. 되돌릴 수 없어 마스터 잠금(VaultGuard) 통과도 요구.
+  // 파일 행은 사용자 삭제로 함께 지워져 키를 잃으므로 키를 먼저 모은다
   @Delete('me')
   @UseGuards(VaultGuard)
-  deleteAccount(@CurrentUser() user: AuthUser) {
-    return this.authService.deleteAccount(user.id);
+  async deleteAccount(@CurrentUser() user: AuthUser) {
+    const keys = await this.files.objectKeysOf(user.id);
+    const res = await this.authService.deleteAccount(user.id);
+    await this.files.purgeObjects(user.id, keys);
+    return res;
   }
 
   @Public()
@@ -106,19 +113,15 @@ export class AuthController {
     }
 
     // 기기/IP 추출 — 신규 기기 로그인 감지용
-    const fwd = req.headers['x-forwarded-for'];
-    const ip = (Array.isArray(fwd) ? fwd[0] : fwd?.split(',')[0]) ?? req.ip;
-    const { access, refresh, refreshTtlMs } = await this.authService.login(
-      req.user,
-      {
-        ip: ip?.trim(),
-        userAgent: req.headers['user-agent'],
-      },
-    );
-    // refresh 는 httpOnly 쿠키로만, access 는 쿼리로 프론트에 전달
+    const { refresh, refreshTtlMs } = await this.authService.login(req.user, {
+      ip: clientIp(req),
+      userAgent: req.headers['user-agent'],
+    });
+    // refresh 는 httpOnly 쿠키로만. access 는 URL 에 싣지 않는다(프론트 앞단 로그 · 브라우저 기록에 남는다) —
+    // 콜백 화면이 이 쿠키로 /auth/refresh 를 불러 받는다
     res.cookie(REFRESH_COOKIE, refresh, refreshCookieOptions(refreshTtlMs));
     res.cookie(HAS_SESSION_COOKIE, '1', hasSessionCookieOptions(refreshTtlMs));
-    res.redirect(`${frontendUrl}/auth/callback?token=${access}`);
+    res.redirect(`${frontendUrl}/auth/callback`);
   }
 
   // 로컬 개발용 원클릭 로그인 — 고정 유저로 즉시 세션 발급. production에서는 완전히 비활성화(fail-closed)
@@ -129,13 +132,13 @@ export class AuthController {
       return res.status(404).send('Not Found');
     }
     const frontendUrl = env.FRONTEND_URL;
-    const { access, refresh, refreshTtlMs } = await this.authService.devLogin({
+    const { refresh, refreshTtlMs } = await this.authService.devLogin({
       ip: clientIp(req),
       userAgent: req.headers['user-agent'],
     });
     res.cookie(REFRESH_COOKIE, refresh, refreshCookieOptions(refreshTtlMs));
     res.cookie(HAS_SESSION_COOKIE, '1', hasSessionCookieOptions(refreshTtlMs));
-    res.redirect(`${frontendUrl}/auth/callback?token=${access}`);
+    res.redirect(`${frontendUrl}/auth/callback`);
   }
 
   // 이메일 코드 발송 — 구글 로그인 불가 환경용 대체 인증. 분당 5회 제한(스팸/열거 차단)

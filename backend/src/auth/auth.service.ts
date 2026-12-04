@@ -28,6 +28,12 @@ export interface LoginClient {
   userAgent?: string;
 }
 
+// 로컬 개발용 자동 로그인 계정 — production 에서는 로그인 · 갱신 모두 막힌다
+const DEV_EMAIL = 'dev@local';
+
+// 로그아웃이 회전 고리를 따라갈 최대 칸 수 — 정상이면 1 ~ 2칸, 끝없는 고리를 막는다
+const LOGOUT_CHAIN_MAX = 20;
+
 // 토큰 수명 — Access 짧게(자주 갱신), Refresh 는 설정(session_expiry)에 따라 가변
 const ACCESS_TTL = '15m';
 
@@ -111,12 +117,19 @@ export class AuthService {
     return this.allowedEmails.includes(email.toLowerCase());
   }
 
+  // 갱신으로 세션을 이어도 되는 계정인지 — 허용 목록 + 데모 인스턴스의 데모 계정 + 로컬 개발 계정
+  private canKeepSession(email: string): boolean {
+    if (this.isEmailAllowed(email)) return true;
+    if (env.DEMO_MODE && email === DEMO_EMAIL) return true;
+    return env.NODE_ENV !== 'production' && email === DEV_EMAIL;
+  }
+
   private hashCode(code: string): string {
     return createHash('sha256').update(code).digest('hex');
   }
 
-  // 접근 토큰 — 사용자 정보 포함. JwtStrategy(core-auth)가 type·iss·aud 까지 검증한다
-  private signAccess(user: User): string {
+  // 접근 토큰 — 사용자 정보 + 로그인 세션 id(sid, 보안 화면의 「이 기기」 판별). JwtStrategy(core-auth)가 type·iss·aud 까지 검증한다
+  private signAccess(user: User, sessionId: number | null): string {
     return this.jwtService.sign(
       {
         sub: user.id,
@@ -124,6 +137,7 @@ export class AuthService {
         email: user.email,
         name: user.name,
         picture: user.picture,
+        ...(sessionId ? { sid: sessionId } : {}),
         type: 'access',
       },
       { expiresIn: ACCESS_TTL, issuer: JWT_ISSUER, audience: JWT_AUDIENCE },
@@ -185,7 +199,7 @@ export class AuthService {
   async devLogin(
     client?: LoginClient,
   ): Promise<{ access: string; refresh: string; refreshTtlMs: number }> {
-    const email = 'dev@local';
+    const email = DEV_EMAIL;
     const user = await this.prisma.user.upsert({
       where: { email },
       update: {},
@@ -199,6 +213,17 @@ export class AuthService {
     googleUser: GoogleUser,
     client?: LoginClient,
   ): Promise<{ access: string; refresh: string; refreshTtlMs: number }> {
+    // 이메일 코드로 먼저 만든 계정(google_id 없음)이면 구글 계정을 그 행에 잇는다 —
+    // 그대로 upsert 하면 같은 이메일로 새 행을 만들다 이메일 고유 제약에 걸린다. 구글 전략이 허용 목록을 이미 거쳤다
+    const byEmail = await this.prisma.user.findUnique({
+      where: { email: googleUser.email.toLowerCase() },
+    });
+    if (byEmail && !byEmail.google_id) {
+      await this.prisma.user.update({
+        where: { id: byEmail.id },
+        data: { google_id: googleUser.googleId },
+      });
+    }
     const user = await this.prisma.user.upsert({
       where: { google_id: googleUser.googleId },
       update: {
@@ -234,7 +259,7 @@ export class AuthService {
       },
     });
     return {
-      access: this.signAccess(user),
+      access: this.signAccess(user, sessionId),
       refresh: this.signRefresh(user.id, jti, ttl),
       refreshTtlMs: ms,
     };
@@ -446,6 +471,14 @@ export class AuthService {
       where: { id: payload.sub },
     });
     if (!user) throw new UnauthorizedException('사용자를 찾을 수 없습니다.');
+    // 허용 목록에서 뺀 계정은 남은 갱신 토큰으로도 이어 가지 못한다 — 그 토큰을 폐기해 다시 오지 않게 한다
+    if (!this.canKeepSession(user.email)) {
+      await this.prisma.refreshToken.updateMany({
+        where: { id: stored.id, revoked_at: null },
+        data: { revoked_at: new Date() },
+      });
+      throw new UnauthorizedException('로그인이 허용되지 않은 계정입니다.');
+    }
 
     if (!stored.revoked_at) {
       const rotated = await this.rotate(stored, user);
@@ -484,7 +517,7 @@ export class AuthService {
     });
     if (!claimed) return null;
     return {
-      access: this.signAccess(user),
+      access: this.signAccess(user, stored.session_id),
       refresh: this.signRefresh(user.id, newJti, ttl),
       refreshTtlMs: ms,
     };
@@ -524,7 +557,7 @@ export class AuthService {
       client,
     );
     return {
-      access: this.signAccess(user),
+      access: this.signAccess(user, next.session_id),
       refresh: this.signRefresh(
         user.id,
         next.jti,
@@ -603,28 +636,42 @@ export class AuthService {
     }
   }
 
-  // 로그아웃 — refresh 토큰의 jti 를 화이트리스트에서 폐기하고 이 기기의 푸시 구독을 지운다 (서명 검증 실패해도 디코드되면 폐기 시도)
+  // 로그아웃 — refresh 토큰과 회전으로 이어 받은 토큰까지 화이트리스트에서 폐기하고 이 기기의 푸시 구독을 지운다.
+  // 서명 · 만료 검증에 실패한 토큰으로는 서버 상태를 바꾸지 않는다(쿠키만 지운다)
   async logout(refreshToken?: string): Promise<void> {
     if (!refreshToken) return;
-    let payload: { jti?: string } | null;
+    let payload: { jti?: string };
     try {
       payload = this.verifyRefresh(refreshToken);
     } catch {
-      payload = this.jwtService.decode(refreshToken);
+      return;
     }
-    if (!payload?.jti) return;
-    const stored = await this.prisma.refreshToken.findUnique({
-      where: { jti: payload.jti },
-      select: { session_id: true },
-    });
-    await this.prisma.refreshToken.updateMany({
-      where: { jti: payload.jti, revoked_at: null },
-      data: { revoked_at: new Date() },
-    });
+    if (!payload.jti) return;
+    const now = new Date();
+    let sessionId: number | null = null;
+    let jti: string | null = payload.jti;
+    // 다른 탭의 갱신이 먼저 회전시켰으면 옛 토큰만 폐기해서는 이어 받은 새 토큰이 살아 있다 — replaced_by 를 따라간다.
+    // 먼저 폐기하고 나서 읽어야, 그 사이 회전이 끼어도 replaced_by 가 정해진 뒤의 값을 본다
+    for (let i = 0; jti && i < LOGOUT_CHAIN_MAX; i++) {
+      await this.prisma.refreshToken.updateMany({
+        where: { jti, revoked_at: null },
+        data: { revoked_at: now },
+      });
+      const row: {
+        session_id: number | null;
+        replaced_by: string | null;
+      } | null = await this.prisma.refreshToken.findUnique({
+        where: { jti },
+        select: { session_id: true, replaced_by: true },
+      });
+      if (!row) break;
+      sessionId ??= row.session_id;
+      jti = row.replaced_by;
+    }
     // 로그아웃한 기기로 알림이 계속 가지 않게 — 다시 로그인하면 앱이 구독을 다시 등록한다
-    if (stored?.session_id) {
+    if (sessionId) {
       await this.prisma.pushSubscription.deleteMany({
-        where: { session_id: stored.session_id },
+        where: { session_id: sessionId },
       });
     }
   }

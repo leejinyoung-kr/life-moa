@@ -46,6 +46,13 @@ interface ClearSummary {
   totalBytes: number;
 }
 
+// 비우기 확인 창의 대상 — 요약을 받은 그 폴더(루트면 undefined)를 고정해 둔다.
+// 요약을 기다리는 사이 다른 폴더 · 루트로 옮겨도 확인한 폴더만 지운다(예전엔 지금 폴더를 지워 루트면 보관함 전체였다)
+interface ClearPlan extends ClearSummary {
+  folderId: number | undefined;
+  folderName: string;
+}
+
 // 비우기 확인에서 그대로 입력해야 하는 낱말 (실수로 누르는 것 막기)
 const CLEAR_WORD = '비우기';
 
@@ -77,7 +84,7 @@ export default function FilesPage() {
   // ZIP 받는 진행 — 받은 바이트 / 원본 합계(대략 ZIP 크기). 첫 바이트 전에는 null
   const [zipProgress, setZipProgress] = useState<{ received: number; total: number } | null>(null);
   // 비우기 — 요약을 받으면 확인 창을 띄운다
-  const [clearPlan, setClearPlan] = useState<ClearSummary | null>(null);
+  const [clearPlan, setClearPlan] = useState<ClearPlan | null>(null);
   const [clearWord, setClearWord] = useState('');
   const [clearing, setClearing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -257,7 +264,9 @@ export default function FilesPage() {
 
   // 지금 폴더(루트면 보관함 전체) 비우기 준비 — 지울 개수·용량을 받아 확인 창을 띄운다
   async function handleClearAsk() {
-    const qs = currentFolderId !== undefined ? `?folderId=${currentFolderId}` : '';
+    const folderId = currentFolderId;
+    const folderName = data.breadcrumb.at(-1)?.name ?? '';
+    const qs = folderId !== undefined ? `?folderId=${folderId}` : '';
     setClearing(true);
     try {
       const s = await api.get<ClearSummary>(`/files/clear/summary${qs}`);
@@ -266,7 +275,7 @@ export default function FilesPage() {
         return;
       }
       setClearWord('');
-      setClearPlan(s);
+      setClearPlan({ ...s, folderId, folderName });
     } catch (e) {
       notify.error((e as Error).message || '비우기 준비에 실패했습니다.');
     } finally {
@@ -274,9 +283,10 @@ export default function FilesPage() {
     }
   }
 
-  // 비우기 실행
+  // 비우기 실행 — 확인 창에 띄운 그 폴더만
   async function handleClear() {
-    const qs = currentFolderId !== undefined ? `?folderId=${currentFolderId}` : '';
+    if (!clearPlan) return;
+    const qs = clearPlan.folderId !== undefined ? `?folderId=${clearPlan.folderId}` : '';
     setClearing(true);
     try {
       const r = await api.del<{ deletedFiles: number; deletedFolders: number }>(`/files/clear${qs}`);
@@ -577,7 +587,7 @@ export default function FilesPage() {
       {confirmElement}
       <ConfirmModal
         open={clearPlan !== null}
-        title={currentFolderId === undefined ? '보관함 전체 비우기' : `"${data.breadcrumb.at(-1)?.name ?? ''}" 폴더 비우기`}
+        title={!clearPlan || clearPlan.folderId === undefined ? '보관함 전체 비우기' : `"${clearPlan.folderName}" 폴더 비우기`}
         message={clearPlan ? `폴더 ${clearPlan.folderCount}개 · 파일 ${clearPlan.fileCount}개(${formatBytes(clearPlan.totalBytes)})를 지웁니다. 되돌릴 수 없어요. 계속하려면 "${CLEAR_WORD}"를 입력하세요.` : ''}
         confirmLabel="비우기"
         confirmDisabled={clearWord.trim() !== CLEAR_WORD}

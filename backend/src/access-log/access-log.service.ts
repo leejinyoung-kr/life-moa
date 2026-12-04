@@ -16,7 +16,8 @@ export class AccessLogService {
 
   constructor(private prisma: PrismaService) {}
 
-  // 민감정보 열람 1건 기록. 로깅 실패가 본 기능(복호화 응답)을 막지 않도록 예외를 삼킨다
+  // 민감정보 열람 1건 기록. 로깅 실패가 본 기능(복호화 응답)을 막지 않도록 예외를 삼킨다.
+  // IP · User-Agent 는 열 한도(60 · 300)로 자른다 — 원본 헤더를 받는 호출(갱신 재사용 기록)에서 DB 가 거부하지 않게
   async log(
     userId: number,
     action: AccessAction,
@@ -31,8 +32,8 @@ export class AccessLogService {
           target_type: target.type,
           target_id: target.id,
           target_name: target.name.slice(0, 200),
-          ip: client?.ip ?? null,
-          user_agent: client?.userAgent ?? null,
+          ip: client?.ip?.slice(0, 60) ?? null,
+          user_agent: client?.userAgent?.slice(0, 300) ?? null,
         },
       });
     } catch (e) {

@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import * as ExcelJS from 'exceljs';
 import { TransactionService } from './transaction.service';
 
 // 거래 내역 — 자산이동(transfer)의 대상 잔액 자동 반영/역반영,
@@ -95,10 +96,69 @@ describe('TransactionService (자산이동 연동)', () => {
         }),
       },
       category: { findMany: jest.fn(async () => []) },
+      $queryRaw: jest.fn(async () => []),
       $transaction: jest.fn(async (arg: any) =>
         Array.isArray(arg) ? Promise.all(arg) : arg(prisma),
       ),
     };
+  });
+
+  describe('importExcel', () => {
+    // 헤더 + 행으로 가계부 양식 .xlsx 를 만든다
+    const sheet = async (rows: (string | number)[][]) => {
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet('가계부');
+      ws.addRow([
+        '유형',
+        '카테고리',
+        '내역',
+        '결제수단',
+        '금액',
+        '날짜',
+        '메모',
+      ]);
+      for (const r of rows) ws.addRow(r);
+      return Buffer.from(await wb.xlsx.writeBuffer());
+    };
+    beforeEach(() => {
+      prisma.category.findMany = jest.fn(async ({ where }: any) =>
+        where.domain === 'pay_method'
+          ? [{ code: 'cash', label: '현금' }]
+          : [
+              { code: 'food_dining', label: '외식' },
+              { code: 'a_etc', label: '잡비' },
+              { code: 'b_etc', label: '잡비' },
+            ],
+      );
+      prisma.transaction.createMany = jest.fn(async ({ data }: any) => ({
+        count: data.length,
+      }));
+    });
+
+    // 예전에는 1,000행 묶음마다 따로 저장해 뒤 묶음의 너무 긴 값이 앞 묶음만 남긴 채 실패했다
+    it('열 한도를 넘는 행은 행 오류로 막고, 저장은 한 트랜잭션으로', async () => {
+      const res = await svc().importExcel(
+        1,
+        await sheet([
+          ['지출', '외식', 'x'.repeat(201), '현금', 1000, '2026-06-01', ''],
+          ['지출', '외식', '점심', '현금', 1e13, '2026-06-01', ''],
+          ['지출', '외식', '점심', '현금', 1000, '2026-06-01', ''],
+        ]),
+      );
+      expect(res.imported).toBe(1);
+      expect(res.errors.map((e) => e.row)).toEqual([2, 3]);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    // 예전에는 같은 이름 소분류가 둘이면 Map 이 하나만 남겨 다른 소분류에 넣었다
+    it('같은 이름의 카테고리가 여럿이면 그 행을 거부한다', async () => {
+      const res = await svc().importExcel(
+        1,
+        await sheet([['지출', '잡비', '문구', '현금', 1000, '2026-06-01', '']]),
+      );
+      expect(res.imported).toBe(0);
+      expect(res.errors[0].message).toContain('잡비');
+    });
   });
 
   const baseDto = (over: Record<string, any> = {}) => ({
@@ -195,6 +255,41 @@ describe('TransactionService (자산이동 연동)', () => {
       await svc().update(1, txs[0].id, { amount: 8000 });
       expect(Number(String(txs[0].amount))).toBe(8000);
       expect(savings.map((x) => x.balance.toNumber())).toEqual([10000, 10000]);
+    });
+
+    // 예전에는 유형만 지출로 바꾸면 대상이 남아 지출 금액이 예적금 잔액에 계속 남았다
+    it('자산이동을 지출로 바꾸면 대상 연동을 풀고 잔액을 되돌린다', async () => {
+      const created = await svc().create(
+        1,
+        baseDto({ targetType: 'saving', targetId: 1 }) as any,
+      );
+      expect(savings[0].balance.toNumber()).toBe(15000);
+      await svc().update(1, created.id, { type: 'expense' } as any);
+      expect(savings[0].balance.toNumber()).toBe(10000);
+      expect(txs[0].target_type).toBeNull();
+      expect(txs[0].target_id).toBeNull();
+    });
+
+    // 화면이 비운 메모를 보내지 않아(또는 '' 로 남겨) 메모를 지울 수 없었다
+    it('메모를 빈 문자열로 보내면 지운다(null)', async () => {
+      const created = await svc().create(
+        1,
+        baseDto({ memo: '옛 메모' }) as any,
+      );
+      await svc().update(1, created.id, { memo: '' });
+      expect(txs[0].memo).toBeNull();
+    });
+
+    it('수정 · 삭제는 트랜잭션 안에서 행을 잠그고 다시 읽는다', async () => {
+      const created = await svc().create(
+        1,
+        baseDto({ targetType: 'saving', targetId: 1 }) as any,
+      );
+      prisma.$queryRaw.mockClear();
+      await svc().update(1, created.id, { amount: 6000 });
+      await svc().remove(1, created.id);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(savings[0].balance.toNumber()).toBe(10000);
     });
 
     it('타인 소유 내역은 NotFound', async () => {
@@ -304,7 +399,7 @@ describe('TransactionService (자산이동 연동)', () => {
       prisma.transaction.createMany = jest.fn(async () => ({ count: 0 }));
       // 설정 1 은 1월 회차를 이미 만들었다(삭제분 포함)
       prisma.transaction.findMany = jest.fn(async () => [
-        { recurring_schedule_id: 1, recurring_period: '2026-01' },
+        { recurring_schedule_id: 1, date: new Date('2026-01-15T00:00:00Z') },
       ]);
 
       await svc().materializeRecurring(1);
@@ -325,6 +420,100 @@ describe('TransactionService (자산이동 연동)', () => {
         ['2:2026-01', '2:2026-02', '2:2026-03'],
       ]);
       jest.useRealTimers();
+    });
+
+    const run = async (
+      schedules: any[],
+      rows: any[] = [],
+      now = '2026-03-20T00:00:00Z',
+    ) => {
+      jest.useFakeTimers().setSystemTime(new Date(now));
+      prisma.recurringSchedule = {
+        findMany: jest.fn(async () => schedules),
+        update: jest.fn(async () => ({})),
+      };
+      prisma.transaction.createMany = jest.fn(async ({ data }: any) => ({
+        count: data.length,
+      }));
+      prisma.transaction.findMany = jest.fn(async () => rows);
+      try {
+        return await svc().materializeRecurring(1);
+      } finally {
+        jest.useRealTimers();
+      }
+    };
+    const createdOf = () =>
+      prisma.transaction.createMany.mock.calls.flatMap((c: any) =>
+        c[0].data.map((d: any) => d.recurring_period),
+      );
+
+    // 예전에는 지운 회차 행이 30일 뒤 영구 삭제되면 그 회차를 다시 만들었다
+    it('처리 기준선(last_period) 이전 회차는 행이 없어도 다시 만들지 않는다', async () => {
+      await run([{ ...schedule(1), last_period: '2026-02-15' }]);
+      expect(createdOf()).toEqual(['2026-03']);
+    });
+
+    // 예전에는 회차 0 ~ 120 만 봐서 평일 자동이체가 약 6개월 뒤 멈췄다
+    it('121회를 넘어도 계속 만든다 (평일 매일)', async () => {
+      const res = await run(
+        [
+          {
+            ...schedule(1),
+            rule: { cycle: 'daily', day: 0 },
+            start_date: new Date('2026-01-01T00:00:00Z'),
+            last_period: '2026-11-30',
+          },
+        ],
+        [],
+        '2026-12-02T00:00:00Z',
+      );
+      expect(createdOf()).toEqual(['2026-12-01', '2026-12-02']);
+      expect(res.created).toBe(2);
+    });
+
+    // 규칙 하나가 실패해도(연결 예적금 삭제) 다른 규칙은 만든다.
+    // 예전에는 실패를 로그에만 남겨, 모든 규칙이 실패해도 예약 작업 기록은 성공이었다
+    it('한 설정이 실패해도 다음 설정은 계속 만들고, 실패 수를 같이 돌려준다', async () => {
+      const broken = {
+        ...schedule(1),
+        tx_type: 'transfer',
+        target_type: 'saving',
+        target_id: 999,
+      };
+      const res = await run([broken, schedule(2)], [], '2026-01-20T00:00:00Z');
+      expect(res).toEqual({ created: 1, failed: 1 });
+      expect(sysLog.error).toHaveBeenCalled();
+    });
+
+    // 지출 규칙에 대상이 남아 있어도 예적금 잔액은 건드리지 않는다
+    it('자산이동이 아닌 규칙은 대상 잔액에 반영하지 않는다', async () => {
+      await run(
+        [{ ...schedule(1), target_type: 'saving', target_id: 1 }],
+        [],
+        '2026-01-20T00:00:00Z',
+      );
+      expect(savings[0].balance.toNumber()).toBe(10000);
+    });
+
+    // 예전에는 대상을 거래에 그대로 적어, 그 거래를 고치거나 지우면 더한 적 없는 금액을 예적금에서 뺐다
+    it('자산이동이 아닌 규칙의 회차에는 대상을 적지 않는다', async () => {
+      await run(
+        [{ ...schedule(1), target_type: 'saving', target_id: 1 }],
+        [],
+        '2026-01-20T00:00:00Z',
+      );
+      const row = prisma.transaction.createMany.mock.calls[0][0].data[0];
+      expect([row.target_type, row.target_id]).toEqual([null, null]);
+    });
+
+    // 예전에는 새 형식 기준선이 있어도 거래일을 같이 봐서, 자동 생성 거래를 뒤 날짜로 옮기면 그 사이 회차를 건너뛰었다
+    it('새 형식 기준선이 있으면 옮긴 거래일은 보지 않는다', async () => {
+      await run(
+        [{ ...schedule(1), last_period: '2026-02-15' }],
+        // 2월 회차를 3월 18일로 옮겼다
+        [{ recurring_schedule_id: 1, date: new Date('2026-03-18T00:00:00Z') }],
+      );
+      expect(createdOf()).toEqual(['2026-03']);
     });
   });
 });

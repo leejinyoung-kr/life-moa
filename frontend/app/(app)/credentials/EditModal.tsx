@@ -65,14 +65,16 @@ export default function EditModal({ state, onClose, onSaved }: { state: EditStat
 
   async function handleSave() {
     if (!validate()) return;
+    // 수정에서는 비운 URL · 메모를 '' 로 보내야 서버가 지운다(빼면 그대로 둔다).
+    // TOTP 는 기존 값을 채워 두지 않으므로 빈 칸 = 「그대로」 라 비어 있으면 보내지 않는다
     const body = {
       name: serviceName.trim(),
-      url: url || undefined,
+      url: isEdit ? url : url || undefined,
       category: chosenCategory,
       username: username.trim(),
       ...(pw ? { password: pw } : {}),
       totp: totp || undefined,
-      memo: memo || undefined,
+      memo: isEdit ? memo : memo || undefined,
     };
     setSaving(true);
     try {

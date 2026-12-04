@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { notify, copyToClipboard } from '@/lib/toast';
 import { api } from '@/lib/api';
+import { getVaultToken } from '@/lib/vault';
 import { useLastValue } from '@/lib/useLastValue';
 import { fmtCredDate, type Credential, type CredentialSecret, type TotpCode, type BackupCodes } from '@/lib/credential';
 import Modal from '@/components/Modal';
@@ -32,6 +33,8 @@ export default function DetailModal({ cred, pwAutoHide, onClose, onEdit, onDelet
   // 화면은 마지막 계정으로 그린다 — 닫혀도(cred → null) 흐려지는 동안 이름 · 아이디가 그대로 보이게.
   // 원문 · TOTP 를 받고 지우는 아래 effect 는 실제 cred 를 따른다 (닫는 순간 원문은 지워진다)
   const shown = useLastValue(cred);
+  // 열어 둔 사이 보관함이 다시 잠겼는지 — 잠기면 평문(비밀번호 · TOTP · 백업코드)을 지우고 더 받지 않는다
+  const [relocked, setRelocked] = useState(false);
 
   // 모달이 바뀌면 원문을 새로 받아오고 비밀번호는 다시 가린다
   useEffect(() => {
@@ -39,15 +42,38 @@ export default function DetailModal({ cred, pwAutoHide, onClose, onEdit, onDelet
     setPwVisible(false);
     setSecret(null);
     setBackupCodes(null);
+    setRelocked(false);
     if (hideTimer.current) clearTimeout(hideTimer.current);
     currentId.current = cred?.id ?? null;
     if (!cred) return;
     // 닫고 바로 다른 계정을 열었을 때 이전 계정의 원문이 늦게 와서 새 계정 칸에 들어가지 않게 한다
     let active = true;
+    let watch: ReturnType<typeof setInterval> | undefined;
+    const vaultAtSend = !!getVaultToken();
     api.get<CredentialSecret>(`/credentials/${cred.id}/reveal`)
-      .then((s) => { if (active) setSecret(s); })
+      .then((s) => {
+        if (!active) return;
+        // 마스터 잠금을 쓰는 경우(보낼 때나 받을 때 잠금 해제 토큰이 있음)만 — 자동 잠금 · 「지금 잠그기」 로 토큰이 사라지면 평문을 버린다.
+        // 응답이 오는 사이 이미 잠겼으면 받은 평문을 화면에 두지 않는다
+        const usesVault = vaultAtSend || !!getVaultToken();
+        if (usesVault && !getVaultToken()) {
+          setRelocked(true);
+          return;
+        }
+        setSecret(s);
+        if (!usesVault) return;
+        watch = setInterval(() => {
+          if (getVaultToken()) return;
+          clearInterval(watch);
+          setRelocked(true);
+          setSecret(null);
+          setBackupCodes(null);
+          setTotp(null);
+          setPwVisible(false);
+        }, 1000);
+      })
       .catch(() => {});
-    return () => { active = false; if (hideTimer.current) clearTimeout(hideTimer.current); };
+    return () => { active = false; if (watch) clearInterval(watch); if (hideTimer.current) clearTimeout(hideTimer.current); };
   }, [cred]);
 
   // 2FA 계정이면 현재 TOTP 코드를 받아 1초마다 카운트다운하고, 남은 시간이 끝나는 때에 한 번만 다시 받는다.
@@ -55,7 +81,7 @@ export default function DetailModal({ cred, pwAutoHide, onClose, onEdit, onDelet
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 선택된 자격증명 변경 시 TOTP 코드 초기화
     setTotp(null);
-    if (!cred?.has2fa) return;
+    if (!cred?.has2fa || relocked) return;
     let active = true;
     let next: ReturnType<typeof setTimeout> | undefined;
     const fetchCode = () => api.get<TotpCode>(`/credentials/${cred.id}/totp`)
@@ -70,7 +96,7 @@ export default function DetailModal({ cred, pwAutoHide, onClose, onEdit, onDelet
       setTotp((prev) => (prev && prev.remaining > 0 ? { ...prev, remaining: prev.remaining - 1 } : prev));
     }, 1000);
     return () => { active = false; clearInterval(iv); if (next) clearTimeout(next); };
-  }, [cred]);
+  }, [cred, relocked]);
 
   if (!shown) return null;
 

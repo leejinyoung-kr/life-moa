@@ -128,6 +128,54 @@ describe('CredentialService', () => {
     expect(out.period).toBe(30);
   });
 
+  // 예전에는 URI 의 period · digits · algorithm 을 버리고 기본값(30초 · 6자리)으로 만들어 사이트와 맞지 않았다
+  it('totpCode: otpauth:// URI 의 주기 · 자릿수를 따른다', async () => {
+    const uri =
+      'otpauth://totp/Acme:me?secret=JBSWY3DPEHPK3PXP&period=60&digits=8&algorithm=SHA256';
+    await svc().create(1, {
+      name: 'A',
+      category: 'c',
+      username: 'u',
+      password: 'x',
+      totp: uri,
+    });
+    const out = await svc().totpCode(1, 1);
+    expect(out.code).toMatch(/^\d{8}$/);
+    expect(out.period).toBe(60);
+    expect(out.remaining).toBeLessThanOrEqual(60);
+  });
+
+  it('totpCode: HOTP · 지원하지 않는 설정이면 틀린 코드 대신 BadRequest', async () => {
+    await svc().create(1, {
+      name: 'A',
+      category: 'c',
+      username: 'u',
+      password: 'x',
+      totp: 'otpauth://hotp/Acme:me?secret=JBSWY3DPEHPK3PXP&counter=1',
+    });
+    await svc().create(1, {
+      name: 'B',
+      category: 'c',
+      username: 'u',
+      password: 'x',
+      totp: 'otpauth://totp/Acme:me?secret=JBSWY3DPEHPK3PXP&algorithm=MD5',
+    });
+    await expect(svc().totpCode(1, 1)).rejects.toThrow(BadRequestException);
+    await expect(svc().totpCode(1, 2)).rejects.toThrow(BadRequestException);
+  });
+
+  // 1 ~ 2초 주기를 받으면 상세 창이 회차마다 코드를 다시 받아 분당 20회 제한에 걸리고 만료된 코드가 남았다
+  it('totpCode: 15초보다 짧은 주기는 BadRequest', async () => {
+    await svc().create(1, {
+      name: 'A',
+      category: 'c',
+      username: 'u',
+      password: 'x',
+      totp: 'otpauth://totp/Acme:me?secret=JBSWY3DPEHPK3PXP&period=2',
+    });
+    await expect(svc().totpCode(1, 1)).rejects.toThrow(BadRequestException);
+  });
+
   it('totpCode: 2FA 없으면 BadRequest', async () => {
     await svc().create(1, {
       name: 'A',
@@ -191,6 +239,40 @@ describe('CredentialService', () => {
     const res = await svc().importExcel(1, out);
     expect(res.imported).toBe(1);
     expect(crypto.decrypt(store[0].password_enc, PW)).toBe('roundtrip!');
+  });
+
+  // 예전에는 모든 칸을 trim 해 앞뒤 공백이 비밀번호의 일부면 다른 비밀번호가 저장됐다
+  it('export → import 라운드트립: 비밀번호 앞뒤 공백도 보존', async () => {
+    await svc().create(1, {
+      name: 'A',
+      category: 'c',
+      username: 'u',
+      password: '  spaced pw ',
+    });
+    const out = await svc().exportExcel(1);
+    store.length = 0;
+    await svc().importExcel(1, out);
+    expect(crypto.decrypt(store[0].password_enc, PW)).toBe('  spaced pw ');
+  });
+
+  it('importExcel: 공백뿐인 비밀번호는 누락으로 본다', async () => {
+    const buf = await buildExcel([
+      { 서비스명: 'A', 카테고리: 'c', 아이디: 'u', 비밀번호: '   ' },
+    ]);
+    const res = await svc().importExcel(1, buf);
+    expect(res.failed).toBe(1);
+  });
+
+  // 행 번호만 큰 드문 파일이 마지막 행 번호까지 도는 것을 막는다
+  it('importExcel: 행이 너무 많으면 400', async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('계정');
+    ws.addRow(['서비스명', '카테고리', '아이디', '비밀번호']);
+    ws.getRow(6000).values = ['A', 'c', 'u', 'p'];
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+    await expect(svc().importExcel(1, buf)).rejects.toThrow(
+      BadRequestException,
+    );
   });
 
   it('exportExcel: 전 계정 평문 내보내기는 열람 기록을 남긴다', async () => {

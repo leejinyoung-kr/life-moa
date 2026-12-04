@@ -42,7 +42,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # setup-node 의 pnpm 캐시가 pnpm 을 찾으려면 먼저 켜 둬야 한다 (pace-log server-ci 와 같은 순서)
       # Node 25+ 에는 corepack 이 빠져 있다 — 러너 기본 Node 가 올라가도 돌게 먼저 설치한다 (Dockerfile 과 같은 버전)
       - run: npm install -g corepack@0.36.0 && corepack enable
 
@@ -51,8 +50,7 @@ jobs:
           node-version: 26
           registry-url: https://npm.pkg.github.com
           scope: '@leejinyoung-kr'
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+          # pnpm 캐시는 쓰지 않는다 — 공개 레포라 포크 PR 도 베이스 브랜치 캐시를 읽을 수 있어, 비공개 young-core 패키지가 캐시로 새어 나간다
 
       # lockfile 은 루트 하나(pnpm workspace) — 하위 폴더에서 돌려도 workspace 전체가 설치된다.
       # 코어 패키지는 young-core(비공개) 소유라 GITHUB_TOKEN 으로는 못 받는다 — 배포와 같은 PAT secret.
@@ -95,8 +93,7 @@ jobs:
           node-version: 26
           registry-url: https://npm.pkg.github.com
           scope: '@leejinyoung-kr'
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+          # pnpm 캐시는 쓰지 않는다 — 공개 레포라 포크 PR 도 베이스 브랜치 캐시를 읽을 수 있어, 비공개 young-core 패키지가 캐시로 새어 나간다
 
       # frontend 는 코어 패키지를 쓰지 않지만 workspace 설치라 backend 의존성까지 받는다 — 그래서 같은 secret 이 필요하다
       - run: pnpm install --frozen-lockfile

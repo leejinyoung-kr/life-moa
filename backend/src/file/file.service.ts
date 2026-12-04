@@ -219,8 +219,7 @@ export class FileService {
     entries: ZipEntry[],
     out: Writable,
   ): Promise<void> {
-    // archiver 8 은 ESM 전용이라 쓸 때만 불러온다 (jest 가 모듈을 읽다 깨지지 않게)
-    const { ZipArchive } = await import('archiver');
+    const { ZipArchive } = await this.loadArchiver();
     const archive = new ZipArchive({ zlib: { level: 6 } });
     let closed = false;
     out.on('close', () => {
@@ -245,20 +244,26 @@ export class FileService {
         const res = await fetch(url);
         if (!res.ok || !res.body)
           throw new Error(`스토리지 응답 ${res.status} (${e.path})`);
-        const added = new Promise((resolve) => archive.once('entry', resolve));
-        archive.append(
-          Readable.fromWeb(res.body as WebReadableStream<Uint8Array>),
-          {
-            name: e.path,
-            date: e.createdAt,
-            store: isPrecompressed(e.mimeType),
-          },
+        const source = Readable.fromWeb(
+          res.body as WebReadableStream<Uint8Array>,
         );
-        await Promise.race([added, failed]);
+        // archiver 는 원본을 pipe 만 해서 원본 오류를 넘기지 않는다 — 여기서 듣지 않으면 받다 끊긴 B2 응답이 프로세스를 죽인다
+        const sourceFailed = new Promise<never>((_, reject) =>
+          source.once('error', reject),
+        );
+        sourceFailed.catch(() => undefined);
+        const added = new Promise((resolve) => archive.once('entry', resolve));
+        archive.append(source, {
+          name: e.path,
+          date: e.createdAt,
+          store: isPrecompressed(e.mimeType),
+        });
+        await Promise.race([added, failed, sourceFailed]);
       }
       if (!closed) await Promise.race([archive.finalize(), failed]);
     } catch (err) {
       if (closed) return;
+      archive.abort();
       this.sysLog.error({
         userId,
         category: 'file',
@@ -267,6 +272,11 @@ export class FileService {
       });
       throw err;
     }
+  }
+
+  // archiver 8 은 ESM 전용이라 쓸 때만 불러온다 (jest 가 모듈을 읽다 깨지지 않게, 테스트는 이 메서드를 바꿔 끼운다)
+  protected loadArchiver() {
+    return import('archiver');
   }
 
   // ZIP 계획이 받을 수 있는 크기인지 — 비었거나 상한을 넘으면 400
@@ -341,9 +351,15 @@ export class FileService {
       .normalize('NFC');
     const hash = createHash('sha256').update(file.buffer).digest('hex');
 
-    // 동일 내용 파일이 이미 있으면 그 오브젝트 키를 재사용 (B2 업로드/저장 비용 절감)
+    // 동일 내용 파일이 이미 있으면 그 오브젝트 키를 재사용 (B2 업로드/저장 비용 절감).
+    // MIME 도 같아야 한다 — B2 는 처음 올린 Content-Type 으로 응답해, 다르면 미리보기(inline) 판정과 실제 응답 형식이 어긋난다
     const dup = await this.prisma.storageFile.findFirst({
-      where: { user_id: userId, hash, deleted_at: null },
+      where: {
+        user_id: userId,
+        hash,
+        mime_type: file.mimetype,
+        deleted_at: null,
+      },
     });
     const ext = originalName.split('.').pop() ?? '';
     const objectKey =
@@ -644,6 +660,32 @@ export class FileService {
       deletedFolders: plan.folderIds.length,
       purgedObjects: purged,
     };
+  }
+
+  // 사용자의 파일 행이 가리키는 오브젝트 키 전부(지운 행 포함) — 계정 삭제 전에 모아 두었다가 행이 사라진 뒤 원본을 지운다
+  async objectKeysOf(userId: number): Promise<string[]> {
+    const rows = await this.prisma.storageFile.findMany({
+      where: { user_id: userId },
+      select: { object_key: true },
+    });
+    return [...new Set(rows.map((r) => r.object_key))];
+  }
+
+  // 계정 삭제 뒤 원본 정리 — 남은 파일이 가리키지 않는 키만 지운다. 계정은 이미 지워졌으니 실패해도 던지지 않고,
+  // 키를 담은 행이 사라져 다시 찾을 수 없으므로 손으로 지울 수 있게 키 목록을 시스템 로그에 남긴다
+  async purgeObjects(userId: number, keys: string[]): Promise<number> {
+    try {
+      return await this.deleteUnreferencedObjects(userId, keys);
+    } catch (e) {
+      this.sysLog.error({
+        userId,
+        category: 'file',
+        message:
+          '계정 삭제 뒤 원본 정리 실패 — 남은 키는 B2 에서 손으로 지운다',
+        metadata: { keys, error: (e as Error).message },
+      });
+      return 0;
+    }
   }
 
   // 남은(미삭제) 파일이 하나도 가리키지 않는 오브젝트만 B2 에서 지운다 — 하나가 실패해도 나머지는 계속, 실패는 시스템 로그로

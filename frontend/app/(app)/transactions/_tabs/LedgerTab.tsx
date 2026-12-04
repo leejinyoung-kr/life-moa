@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent,
 } from '@dnd-kit/core';
@@ -803,6 +803,14 @@ function parentTypeOf(parentCode: string | null | undefined): TransactionType {
   return 'expense';
 }
 
+// 저장할 자산이동 대상 — 고른 예적금이 있으면 그 값, 원래 연결이 있었는데 풀었으면 null 쌍(서버가 연동 해제),
+// 그 밖은 보내지 않는다(빼면 서버가 그대로 둔다 — 옛 투자 계좌 대상 종류를 남기려고)
+function targetPayload(type: TransactionType, targetType: TransferTarget | '', targetId: number | '', hadLink: boolean) {
+  if (type === 'transfer' && targetType && targetId !== '') return { targetType, targetId };
+  if (hadLink) return { targetType: null, targetId: null };
+  return {};
+}
+
 function LedgerModal({ state, categories, bankCats: allBanks, payMethodCats: allPays, onClose, onSaved }: { state: ModalState; categories: Category[]; bankCats: Category[]; payMethodCats: Category[]; onClose: () => void; onSaved: () => void }) {
   const e = state.editing;
   // 목록은 비활성 포함 전체 — 선택지는 사용 중인 것 + 기존 값(수정 대상 또는 불러온 즐겨찾기)
@@ -833,16 +841,27 @@ function LedgerModal({ state, categories, bankCats: allBanks, payMethodCats: all
     ? (savingsQuery.data ?? []).map((s) => ({ id: s.id, label: `${allBanks.find((b) => b.code === s.bank)?.label ?? s.bank} · ${s.name}` }))
     : [];
 
-  useEffect(() => {
-    if (!state.open) return;
-    reset();
+  // 목록에 기대는 칸(유형 · 대분류 · 소분류 · 결제수단)의 처음 값 — 소분류 code(leaf) 기준으로 대분류·유형을 일관되게 파생 (leaf 없으면 유형→첫 대분류→첫 소분류)
+  function listDefaults() {
     const pf = state.prefill;
-    // 소분류 code(leaf) 기준으로 대분류·유형을 일관되게 파생 (leaf 없으면 유형→첫 대분류→첫 소분류)
     const leafCode = e?.category ?? pf?.category;
     const leaf = leaves.find((l) => l.code === leafCode);
     const initType: TransactionType = leaf ? parentTypeOf(leaf.parentCode) : (e?.type ?? pf?.type ?? 'expense');
     const initParent = leaf?.parentCode ?? parents.find((p) => parentTypeOf(p.code) === initType)?.code ?? '';
     const initLeaf = leaf?.code ?? leaves.find((l) => l.parentCode === initParent)?.code ?? '';
+    const initPay = e?.payMethod ?? pf?.payMethod ?? (initType === 'income' ? (bankCats[0]?.code ?? '') : initType === 'transfer' ? '' : (payMethodCats[0]?.code ?? ''));
+    return { initType, initParent, initLeaf, initPay };
+  }
+
+  // 이번에 연 창에서 목록에 기대는 칸을 채웠는지
+  const listsFilledRef = useRef(false);
+
+  // 모달 열림 · 수정 대상이 바뀔 때 폼 전체 초기화
+  useEffect(() => {
+    if (!state.open) return;
+    reset();
+    const pf = state.prefill;
+    const { initType, initParent, initLeaf, initPay } = listDefaults();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 모달 열릴 때 폼 초기화
     setType(initType);
     setDate(e?.date ?? pf?.date ?? localDate());
@@ -850,13 +869,27 @@ function LedgerModal({ state, categories, bankCats: allBanks, payMethodCats: all
     setParentCode(initParent);
     setCategory(initLeaf);
     setAmount(e ? String(e.amount) : pf?.amount ? String(pf.amount) : '');
-    setPayMethod(e?.payMethod ?? pf?.payMethod ?? (initType === 'income' ? (bankCats[0]?.code ?? '') : initType === 'transfer' ? '' : (payMethodCats[0]?.code ?? '')));
+    setPayMethod(initPay);
     setMemo(e?.memo ?? pf?.memo ?? '');
     // 옛 투자 계좌 자산이동(investment, 연결 없음)은 고를 수 없는 대상이라 「연동 없음」 으로 — 저장해도 DB 의 대상 종류는 그대로 남는다
     setTargetType(choosableTarget(e ? e.targetType : pf?.targetType));
     setTargetId(e ? (e.targetId ?? '') : (pf?.targetId ?? ''));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 모달 열림/수정대상 변경 · 목록 도착 시에만 폼 초기화
-  }, [state.open, e, listsReady]);
+    // 목록이 이미 있으면 위에서 다 채웠다 — 아니면 아래 효과가 목록 도착 때 한 번 채운다
+    listsFilledRef.current = listsReady;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 모달 열림/수정대상 변경 시에만 폼 초기화
+  }, [state.open, e]);
+
+  // 목록이 창보다 늦게 오면(대시보드 '지출 기록' · 검색 결과로 연 경우) 목록에 기대는 빈 칸만 채운다 — 먼저 적은 내역 · 금액 · 메모는 두고
+  useEffect(() => {
+    if (!state.open || !listsReady || listsFilledRef.current) return;
+    listsFilledRef.current = true;
+    const { initType, initParent, initLeaf, initPay } = listDefaults();
+    setType(initType);
+    setParentCode(initParent);
+    setCategory(initLeaf);
+    setPayMethod(initPay);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 목록 도착 시에만
+  }, [listsReady]);
 
   function validate() {
     const err: Record<string, string> = {};
@@ -901,9 +934,9 @@ function LedgerModal({ state, categories, bankCats: allBanks, payMethodCats: all
         type, date, title, category, amount: Number(amount),
         // 지출=결제수단, 수입=입금은행 둘 다 저장, 이체는 없음
         payMethod: type === 'transfer' ? undefined : payMethod,
-        memo: memo || undefined,
-        targetType: type === 'transfer' && targetType && targetId !== '' ? targetType : undefined,
-        targetId: type === 'transfer' && targetType && targetId !== '' ? targetId : undefined,
+        // 수정이면 비운 메모를 '' 로 보내 지운다(빼면 서버가 그대로 둔다)
+        memo: state.mode === 'edit' ? memo : memo || undefined,
+        ...targetPayload(type, targetType, targetId, state.mode === 'edit' && e?.targetId != null),
       };
       if (state.mode === 'edit' && e) await api.put(`/transactions/${e.id}`, payload);
       else await api.post('/transactions', payload);
@@ -917,7 +950,7 @@ function LedgerModal({ state, categories, bankCats: allBanks, payMethodCats: all
   }
 
   return (
-    <Modal open={state.open} onClose={onClose} title={state.mode === 'edit' ? '항목 수정' : '항목 추가'} footer={<ModalFooter onClose={onClose} onSave={handleSave} saving={saving} />}>
+    <Modal open={state.open} onClose={onClose} closeDisabled={saving} title={state.mode === 'edit' ? '항목 수정' : '항목 추가'} footer={<ModalFooter onClose={onClose} onSave={handleSave} saving={saving} />}>
       <FieldGroup label="유형" required>
         <Segmented label="유형" variant="joined" className="w-full *:flex-1" items={TYPE_ITEMS} value={type} onChange={handleChangeType} />
       </FieldGroup>
@@ -1099,9 +1132,8 @@ function RecurringTransactionModal({ state, categories, bankCats: allBanks, payM
         category,
         amount: Number(amount),
         payMethod: type === 'transfer' ? undefined : payMethod,
-        memo: memo || undefined,
-        targetType: type === 'transfer' && targetType && targetId !== '' ? targetType : undefined,
-        targetId: type === 'transfer' && targetType && targetId !== '' ? targetId : undefined,
+        memo: r ? memo : memo || undefined,
+        ...targetPayload(type, targetType, targetId, r?.targetId != null),
       };
       if (r) await api.put(`/recurring-schedules/${r.id}`, payload);
       else await api.post('/recurring-schedules', payload);
@@ -1118,6 +1150,7 @@ function RecurringTransactionModal({ state, categories, bankCats: allBanks, payM
     <Modal
       open={state.open}
       onClose={onClose}
+      closeDisabled={saving}
       size="lg"
       title={r ? '자동이체 설정 수정' : '자동이체 설정 추가'}
       subtitle={r ? `${r.title}${r.nextRunDate ? ` · 다음 실행 ${dotDate(r.nextRunDate)}` : ''}` : undefined}

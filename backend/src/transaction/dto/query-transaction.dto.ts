@@ -1,16 +1,17 @@
 import { TransactionType } from '@prisma/client';
-import { IsDateString, IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsOptional, IsString } from 'class-validator';
 import { PageQueryDto } from '@leejinyoung-kr/core-common';
+import { IsDay } from '../../common/is-day.validator';
 
 export class QueryTransactionDto extends PageQueryDto {
   // 조회 시작일 (YYYY-MM-DD)
   @IsOptional()
-  @IsDateString()
+  @IsDay()
   from?: string;
 
   // 조회 종료일 (YYYY-MM-DD)
   @IsOptional()
-  @IsDateString()
+  @IsDay()
   to?: string;
 
   @IsOptional()

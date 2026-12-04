@@ -5,7 +5,6 @@
  * 내 계정 · 알림 · 데이터 · 위험 구역을 한 페이지에 위아래로 묶는다. 데이터는 백엔드 API(/settings)와 연동한다.
  */
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { notify } from '@/lib/toast';
 import { eulreul } from '@/lib/korean';
 import { useApiQuery } from '@/lib/query';
@@ -21,13 +20,14 @@ import Button, { buttonClasses } from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import Toggle from '@/components/ui/Toggle';
 import { api, apiDownload, setAccessToken } from '@/lib/api';
+import { clearVaultToken } from '@/lib/vault';
+import { leaveToLogin } from '@/lib/signout';
 import { isPushSupported, fetchPushStatus, getCurrentSubscription, enablePush, disablePush, sendTestPush } from '@/lib/push';
 import type { Settings } from '@/lib/settings';
 import { SettingGroup, SettingRow } from '@/components/SettingGroup';
 import { useSettingsPatch } from '@/lib/useSettingsPatch';
 
 export default function SettingsPage() {
-  const router = useRouter();
   const { confirm, confirmElement } = useConfirm();
   const settingsQuery = useApiQuery<Settings>(qk.settings.detail(), '/settings');
   const s = settingsQuery.data ?? null;
@@ -65,8 +65,9 @@ export default function SettingsPage() {
     try {
       await api.del('/auth/me');
       setAccessToken(null);
-      notify.success('계정이 삭제됐습니다.');
-      router.push('/login');
+      clearVaultToken();
+      // 전체를 새로 불러 지운 계정의 캐시를 버린다(알림은 새 화면에 남지 않아 로그인 화면이 곧 확인이다)
+      leaveToLogin();
     } catch {
       notify.error('계정 삭제에 실패했습니다.');
     }
@@ -131,13 +132,14 @@ export default function SettingsPage() {
     }
   }
 
-  // 설정 로드 시 로컬 편집 상태 동기화 (입력 중 값은 저장 버튼으로 커밋)
+  // 서버의 표시 이름이 바뀔 때만 입력란을 맞춘다 (입력 중 값은 저장 버튼으로 커밋).
+  // 설정 전체를 보면 알림 스위치만 저장해도 응답으로 입력 중인 이름이 덮였다
+  const serverDisplayName = settingsQuery.data?.displayName;
   useEffect(() => {
-    const data = settingsQuery.data;
-    if (!data) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 설정 데이터 로드 시 편집 상태 동기화
-    setDisplayName(data.displayName);
-  }, [settingsQuery.data]);
+    if (serverDisplayName === undefined) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 서버 표시 이름 로드 · 변경 시 편집 상태 동기화
+    setDisplayName(serverDisplayName);
+  }, [serverDisplayName]);
 
   // 부분 저장 — 변경 필드만 PUT, 응답으로 서버 상태 동기화
   const patch = useSettingsPatch();

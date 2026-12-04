@@ -73,7 +73,7 @@ MariaDB(utf8mb4_unicode_ci) 24개 테이블. 엔티티 · 필드 · 관계 · �
 
 | 영역 | 기술 |
 | --- | --- |
-| Frontend | Next.js 16.2, React 19, TypeScript, Tailwind CSS v4 |
+| Frontend | Next.js 16.4, React 19, TypeScript, Tailwind CSS v4 |
 | 상태관리 | **TanStack Query(React Query)** — 서버 데이터 캐싱/무효화 (lib/query·queryKeys) |
 | Backend | NestJS 11, TypeScript |
 | ORM | Prisma |

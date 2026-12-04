@@ -11,12 +11,15 @@ import { describeEnv } from '@leejinyoung-kr/core-config';
 import { AppModule } from './app.module';
 import { requestLogger } from '@leejinyoung-kr/core-logging';
 import { configureOutboundNetwork } from './config/network';
+import { assertDemoEnv } from './config/demo-guard';
 
 async function bootstrap() {
   // 외부 연결(B2 등) 주소당 대기 시간 — 기본 250ms 로는 홈서버→B2 연결이 끊겨 업로드가 실패한다
   configureOutboundNetwork();
   // 유효 설정을 부팅 로그에 남긴다 — 시크릿·URL 비밀번호는 가리고, 꺼진 기능은 (미설정)으로 드러난다
   new Logger('Config').log(`유효 설정:\n${describeEnv(env)}`);
+  // 데모가 운영 DB · 버킷 · 주식모아 연동을 가리키면 뜨지 않는다 (배포 전 점검을 건너뛴 수동 실행도 막는다)
+  assertDemoEnv(env);
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   // 신뢰 프록시 — 숫자면 x-forwarded-for 를 오른쪽부터 그 홉 수만큼 믿고 req.ip 를 정한다.
   // 'true' 는 맨 왼쪽(손님이 지어 넣을 수 있는 값)을 믿으니 쓰지 않는다. 운영은 1 — 바로 앞 nginx 가

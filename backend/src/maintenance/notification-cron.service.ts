@@ -14,6 +14,11 @@ const CAL_TYPE_LABEL: Record<string, string> = {
   task: '할일',
 };
 
+// 한국 날짜(UTC 자정으로 담긴 값) → 그날 KST 0시 시점
+function kstDayStart(day: Date): Date {
+  return new Date(day.getTime() - 9 * 60 * 60_000);
+}
+
 @Injectable()
 export class NotificationCronService {
   constructor(
@@ -31,8 +36,9 @@ export class NotificationCronService {
     return `알림 ${created}건 생성 (사용자 ${users.length}명)`;
   }
 
-  // 동일 제목의 미읽음 알림이 있으면 건너뛰고, 없으면 생성 (중복 방지)
-  // sameDescription: 설명까지 같아야 중복 — 캘린더 반복 일정은 제목이 매번 같아, 지난 회차를 안 읽었어도 새 회차는 보낸다
+  // 오늘(KST) 이미 만든 같은 제목 · 설명의 알림이 있으면 건너뛰고, 없으면 생성 (같은 날 다시 돌려도 한 번만)
+  // 읽음 여부는 보지 않는다 — 예전엔 안 읽은 것만 찾아, 읽은 뒤 재실행하면 알림 · 푸시가 또 나갔다.
+  // 후보는 모두 정확한 날(D-n · 90일째 · 오늘 회차)에만 생겨 설명이 회차마다 달라, 다음 회차는 막지 않는다
   private async emit(
     userId: number,
     n: {
@@ -42,14 +48,14 @@ export class NotificationCronService {
       description: string;
       source: string;
     },
-    opts: { sameDescription?: boolean; url?: string } = {},
+    opts: { url?: string } = {},
   ): Promise<number> {
     const dup = await this.prisma.notification.findFirst({
       where: {
         user_id: userId,
         title: n.title,
-        read_at: null,
-        ...(opts.sameDescription ? { description: n.description } : {}),
+        description: n.description,
+        created_at: { gte: kstDayStart(kstToday()) },
       },
       select: { id: true },
     });
@@ -104,6 +110,7 @@ export class NotificationCronService {
         where: {
           user_id: userId,
           deleted_at: null,
+          status: { not: 'paused' }, // 일시정지는 결제가 없다
           next_payment_date: { in: reminderDays.map((d) => addDays(today, d)) },
         },
       });
@@ -140,7 +147,7 @@ export class NotificationCronService {
             description: `오늘(${when}) ${CAL_TYPE_LABEL[ev.type] ?? '일정'}입니다.`,
             source: '캘린더',
           },
-          { sameDescription: true, url: '/calendar' },
+          { url: '/calendar' },
         );
       }
     }

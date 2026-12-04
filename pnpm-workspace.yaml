@@ -4,6 +4,8 @@ packages:
 
 allowBuilds:
   '@nestjs/core': true
+  # jest-haste-map 이 쓴다 — 플랫폼별 빌드본(@parcel/watcher-<os>-<arch>)이 따로 설치돼 설치 스크립트가 필요 없다
+  '@parcel/watcher': false
   '@prisma/engines': true
   '@scarf/scarf': false
   '@swc/core': true
@@ -11,6 +13,26 @@ allowBuilds:
   prisma: true
   sharp: true
   unrs-resolver: true
+
+# 간접 의존성 취약점 — 부모가 아직 고친 버전을 쓰지 않는 것만 위에서 정한다 (2026-12-04, docs/implementation-notes.md)
+overrides:
+  # Prisma 는 core-db 가 테스트한 7.10.0 으로 고정한다(루트 CLAUDE.md) — 드라이버만 7.10.1 이 쓰는 버전으로 올린다
+  '@prisma/adapter-mariadb>mariadb': 3.5.4
+  # prisma CLI(마이그레이션) 아래 — 7.10.1 이 쓰는 버전, effect 는 7.10.1 도 옛 버전이라 3.x 최신
+  'prisma>mysql2': 3.24.4
+  '@prisma/config>deepmerge-ts': 8.0.2
+  '@prisma/config>effect': ^3.22.1
+  # exceljs 는 v4 만 쓴다 — 11 도 require 로 불러온다
+  'exceljs>uuid': ^11.1.1
+  # jest 의 파일 찾기 — 14 도 require('glob') 의 glob · glob.sync 가 같다
+  'glob@>=9.0.0 <14.0.6': ^14.0.7
+  'minimatch@>=7.4.0 <11.0.8': ^11.0.8
+  # eslint-config-next · prisma 아래
+  cross-spawn: ^7.1.0
+  # concurrently(개발 서버 동시 실행) 아래
+  shell-quote: ^1.9.0
+  # ts-jest 아래
+  handlebars: ^4.7.10
 
 minimumReleaseAgeExclude:
   # 내 코어 패키지는 갓 publish 한 버전도 바로 받는다 — 버전마다 줄이 늘지 않게 패턴 한 줄로 둔다

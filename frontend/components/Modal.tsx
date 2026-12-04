@@ -24,18 +24,22 @@ interface ModalProps {
   headerAction?: ReactNode;
   /** 박스 너비: sm 380px · md 520px(기본) · lg 720px — 휴대폰에서는 양옆 16px 여백을 두고 가운데 뜬다 */
   size?: 'sm' | 'md' | 'lg';
+  /** true 면 닫기 버튼 · Esc 로 닫히지 않는다 — 저장 중에 닫고 다른 항목을 열면 끝난 저장이 새 창을 닫아 버린다 */
+  closeDisabled?: boolean;
 }
 
 const SIZE = { sm: 'max-w-[380px]', md: 'max-w-[520px]', lg: 'max-w-[720px]' } as const;
 
-export default function Modal({ open, title, onClose, children, footer, header, subtitle, headerAction, size = 'md' }: ModalProps) {
+export default function Modal({ open, title, onClose, children, footer, header, subtitle, headerAction, size = 'md', closeDisabled = false }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   // onClose 는 부모에서 매 렌더마다 새로 생성되는 인라인 함수일 수 있어 ref 로 최신값만 참조
   // (deps 에 그대로 넣으면 입력창 타이핑마다 effect 가 재실행되어 포커스가 되돌아감)
   const onCloseRef = useRef(onClose);
+  const closeDisabledRef = useRef(closeDisabled);
   useEffect(() => {
     onCloseRef.current = onClose;
-  }, [onClose]);
+    closeDisabledRef.current = closeDisabled;
+  }, [onClose, closeDisabled]);
 
   // 포커스 가능한 요소 목록 조회 (disabled·숨김 제외)
   function focusables(dialog: HTMLDivElement | null) {
@@ -68,7 +72,7 @@ export default function Modal({ open, title, onClose, children, footer, header, 
 
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
-        onCloseRef.current();
+        if (!closeDisabledRef.current) onCloseRef.current();
         return;
       }
       if (e.key !== 'Tab') return;
@@ -116,7 +120,7 @@ export default function Modal({ open, title, onClose, children, footer, header, 
               {subtitle && <div className="text-[0.78rem] text-muted mt-1">{subtitle}</div>}
             </div>
             {headerAction}
-            <IconButton label="닫기" variant="bordered" size="lg" onClick={onClose}>
+            <IconButton label="닫기" variant="bordered" size="lg" onClick={onClose} disabled={closeDisabled}>
               <IconClose width={16} height={16} />
             </IconButton>
           </div>

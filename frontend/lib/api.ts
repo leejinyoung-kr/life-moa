@@ -5,7 +5,7 @@
  * 갱신도 실패하면 토큰 제거 후 로그인 페이지로 보낸다.
  */
 
-import { getVaultToken, requestVaultUnlock } from './vault';
+import { clearVaultToken, getVaultToken, requestVaultUnlock } from './vault';
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1';
@@ -21,6 +21,46 @@ function getToken(): string | null {
 // access 토큰 갱신/제거 — 로그인 콜백, 로그아웃, refresh 성공 시 호출
 export function setAccessToken(token: string | null): void {
   accessToken = token;
+}
+
+// access 토큰(JWT)의 주인(sub) — 서명은 서버가 확인하고, 여기선 갱신 전후 같은 계정인지만 본다
+function tokenSubject(token: string | null): string | null {
+  const part = token?.split('.')[1];
+  if (!part) return null;
+  try {
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/'));
+    const sub = (JSON.parse(json) as { sub?: unknown }).sub;
+    return sub == null ? null : String(sub);
+  } catch {
+    return null;
+  }
+}
+
+// 이 화면이 다른 계정으로 바뀐 것을 알아 새로 불러오는 중인지 — 그 사이 나가는 요청은 보내지 않는다
+let accountSwitched = false;
+
+// 갱신 뒤 다시 보내도 되는지 — 다른 탭에서 계정을 바꿔 갱신 쿠키가 다른 계정이면, 옛 화면의 요청을 새 계정으로 보내지 않는다.
+// 비교 기준은 그 요청이 실제로 보낸 토큰이다(늦게 온 401 이 다른 요청의 갱신으로 이미 바뀐 토큰을 읽지 않게).
+// 계정이 바뀌었으면 새 토큰을 옛 화면에 두지 않고, 화면 전체를 새로 불러 옛 계정의 캐시 · 상태를 버린다
+async function refreshForSameAccount(sentToken: string | null): Promise<boolean> {
+  if (accountSwitched) throw new Error('다른 계정으로 로그인되어 화면을 새로 불러옵니다.');
+  const before = tokenSubject(sentToken);
+  if (!(await tryRefresh())) return false;
+  const after = tokenSubject(getToken());
+  if (before && after && before !== after) {
+    accountSwitched = true;
+    setAccessToken(null);
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- 일부러 전체를 새로 불러 이전 계정 캐시를 버린다
+    if (typeof window !== 'undefined') window.location.href = '/dashboard';
+    throw new Error('다른 계정으로 로그인되어 화면을 새로 불러옵니다.');
+  }
+  return true;
+}
+
+// 401 갱신 · 423 잠금 해제를 이미 한 번 했는지 — 둘은 따로 센다(갱신 뒤 잠겨 있으면 잠금 해제는 아직 해야 한다)
+interface Retried {
+  auth?: boolean;
+  vault?: boolean;
 }
 
 // 토큰 제거 후 로그인으로 이동
@@ -83,11 +123,11 @@ export async function ensureSession(): Promise<boolean> {
   return tryRefresh();
 }
 
-// 인증 헤더를 붙여 요청하고 JSON 을 반환. 401 이면 refresh 후 1회 재시도. 실패 시 메시지로 throw
+// 인증 헤더를 붙여 요청하고 JSON 을 반환. 401 이면 refresh 후 1회(같은 계정일 때만), 423 이면 잠금 해제 후 1회 재시도. 실패 시 메시지로 throw
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
-  retried = false,
+  retried: Retried = {},
 ): Promise<T> {
   const token = getToken();
   const vault = getVaultToken();
@@ -103,8 +143,8 @@ export async function apiFetch<T>(
 
   // access 만료/누락 → refresh 1회 시도 후 재요청, 그래도 실패면 로그인으로
   if (res.status === 401) {
-    if (!retried && (await tryRefresh())) {
-      return apiFetch<T>(path, options, true);
+    if (!retried.auth && (await refreshForSameAccount(token))) {
+      return apiFetch<T>(path, options, { ...retried, auth: true });
     }
     toLogin();
     throw new Error('인증이 필요합니다.');
@@ -112,8 +152,8 @@ export async function apiFetch<T>(
 
   // 423 보관함 잠김 → 잠금해제 모달 1회 시도 후 재요청
   if (res.status === 423) {
-    if (!retried && (await requestVaultUnlock())) {
-      return apiFetch<T>(path, options, true);
+    if (!retried.vault && (await requestVaultUnlock())) {
+      return apiFetch<T>(path, options, { ...retried, vault: true });
     }
     const body = (await res.json().catch(() => null)) as { message?: string } | null;
     throw new Error(body?.message ?? '보관함이 잠겨 있습니다.');
@@ -146,7 +186,7 @@ export async function apiUpload<T>(
   });
 
   if (res.status === 401) {
-    if (!retried && (await tryRefresh())) return apiUpload<T>(path, file, field, true);
+    if (!retried && (await refreshForSameAccount(token))) return apiUpload<T>(path, file, field, true);
     toLogin();
     throw new Error('인증이 필요합니다.');
   }
@@ -181,8 +221,13 @@ export function apiUploadProgress<T>(
 
     xhr.onload = async () => {
       if (xhr.status === 401) {
-        if (!retried && (await tryRefresh())) {
-          resolve(apiUploadProgress<T>(path, file, onProgress, field, true));
+        try {
+          if (!retried && (await refreshForSameAccount(token))) {
+            resolve(apiUploadProgress<T>(path, file, onProgress, field, true));
+            return;
+          }
+        } catch (e) {
+          reject(e as Error);
           return;
         }
         toLogin();
@@ -210,7 +255,7 @@ export function apiUploadProgress<T>(
 
 // 인증(+ 잠금해제 토큰)을 붙여 바이너리(blob)를 받아 파일 다운로드를 트리거한다. 401 은 refresh, 423 은 잠금해제 모달 후 1회 재시도.
 // onProgress 를 주면 지금까지 받은 바이트 수를 알려 준다 (다 받은 뒤에야 저장되므로 큰 ZIP 은 진행률이 필요하다)
-export async function apiDownload(path: string, filename: string, retried = false, onProgress?: (received: number) => void): Promise<void> {
+export async function apiDownload(path: string, filename: string, retried: Retried = {}, onProgress?: (received: number) => void): Promise<void> {
   const token = getToken();
   const vault = getVaultToken();
   const res = await fetch(`${API_BASE}${path}`, {
@@ -221,12 +266,12 @@ export async function apiDownload(path: string, filename: string, retried = fals
   });
 
   if (res.status === 401) {
-    if (!retried && (await tryRefresh())) return apiDownload(path, filename, true, onProgress);
+    if (!retried.auth && (await refreshForSameAccount(token))) return apiDownload(path, filename, { ...retried, auth: true }, onProgress);
     toLogin();
     throw new Error('인증이 필요합니다.');
   }
   if (res.status === 423) {
-    if (!retried && (await requestVaultUnlock())) return apiDownload(path, filename, true, onProgress);
+    if (!retried.vault && (await requestVaultUnlock())) return apiDownload(path, filename, { ...retried, vault: true }, onProgress);
     const body = (await res.json().catch(() => null)) as { message?: string } | null;
     throw new Error(body?.message ?? '보관함이 잠겨 있습니다.');
   }
@@ -259,20 +304,24 @@ async function readWithProgress(body: ReadableStream<Uint8Array>, onProgress: (r
   return new Blob(chunks as BlobPart[]);
 }
 
-// 로그아웃 — 서버 refresh 쿠키 제거 + 메모리 access 토큰 제거
+// 로그아웃 — 서버 refresh 쿠키 제거 + 메모리 access · 잠금 해제 토큰 제거.
+// 서버가 쿠키를 못 지웠으면(네트워크 오류 · 오류 응답) 던진다 — 성공처럼 넘어가면 로그인 화면이 남은 쿠키로 다시 들어간다
 export async function apiLogout(): Promise<void> {
+  clearVaultToken();
+  let res: Response;
   try {
-    await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' });
+    res = await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' });
   } catch {
-    // 네트워크 실패해도 메모리 토큰은 제거
+    throw new Error('서버에 연결하지 못해 로그아웃하지 못했습니다.');
   }
+  if (!res.ok) throw new Error(`로그아웃에 실패했습니다 (${res.status}).`);
   setAccessToken(null);
 }
 
 export const api = {
   get: <T>(path: string) => apiFetch<T>(path),
   upload: <T>(path: string, file: File, field?: string) => apiUpload<T>(path, file, field),
-  download: (path: string, filename: string, onProgress?: (received: number) => void) => apiDownload(path, filename, false, onProgress),
+  download: (path: string, filename: string, onProgress?: (received: number) => void) => apiDownload(path, filename, {}, onProgress),
   logout: () => apiLogout(),
   post: <T>(path: string, body: unknown) =>
     apiFetch<T>(path, { method: 'POST', body: JSON.stringify(body) }),

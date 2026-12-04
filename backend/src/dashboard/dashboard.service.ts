@@ -3,6 +3,7 @@ import { AssetService } from '../asset/asset.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { kstToday } from '@leejinyoung-kr/core-time';
 import { ExchangeRateService } from '../exchange-rate/exchange-rate.service';
+import { CalendarService } from '../calendar/calendar.service';
 
 // 주기별 금액을 월 단위로 환산 (yearly/12, weekly*52/12, daily는 평일만(연 261일)*261/12, monthly 그대로)
 function toMonthly(amount: number, cycle: string): number {
@@ -18,6 +19,7 @@ export class DashboardService {
     private prisma: PrismaService,
     private assetService: AssetService,
     private exchangeRate: ExchangeRateService,
+    private calendar: CalendarService,
   ) {}
 
   // 대시보드 요약 — 이번 달 수입/지출·순자산·활성구독 + 최근거래·다가오는일정
@@ -55,11 +57,8 @@ export class DashboardService {
           orderBy: [{ date: 'desc' }, { id: 'desc' }],
           take: 5,
         }),
-        this.prisma.calendarEvent.findMany({
-          where: { user_id: userId, deleted_at: null, date: { gte: today } },
-          orderBy: { date: 'asc' },
-          take: 4,
-        }),
+        // 반복 일정은 다음 회차로 — 원본 날짜만 보면 지난달 시작한 매주 일정이 빠진다
+        this.calendar.upcomingOwnEvents(userId, 4),
       ]);
 
     const sumType = (t: string) =>
@@ -82,11 +81,7 @@ export class DashboardService {
         amount: r.amount.toNumber(),
         date: r.date.toISOString().slice(0, 10),
       })),
-      upcoming: upcoming.map((u) => ({
-        type: u.type,
-        title: u.title,
-        date: u.date.toISOString().slice(0, 10),
-      })),
+      upcoming,
     };
   }
 
@@ -175,7 +170,12 @@ export class DashboardService {
         select: { name: true, maturity_date: true },
       }),
       this.prisma.subscription.findMany({
-        where: { user_id: userId, deleted_at: null, next_payment_date: range },
+        where: {
+          user_id: userId,
+          deleted_at: null,
+          status: { not: 'paused' }, // 일시정지는 결제가 없다
+          next_payment_date: range,
+        },
         select: { name: true, next_payment_date: true, status: true },
       }),
     ]);

@@ -4,7 +4,11 @@
 // 값은 배포 로그에 남기지 않는다(가린 유효 설정은 부팅 로그에만)
 import { CryptoService } from '@leejinyoung-kr/core-security';
 import { env } from './env';
+import { assertDemoEnv } from './demo-guard';
 import { cryptoOptions } from '../crypto/crypto-options';
+
+// 데모가 운영 DB · 버킷 · 주식모아 연동을 가리키면 교체 전에 멈춘다
+assertDemoEnv(env);
 
 const { currentKeyId, keyIds, legacy } = new CryptoService(
   cryptoOptions(),

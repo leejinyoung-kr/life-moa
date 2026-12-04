@@ -53,15 +53,13 @@ export class SearchService {
           href: `/transactions?${qs.toString()}`,
         };
       }),
-      ...creds.map(
-        (c): SearchResult => ({
-          type: 'cred',
-          icon: '🔑',
-          title: c.name,
-          sub: `${c.username} · 계정`,
-          href: `/credentials?focus=${c.id}`,
-        }),
-      ),
+      ...creds.map((c): SearchResult => ({
+        type: 'cred',
+        icon: '🔑',
+        title: c.name,
+        sub: `${c.username} · 계정`,
+        href: `/credentials?focus=${c.id}`,
+      })),
     ];
   }
 }

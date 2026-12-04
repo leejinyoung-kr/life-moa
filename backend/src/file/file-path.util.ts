@@ -77,19 +77,27 @@ export function uniquePath(used: Set<string>, path: string): string {
   return candidate;
 }
 
-// 파일마다 ZIP 안 경로 — rootId(받는 폴더) 아래 상대 경로, rootId 가 null 이면 보관함 전체 기준
+// 파일마다 ZIP 안 경로 — rootId(받는 폴더) 아래 상대 경로, rootId 가 null 이면 보관함 전체 기준.
+// 폴더 경로를 먼저 다 잡아 두어, 같은 자리의 같은 이름 파일이 폴더와 겹치지 않고 번호를 받게 한다
 export function zipPaths(
   byId: Map<number, FolderNode>,
   rootId: number | null,
   files: { id: number; name: string; folder_id: number | null }[],
 ): Map<number, string> {
+  const dirsOf = new Map<number, string[]>();
   const used = new Set<string>();
-  const out = new Map<number, string>();
   for (const f of files) {
     const crumbs = folderPath(byId, f.folder_id);
     const start =
       rootId === null ? 0 : crumbs.findIndex((c) => c.id === rootId) + 1;
     const dirs = crumbs.slice(start).map((c) => safeSegment(c.name));
+    dirsOf.set(f.id, dirs);
+    for (let i = 1; i <= dirs.length; i++)
+      used.add(dirs.slice(0, i).join('/').toLowerCase());
+  }
+  const out = new Map<number, string>();
+  for (const f of files) {
+    const dirs = dirsOf.get(f.id)!;
     out.set(f.id, uniquePath(used, [...dirs, safeSegment(f.name)].join('/')));
   }
   return out;

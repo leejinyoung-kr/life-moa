@@ -51,12 +51,19 @@ describe('SubscriptionCronService.rollForwardPastDue', () => {
               s.next_payment_date < where.next_payment_date.lt,
           ),
         ),
-        update: jest.fn(async ({ where, data }: any) =>
-          Object.assign(
-            subs.find((s) => s.id === where.id),
-            data,
-          ),
-        ),
+        // 조건부 갱신 — where 의 값이 모두 지금 행과 같을 때만 바꾼다(Date · Decimal 은 값으로 비교)
+        updateMany: jest.fn(async ({ where, data }: any) => {
+          const same = (a: any, b: any) =>
+            a instanceof Date || a instanceof Prisma.Decimal
+              ? String(a.valueOf()) === String(b?.valueOf())
+              : a === b;
+          const row = subs.find((s) =>
+            Object.entries(where).every(([k, v]) => same(v, s[k])),
+          );
+          if (!row) return { count: 0 };
+          Object.assign(row, data);
+          return { count: 1 };
+        }),
       },
       transaction: {
         findMany: jest.fn(async ({ where }: any) =>
@@ -95,6 +102,20 @@ describe('SubscriptionCronService.rollForwardPastDue', () => {
     expect(txs[0].amount.toNumber()).toBe(14900);
     expect(subs[0].next_payment_date).toEqual(d('2026-11-21'));
     expect(res).toBe('구독 결제일 1건 갱신 · 가계부 1건 추가');
+  });
+
+  // 예전에는 미리 읽은 값으로 id 만 보고 갱신해, 그사이 일시정지한 구독도 지출을 만들고 결제일을 덮어썼다
+  it('읽은 뒤 사용자가 구독을 바꿨으면 지출도 만들지 않고 결제일도 넘기지 않는다', async () => {
+    sub();
+    prisma.subscription.findMany.mockImplementationOnce(async () => {
+      const snapshot = subs.map((x) => ({ ...x }));
+      subs[0].status = 'paused';
+      return snapshot;
+    });
+    const res = await svc().rollForwardPastDue();
+    expect(txs).toHaveLength(0);
+    expect(subs[0].next_payment_date).toEqual(d('2026-10-21'));
+    expect(res).toBe('구독 결제일 0건 갱신 · 가계부 0건 추가');
   });
 
   it('자동 등록을 끈 구독은 결제일만 넘긴다', async () => {

@@ -35,12 +35,32 @@ export function clearVaultToken(): void {
 type UnlockFn = () => Promise<boolean>;
 let unlockHandler: UnlockFn | null = null;
 
+// 진행 중인 잠금 해제 — 동시에 423 을 받은 요청들(비밀번호 열람 + TOTP 등)이 창 하나의 결과를 같이 받는다
+let pendingUnlock: Promise<boolean> | null = null;
+// 진행 중인 잠금 해제를 실패로 끝내는 함수 — 창이 사라질 때 쓴다
+let cancelPending: (() => void) | null = null;
+
+// 핸들러 등록 · 해제 — 창이 바뀌거나 사라지면(페이지 이동) 기다리던 요청을 실패로 끝내, 다음 423 이 새 창을 띄우게 한다
 export function registerVaultUnlock(fn: UnlockFn | null): void {
   unlockHandler = fn;
+  cancelPending?.();
 }
 
-// api 래퍼가 423 시 호출 — 핸들러 없으면 즉시 실패
+// api 래퍼가 423 시 호출 — 핸들러 없으면 즉시 실패, 이미 창이 떠 있으면 그 결과를 같이 기다린다
 export function requestVaultUnlock(): Promise<boolean> {
-  if (!unlockHandler) return Promise.resolve(false);
-  return unlockHandler();
+  const handler = unlockHandler;
+  if (!handler) return Promise.resolve(false);
+  if (!pendingUnlock) {
+    const p: Promise<boolean> = new Promise<boolean>((resolve) => {
+      cancelPending = () => resolve(false);
+      handler().then(resolve, () => resolve(false));
+    }).finally(() => {
+      if (pendingUnlock === p) {
+        pendingUnlock = null;
+        cancelPending = null;
+      }
+    });
+    pendingUnlock = p;
+  }
+  return pendingUnlock;
 }

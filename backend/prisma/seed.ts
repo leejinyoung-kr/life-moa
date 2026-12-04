@@ -63,7 +63,27 @@ async function ensureUsers() {
   return [demo];
 }
 
+// 샘플을 넣어도 되는 DB 인지 — 시드는 사용자 전원의 도메인 행을 지우고 샘플로 바꾼다.
+// 운영 컨테이너(NODE_ENV=production, 데모 제외)와 홈서버 DB 포트(2xxxx, 루트 CLAUDE.md 「DB 호스트 포트 구간」)로는 돌지 않게 한다
+function assertSeedTarget() {
+  const demo = process.env.DEMO_MODE === 'true';
+  if (process.env.NODE_ENV === 'production' && !demo) {
+    throw new Error('운영(NODE_ENV=production)에서는 시드를 돌리지 않습니다 — 실제 데이터가 샘플로 바뀝니다.');
+  }
+  const port = (() => {
+    try {
+      return new URL(process.env.DATABASE_URL ?? '').port;
+    } catch {
+      return '';
+    }
+  })();
+  if (/^2\d{4}$/.test(port) && !demo) {
+    throw new Error(`홈서버 DB 포트(${port})로는 시드를 돌리지 않습니다 — 로컬 DB(1xxxx)에서만 돌리세요.`);
+  }
+}
+
 async function main() {
+  assertSeedTarget();
   const users = await ensureUsers();
   console.log(`시드 대상 사용자 ${users.length}명 · 도메인 ${SEEDS.length}종`);
 

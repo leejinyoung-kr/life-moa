@@ -8,7 +8,7 @@
 
 | Layer | Tech | 상태 |
 | --- | --- | --- |
-| Frontend | Next.js 16.2 (App Router), React 19, TypeScript, Tailwind CSS v4 | 구현 완료 |
+| Frontend | Next.js 16.4 (App Router), React 19, TypeScript, Tailwind CSS v4 | 구현 완료 |
 | 상태관리 | TanStack Query (React Query) — lib/query·queryKeys | 전 페이지 전환 완료 |
 | Backend | NestJS 11, TypeScript | 28개 모듈 구현 완료 (AppModule 제외, prisma · crypto-audit 포함. `/_meta` 는 코어 MetaModule) |
 | ORM | Prisma | 구현 완료 |

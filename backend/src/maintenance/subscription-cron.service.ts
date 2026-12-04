@@ -90,7 +90,26 @@ export class SubscriptionCronService {
         ? past.filter((d) => d.toISOString().slice(0, 10) >= since)
         : [];
 
-      await this.prisma.$transaction(async (tx) => {
+      const done = await this.prisma.$transaction(async (tx) => {
+        // 읽은 값 그대로일 때만 넘긴다 — 환율 조회 등을 하는 사이 일시정지 · 해지 · 결제일 수정을 했으면 이번엔 건너뛴다
+        const { count } = await tx.subscription.updateMany({
+          where: {
+            id: r.id,
+            deleted_at: null,
+            status: r.status,
+            next_payment_date: r.next_payment_date,
+            cycle: r.cycle,
+            billing_day: r.billing_day,
+            auto_ledger: r.auto_ledger,
+            amount: r.amount,
+            currency: r.currency,
+          },
+          data: {
+            next_payment_date: next,
+            ...(r.status === 'trial' ? { status: 'active' as const } : {}),
+          },
+        });
+        if (!count) return false;
         if (dates.length) {
           // 지운 내역까지 포함해 이미 만든 결제일은 건너뛴다 — 결제 실패로 지운 내역이 다시 생기지 않게
           const made = await tx.transaction.findMany({
@@ -106,15 +125,9 @@ export class SubscriptionCronService {
             added += data.length;
           }
         }
-        await tx.subscription.update({
-          where: { id: r.id },
-          data: {
-            next_payment_date: next,
-            ...(r.status === 'trial' ? { status: 'active' as const } : {}),
-          },
-        });
+        return true;
       });
-      rolled += 1;
+      if (done) rolled += 1;
     }
 
     const summary = `구독 결제일 ${rolled}건 갱신 · 가계부 ${added}건 추가`;

@@ -52,6 +52,8 @@ DEMO exec -T backend npx tsx prisma/demo-reset.ts
   - B2 는 데모 전용 버킷 · 그 버킷만 쓰는 키. `SMTP_*` · `VAPID_*` 비움
   - `DEMO_MODE=true`, `STORAGE_QUOTA_MB=50`
   - `TRUST_PROXY=1` — 운영과 같다. backend 바로 앞 nginx 가 손님 IP 한 값으로 보낸다 (2026-11-02 넣음, [구현 노트](../implementation-notes.md) 「횟수 제한…」)
+  - `STOCKMOA_*` 는 **넣지 않는다** — 데모가 운영 주식모아에 붙지 않게
+  - `DEMO_MODE=true` 면 `check-env` · 부팅이 DB 이름(`_demo` 로 끝남) · B2 버킷 이름(`-demo` 로 끝남) · `STOCKMOA_*` 비어 있음을 확인하고, 어긋나면 멈춘다 (2026-12-04, `backend/src/config/demo-guard.ts`). `demo-reset.ts` 도 연결된 DB 이름이 `_demo` 로 끝나지 않으면 지우지 않는다
 - env 만 바꿨으면 Actions 에서 `Deploy Home Server` 를 수동 실행(`workflow_dispatch`)한다 — 운영 · 데모 둘 다 같은 점검을 거쳐 다시 뜬다.
 
 ### 4. 처음부터 다시 만들기 *(2026-10-15 처음 띄울 때의 순서 — 다시 해 보지 않음)*
@@ -80,7 +82,7 @@ DEMO exec -T backend npx tsx prisma/demo-reset.ts
 
 - **초기화가 안 됐다** → `journalctl -t life-moa-demo --since "-2 days"` 로 오류를 본다. 2026-10-15 처음엔 실행 이미지에 `src` 가 없어 시드가 `MODULE_NOT_FOUND` 였다 — 실행 이미지에 `backend/src` 를 넣어 고쳤다.
 - **데모 주소가 안 열린다** → [nginx-sidecar-down.md](nginx-sidecar-down.md) 를 `DEMO` 로 따라간다.
-- **배포에서 데모만 실패했다** → 운영 배포가 끝난 뒤라 운영은 이미 새 버전이다. 데모 단계 로그(`check-env` · `migrate deploy`)를 본다.
+- **배포에서 데모만 실패했다** → 운영 배포가 끝난 뒤라 운영은 이미 새 버전이다. 데모 단계 로그(`check-env` · `migrate deploy`)를 본다. `check-env` 가 「데모 설정」 을 말하면 위 3 의 데모 확인(DB · 버킷 이름, `STOCKMOA_*`)에 걸린 것이다 — `backend/.env.demo` 를 고친다.
 - **데모를 잠시 끄고 싶다** *(운영에서 해 보지 않음)* → `DEMO stop`. 배포 때 다시 뜨지 않게 하려면 홈서버의 `.env.demo` 를 다른 이름으로 옮긴다 — 워크플로가 "데모 env 없음 — 건너뜀" 으로 넘어간다.
 
 ## 참고
