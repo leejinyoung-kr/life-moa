@@ -52,6 +52,7 @@ export class ExportService {
         backup_codes_enc: c.backup_codes_enc
           ? rewrap(c.backup_codes_enc, 'credential.backup_codes_enc')
           : null,
+        backup_codes_by_app: c.backup_codes_by_app,
         memo: c.memo,
         createdAt: c.created_at.toISOString(),
       })),

@@ -151,7 +151,7 @@ Base URL: `http://localhost:8000/api/v1`
 | POST | /security/vault/disable | 마스터 잠금 해제 (현재 비번 확인) |
 | POST | /security/vault/unlock | 잠금 해제 — vault 토큰 발급 (throttle 5/분) |
 
-> **마스터 잠금**: 켜지면 reveal/totp/백업코드 열람, 계정 엑셀·데이터 내보내기(`/credentials/export`, `/export/*`), 잠금 재설정, 계정 삭제 시 `x-vault-token` 헤더 필요(없으면 423 + `code:VAULT_LOCKED`). 자동잠금 = 토큰 만료.
+> **마스터 잠금**: 켜지면 reveal/totp/백업코드 열람 · 저장 · 삭제, 계정 엑셀·데이터 내보내기(`/credentials/export`, `/export/*`), 잠금 재설정, 계정 삭제 시 `x-vault-token` 헤더 필요(없으면 423 + `code:VAULT_LOCKED`). 자동잠금 = 토큰 만료.
 > **Rate-limit**(`@nestjs/throttler`): 전역 120/분, reveal·totp·백업코드 20/분, vault unlock 5/분, 이메일 코드 요청 5/분 · 검증 10/분, 데모 로그인 10/분, refresh 30/분. 손님은 `req.ip` 로 가른다(홈서버 `TRUST_PROXY=1`).
 > **앞단 Nginx**(홈서버 · 데모, [ADR 0010](adr/0010-nginx-behind-tailscale-sidecar.md)): 백엔드에 닿기 전에 막는 것이 둘 있다. 이때도 본문은 `{ statusCode, message }` JSON 이다.
 >
@@ -199,12 +199,12 @@ Base URL: `http://localhost:8000/api/v1`
 
 | Method | Endpoint | 설명 |
 | --- | --- | --- |
-| GET | /credentials | 계정 목록 (비번 제외 — `has2fa`·`hasBackupCodes`·`passwordChangedAt` 노출) |
+| GET | /credentials | 계정 목록 (비번 제외 — `has2fa`·`hasBackupCodes`·`backupCodesByApp`·`passwordChangedAt` 노출) |
 | GET | /credentials/:id | 계정 단건 (목록과 같은 모양 — 비번 제외). 보안 화면 `?focus=<id>` 같은 딥링크용 |
 | GET | /credentials/:id/reveal | 비밀번호·TOTP 원문 복호화 (감사 로그 기록) |
 | GET | /credentials/:id/totp | 현재 6자리 TOTP 코드 + 남은 시간 |
 | GET | /credentials/:id/backup-codes | 2FA 백업코드 조회 |
-| POST | /credentials/:id/backup-codes | 2FA 백업코드 생성 (평문 1회 반환) |
+| PUT | /credentials/:id/backup-codes | 2FA 백업코드 저장 (본문 `{ codes: string[] }` — 대상 사이트가 준 복구 코드, 기존 덮어씀, 갱신된 계정 반환). 2026-12-05 전에는 POST 로 앱이 난수를 만들었다 — 그 코드는 `backupCodesByApp: true` 로 표시된다 |
 | DELETE | /credentials/:id/backup-codes | 백업코드 삭제 |
 | GET | /credentials/template | 엑셀 양식(.xlsx) 다운로드 |
 | GET | /credentials/export | 계정 엑셀 다운로드 (비밀번호 평문 — 본인 백업, VaultGuard · 감사 로그 기록) |
@@ -214,7 +214,7 @@ Base URL: `http://localhost:8000/api/v1`
 | DELETE | /credentials/bulk | 선택 일괄 삭제 |
 | DELETE | /credentials/:id | 삭제 (soft delete) |
 
-> reveal/totp/backup-codes 는 마스터 잠금 시 `x-vault-token` 필요 + 분당 20회 제한.
+> reveal/totp/backup-codes(조회 · 저장 · 삭제 모두)는 마스터 잠금 시 `x-vault-token` 필요. 분당 20회 제한은 reveal · totp · 백업코드 조회.
 
 ## 데이터 내보내기
 

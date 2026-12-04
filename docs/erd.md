@@ -85,7 +85,7 @@ LoginSession   1 ─── N PushSubscription(session_id, CASCADE — 세션 행
 
 ### 보관함 — Credential
 
-- `Credential` — `category`, `username`, `password_enc`, `totp_enc?`, `backup_codes_enc?`(JSON 배열 암호문), `password_changed_at`(90일 회전 알림용)
+- `Credential` — `category`, `username`, `password_enc`, `totp_enc?`, `backup_codes_enc?`(JSON 배열 암호문), `backup_codes_by_app`(옛 「생성」 기능이 만든 코드인지, 2026-12-05), `password_changed_at`(90일 회전 알림용)
 
 ### 파일 보관함 — StorageFolder / StorageFile
 

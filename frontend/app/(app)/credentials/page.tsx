@@ -282,6 +282,7 @@ export default function CredentialsPage() {
         onClose={() => setDetail(null)}
         onEdit={() => { const c = detail; setDetail(null); setEdit({ open: true, mode: 'edit', editing: c }); }}
         onDelete={() => detail && handleRemove(detail)}
+        onChanged={reload}
       />
 
       {/* 추가/수정 모달 */}

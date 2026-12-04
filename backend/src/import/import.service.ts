@@ -29,7 +29,7 @@ const TEXT_FIELDS = [
 ] as const;
 type BackupCredential = Partial<
   Record<(typeof TEXT_FIELDS)[number], string | null>
->;
+> & { backup_codes_by_app?: boolean };
 
 // credential 열 한도(schema.prisma) — 넘는 행은 저장 전에 막아 뒤쪽에서 실패하지 않게 한다
 const MAX_LEN = { name: 100, url: 300, category: 50, username: 200, memo: 300 };
@@ -173,6 +173,9 @@ export class ImportService {
         ),
         totp_enc: seal(totp, 'credential.totp_enc'),
         backup_codes_enc: seal(codes, 'credential.backup_codes_enc'),
+        // 표시가 없는 백업(2026-12 전)의 백업코드는 모두 옛 「생성」 기능이 만든 것이다
+        backup_codes_by_app:
+          codes === null ? false : (c.backup_codes_by_app ?? true),
         password_changed_at: new Date(),
         memo,
       });
@@ -201,6 +204,8 @@ export class ImportService {
       if (typeof v !== 'string') return null;
       row[k] = v;
     }
+    if (typeof obj.backup_codes_by_app === 'boolean')
+      row.backup_codes_by_app = obj.backup_codes_by_app;
     return row;
   }
 }

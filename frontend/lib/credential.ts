@@ -12,6 +12,7 @@ export interface Credential {
   memo: string | null;
   has2fa: boolean;
   hasBackupCodes: boolean;
+  backupCodesByApp: boolean; // 옛 「생성」 기능이 만든 난수 — 사이트 복구 코드가 아니다
   passwordChangedAt: string | null; // ISO
   updatedAt: string; // ISO
 }

@@ -306,4 +306,36 @@ describe('ImportService (계정 복원)', () => {
       ),
     ).toBe(codes);
   });
+
+  // 표시가 없는 옛 백업의 백업코드는 옛 「생성」 기능의 난수다 — 사이트 코드로 바꾸라고 알릴 수 있게 표시를 남긴다
+  it('백업코드 출처 표시 — 없으면 앱이 만든 것, 있으면 그대로', async () => {
+    const codes = crypto.encrypt(
+      JSON.stringify(['1234']),
+      exportContext('credential.backup_codes_enc', me.email),
+    );
+    await svc().restoreCredentials(
+      me,
+      buf([
+        {
+          name: 'Old',
+          username: 'u',
+          password_enc: backup('x'),
+          backup_codes_enc: codes,
+        },
+        {
+          name: 'New',
+          username: 'u',
+          password_enc: backup('x'),
+          backup_codes_enc: codes,
+          backup_codes_by_app: false,
+        },
+        { name: 'None', username: 'u', password_enc: backup('x') },
+      ]),
+    );
+    expect(created.map((c: any) => c.backup_codes_by_app)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
 });

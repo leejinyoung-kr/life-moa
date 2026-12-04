@@ -94,7 +94,7 @@
 
 | 인덱스 | 쓰는 쿼리 | 판정 |
 | --- | --- | --- |
-| `credential_user_id_idx` `(user_id)` | 목록 `credential/credential.service.ts:147` → `user_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC` · 2FA 없는 수 `:155` · 비번 회전 알림 `maintenance/notification-cron.service.ts:161` · 검색 `search/search.service.ts:29` | **필요** (조회 + FK). 목록 정렬 `updated_at` 은 인덱스 밖(filesort) — 계정 수가 적어 문제는 아님 |
+| `credential_user_id_idx` `(user_id)` | 목록 `credential/credential.service.ts:148` → `user_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC` · 2FA 없는 수 `:156` · 비번 회전 알림 `maintenance/notification-cron.service.ts:161` · 검색 `search/search.service.ts:29` | **필요** (조회 + FK). 목록 정렬 `updated_at` 은 인덱스 밖(filesort) — 계정 수가 적어 문제는 아님 |
 | `storage_folder_user_id_idx` `(user_id)` | 폴더 전체 `file/file.service.ts:121`·`:183`·`:610` → `user_id = ? AND deleted_at IS NULL` | **필요** (조회 + FK) |
 | `storage_folder_parent_id_idx` `(parent_id)` | 폴더 목록 `file/file.service.ts:62` · 하위 폴더 BFS `:727` · 폴더째 업로드 `:559` → `user_id = ? AND parent_id = ? AND deleted_at IS NULL` · 하위 폴더 수 `_count`(`:69`) · FK `SET NULL` | **필요** |
 | `storage_file_user_id_idx` `(user_id)` | 사용량 `file/file.service.ts:86`·`:320` → `user_id = ? AND deleted_at IS NULL` 의 `SUM(size)` 등 — 아래 `(user_id, hash)` 의 왼쪽 접두사로도 탄다. FK 도 그쪽이 만족 | **중복 후보** |

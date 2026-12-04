@@ -25,6 +25,7 @@ import type { AuthUser } from '../auth/auth-user';
 import { Client, type ClientInfo } from '@leejinyoung-kr/core-logging';
 import { CreateCredentialDto } from './dto/create-credential.dto';
 import { QueryCredentialDto } from './dto/query-credential.dto';
+import { SaveBackupCodesDto } from './dto/save-backup-codes.dto';
 import { UpdateCredentialDto } from './dto/update-credential.dto';
 import { CredentialService } from './credential.service';
 
@@ -121,15 +122,15 @@ export class CredentialController {
     return this.service.totpCode(user.id, id, client);
   }
 
-  // 2FA 백업코드 생성 (기존 코드 덮어씀) — 평문 코드 1회 반환
-  @Post(':id/backup-codes')
+  // 2FA 백업코드 저장 (기존 코드 덮어씀) — 대상 사이트가 준 복구 코드를 붙여 넣는다. 갱신된 계정 반환
+  @Put(':id/backup-codes')
   @UseGuards(VaultGuard)
-  generateBackupCodes(
+  saveBackupCodes(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseIntPipe) id: number,
-    @Client() client: ClientInfo,
+    @Body() dto: SaveBackupCodesDto,
   ) {
-    return this.service.generateBackupCodes(user.id, id, undefined, client);
+    return this.service.saveBackupCodes(user.id, id, dto.codes);
   }
 
   // 저장된 2FA 백업코드 조회
@@ -144,8 +145,9 @@ export class CredentialController {
     return this.service.revealBackupCodes(user.id, id, client);
   }
 
-  // 2FA 백업코드 삭제
+  // 2FA 백업코드 삭제 — 사이트의 실제 복구 코드라 저장 · 조회처럼 마스터 잠금(VaultGuard) 통과 필요
   @Delete(':id/backup-codes')
+  @UseGuards(VaultGuard)
   clearBackupCodes(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseIntPipe) id: number,

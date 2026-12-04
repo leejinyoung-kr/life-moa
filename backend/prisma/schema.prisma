@@ -497,6 +497,7 @@ model Credential {
   password_enc        String    @db.Text /// 비밀번호(암호문)
   totp_enc            String?   @db.Text /// 2FA TOTP 시크릿(암호문)
   backup_codes_enc    String?   @db.Text /// 2FA 백업코드 목록(JSON 배열 암호문)
+  backup_codes_by_app Boolean   @default(false) /// 백업코드를 앱이 만들었는지 — 2026-12 전 「생성」 기능의 난수(사이트 복구 코드 아님)
   password_changed_at DateTime? /// 비밀번호 마지막 변경 시각(KST) — 90일 회전 알림용
   memo                String?   @db.VarChar(300)
   deleted_at          DateTime?

@@ -186,18 +186,55 @@ describe('CredentialService', () => {
     await expect(svc().totpCode(1, 1)).rejects.toThrow(BadRequestException);
   });
 
-  it('백업코드: 생성 → 암호화 저장 → reveal 라운드트립', async () => {
+  // 예전에는 앱이 난수를 만들어 저장해, 사이트가 모르는 코드라 2FA 기기를 잃었을 때 쓸 수 없었다 — 사이트 코드를 붙여 넣는다
+  it('백업코드: 붙여 넣은 코드 → 암호화 저장 → reveal 라운드트립 (빈 줄 · 공백 · 중복 제외)', async () => {
     await svc().create(1, {
       name: 'A',
       category: 'c',
       username: 'u',
       password: 'x',
     });
-    const gen = await svc().generateBackupCodes(1, 1, 5);
-    expect(gen.codes).toHaveLength(5);
-    expect(gen.codes[0]).toMatch(/^[0-9A-F]{4}-[0-9A-F]{4}$/);
+    store[0].backup_codes_by_app = true;
+    const dto = await svc().saveBackupCodes(1, 1, [
+      ' 1234 5678 ',
+      '',
+      '2345 6789',
+      '1234 5678',
+    ]);
+    expect(dto).toMatchObject({
+      hasBackupCodes: true,
+      backupCodesByApp: false,
+    });
+    expect(store[0].backup_codes_enc).not.toContain('1234');
     const revealed = await svc().revealBackupCodes(1, 1);
-    expect(revealed.codes).toEqual(gen.codes);
+    expect(revealed.codes).toEqual(['1234 5678', '2345 6789']);
+  });
+
+  it('백업코드: 빈 목록이면 BadRequest', async () => {
+    await svc().create(1, {
+      name: 'A',
+      category: 'c',
+      username: 'u',
+      password: 'x',
+    });
+    await expect(svc().saveBackupCodes(1, 1, [' ', ''])).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('백업코드: 옛 「생성」 코드면 목록 DTO 가 알린다', async () => {
+    await svc().create(1, {
+      name: 'A',
+      category: 'c',
+      username: 'u',
+      password: 'x',
+    });
+    Object.assign(store[0], {
+      backup_codes_enc: 'enc',
+      backup_codes_by_app: true,
+    });
+    const dto = await svc().findOne(1, 1);
+    expect(dto.backupCodesByApp).toBe(true);
   });
 
   it('update: 새 비번 주면 재암호화 + 회전일 갱신', async () => {

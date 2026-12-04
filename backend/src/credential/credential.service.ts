@@ -3,7 +3,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { randomBytes } from 'crypto';
 import { Credential, Prisma } from '@prisma/client';
 import * as ExcelJS from 'exceljs';
 import { authenticator } from 'otplib';
@@ -117,6 +116,8 @@ export class CredentialService {
       memo: c.memo,
       has2fa: !!c.totp_enc,
       hasBackupCodes: !!c.backup_codes_enc,
+      // 옛 「생성」 기능이 만든 코드 — 화면이 사이트 코드로 바꾸라고 알린다
+      backupCodesByApp: !!c.backup_codes_enc && c.backup_codes_by_app,
       passwordChangedAt: c.password_changed_at?.toISOString() ?? null,
       updatedAt: c.updated_at.toISOString(),
     };
@@ -288,36 +289,24 @@ export class CredentialService {
     return this.toDto(updated);
   }
 
-  // 2FA 백업코드 생성 — 8자리 코드 N개를 만들어 JSON 배열로 암호화 저장. 평문은 이 응답에서만 1회 노출
-  async generateBackupCodes(
-    userId: number,
-    id: number,
-    count = 10,
-    client?: ClientInfo,
-  ) {
-    const row = await this.findOwned(userId, id);
-    const codes = Array.from({ length: count }, () =>
-      randomBytes(4)
-        .toString('hex')
-        .toUpperCase()
-        .replace(/(.{4})(.{4})/, '$1-$2'),
-    );
-    await this.prisma.credential.update({
+  // 2FA 백업코드 저장 — 대상 사이트가 준 복구 코드를 붙여 넣은 그대로(줄마다 하나, 앞뒤 공백 · 빈 줄 · 중복 제외) 암호화 저장.
+  // 예전에는 앱이 난수를 만들어 저장했는데, 사이트가 모르는 코드라 2FA 기기를 잃었을 때 쓸 수 없었다
+  async saveBackupCodes(userId: number, id: number, codes: string[]) {
+    await this.findOwned(userId, id);
+    const clean = [...new Set(codes.map((c) => c.trim()).filter(Boolean))];
+    if (!clean.length)
+      throw new BadRequestException('저장할 백업코드가 없습니다.');
+    const updated = await this.prisma.credential.update({
       where: { id },
       data: {
         backup_codes_enc: this.crypto.encrypt(
-          JSON.stringify(codes),
+          JSON.stringify(clean),
           cipherContext('credential.backup_codes_enc', userId),
         ),
+        backup_codes_by_app: false,
       },
     });
-    await this.accessLog.log(
-      userId,
-      'backup_codes_generate',
-      { type: 'credential', id, name: row.name },
-      client,
-    );
-    return { name: row.name, codes };
+    return this.toDto(updated);
   }
 
   // 저장된 2FA 백업코드 원문 조회 — 감사 로그 기록. 미설정 시 빈 배열
@@ -345,7 +334,7 @@ export class CredentialService {
     await this.findOwned(userId, id);
     await this.prisma.credential.update({
       where: { id },
-      data: { backup_codes_enc: null },
+      data: { backup_codes_enc: null, backup_codes_by_app: false },
     });
     return { id };
   }
