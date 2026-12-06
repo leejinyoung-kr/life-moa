@@ -67,6 +67,7 @@ interface Retried {
 function toLogin(): void {
   setAccessToken(null);
   if (typeof window !== 'undefined') {
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- 일부러 전체를 새로 불러 메모리 상태 · 쿼리 캐시를 버린다
     window.location.href = '/login';
   }
 }
