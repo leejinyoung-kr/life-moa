@@ -25,6 +25,8 @@ import {
   occurrences,
   monthRange,
 } from './recurring.util';
+import { prevMonth, topParentCategories } from './category-top.util';
+import { kstDate } from '@leejinyoung-kr/core-time';
 
 // 금액 열(Decimal(15,2))에 들어가는 상한 — 이 값 이상이면 저장에서 실패한다
 const AMOUNT_LIMIT = 1e13;
@@ -456,6 +458,34 @@ export class TransactionService {
       });
     }
     return buckets;
+  }
+
+  // 한 달 지출의 대분류별 상위 5 — month 미지정 시 지난달(KST). 저장하지 않고 볼 때 계산해 지난 내역을 고치면 바로 반영된다
+  async categoryTop(userId: number, month?: string) {
+    if (month !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
+      throw new BadRequestException('month 는 YYYY-MM 형식이어야 합니다.');
+    const target = month ?? prevMonth(kstDate(new Date()).slice(0, 7));
+    const [grouped, categories] = await Promise.all([
+      this.prisma.transaction.groupBy({
+        by: ['category'],
+        where: {
+          user_id: userId,
+          deleted_at: null,
+          type: 'expense',
+          date: monthRange(target),
+        },
+        _sum: { amount: true },
+      }),
+      this.prisma.category.findMany({
+        where: { domain: 'transaction' },
+        select: { code: true, label: true, parent_code: true },
+      }),
+    ]);
+    const sums = grouped.map((g) => ({
+      category: g.category,
+      amount: g._sum.amount?.toNumber() ?? 0,
+    }));
+    return { month: target, ...topParentCategories(sums, categories) };
   }
 
   // 내역 추가

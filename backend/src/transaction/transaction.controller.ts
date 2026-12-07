@@ -44,6 +44,12 @@ export class TransactionController {
     return this.service.monthlyTrend(user.id, month);
   }
 
+  // 한 달 지출 대분류 상위 5 (기본 지난달)
+  @Get('category-top')
+  categoryTop(@CurrentUser() user: AuthUser, @Query('month') month?: string) {
+    return this.service.categoryTop(user.id, month);
+  }
+
   // 내역 목록 (필터)
   @Get()
   findAll(@CurrentUser() user: AuthUser, @Query() query: QueryTransactionDto) {

@@ -31,9 +31,9 @@
 
 | 인덱스 | 쓰는 쿼리 (파일:줄 → SQL 조건) | 판정 |
 | --- | --- | --- |
-| `transaction_user_id_date_idx` `(user_id, date)` | 가계부 목록 `transaction/transaction.service.ts:363` · 내보내기 커서 `:669` → `user_id = ? AND deleted_at IS NULL [AND date BETWEEN ? AND ?] [AND type = ?] ORDER BY date DESC, id DESC LIMIT ?` ／ 최근 거래 월 `:318` → `user_id = ? AND deleted_at IS NULL ORDER BY date DESC LIMIT 1` ／ 대시보드 최근 5건 `dashboard/dashboard.service.ts:55` · 통합 검색 `search/search.service.ts:24`(제목 `LIKE` 는 거름만) | **필요** — 등호 `user_id` 다음이 범위·정렬 `date` 라 순서가 맞다. `deleted_at` 은 인덱스에 없어 행을 읽은 뒤 거른다 |
-| `transaction_recurring_schedule_id_idx` `(recurring_schedule_id)` | 반복 회차 생성 `transaction/transaction.service.ts:208` → `user_id = ? AND recurring_schedule_id = ?` ／ FK `ON DELETE SET NULL`(자동이체 설정 삭제 시) | **필요** (조회 + FK) |
-| `transaction_user_id_type_deleted_at_date_amount_idx` `(user_id, type, deleted_at, date, amount)` | 월별 지출 추이 `transaction/transaction.service.ts:433` → `user_id = ? AND deleted_at IS NULL AND type = 'expense' AND date >= ? AND date < ?` 의 `SUM(amount)` ／ 현금 합계 `asset/asset.service.ts:24` → `user_id = ? AND deleted_at IS NULL [AND date >= ?] GROUP BY type` 의 `SUM(amount)` ／ 대시보드 이번 달 `dashboard/dashboard.service.ts:35` · 월 요약 `transaction.service.ts:410` · 목록 합계 `:349` — 모두 `GROUP BY type` | **필요** — 아래 「복합 인덱스 순서」 참고. 월별 추이에는 딱 맞고, `GROUP BY type` 쿼리에서는 `date` 로 좁히지 못한다는 가설을 EXPLAIN ③ 으로 확인 |
+| `transaction_user_id_date_idx` `(user_id, date)` | 가계부 목록 `transaction/transaction.service.ts:365` · 내보내기 커서 `:699` → `user_id = ? AND deleted_at IS NULL [AND date BETWEEN ? AND ?] [AND type = ?] ORDER BY date DESC, id DESC LIMIT ?` ／ 최근 거래 월 `:320` → `user_id = ? AND deleted_at IS NULL ORDER BY date DESC LIMIT 1` ／ 대시보드 최근 5건 `dashboard/dashboard.service.ts:55` · 통합 검색 `search/search.service.ts:24`(제목 `LIKE` 는 거름만) | **필요** — 등호 `user_id` 다음이 범위·정렬 `date` 라 순서가 맞다. `deleted_at` 은 인덱스에 없어 행을 읽은 뒤 거른다 |
+| `transaction_recurring_schedule_id_idx` `(recurring_schedule_id)` | 반복 회차 생성 `transaction/transaction.service.ts:210` → `user_id = ? AND recurring_schedule_id = ?` ／ FK `ON DELETE SET NULL`(자동이체 설정 삭제 시) | **필요** (조회 + FK) |
+| `transaction_user_id_type_deleted_at_date_amount_idx` `(user_id, type, deleted_at, date, amount)` | 월별 지출 추이 `transaction/transaction.service.ts:435` → `user_id = ? AND deleted_at IS NULL AND type = 'expense' AND date >= ? AND date < ?` 의 `SUM(amount)` ／ 현금 합계 `asset/asset.service.ts:24` → `user_id = ? AND deleted_at IS NULL [AND date >= ?] GROUP BY type` 의 `SUM(amount)` ／ 대시보드 이번 달 `dashboard/dashboard.service.ts:35` · 월 요약 `transaction.service.ts:412` · 목록 합계 `:351` — 모두 `GROUP BY type` | **필요** — 아래 「복합 인덱스 순서」 참고. 월별 추이에는 딱 맞고, `GROUP BY type` 쿼리에서는 `date` 로 좁히지 못한다는 가설을 EXPLAIN ③ 으로 확인 |
 
 이 인덱스의 이력 (커밋 메시지 그대로): `301e11d` 2026-08-10 "[perf] 대시보드/자산 요약 조회 속도 개선" 에서 `(user_id, type, deleted_at)` → `54218e5` 2026-08-18 "[perf] 자산 요약 API 현금 총액 계산 성능 개선" 에서 `amount` 를 붙였다가 같은 커밋 안에서 `date` 를 넣은 지금 모양으로 바꿨다. schema 주석은 "cashTotal 델타 집계가 date 구간으로 좁혀 스캔되며 … 커버링 인덱스" 라고 적혀 있다.
 
@@ -45,7 +45,7 @@
 | --- | --- | --- |
 | `transaction_favorite_user_id_sort_order_idx` `(user_id, sort_order)` | 목록 `transaction-favorite/transaction-favorite.service.ts:34` → `user_id = ? ORDER BY sort_order, id` ／ 맨 뒤 순서 `:56` → `user_id = ? ORDER BY sort_order DESC LIMIT 1` | **필요** — 등호 + 정렬, 순서가 맞다 |
 | `saving_user_id_idx` `(user_id)` | 목록 `saving/saving.service.ts:52` · 자산 요약 `asset/asset.service.ts:71` · 만기 알림 `maintenance/notification-cron.service.ts:82`(`maturity_date IN (...)`) · D-day `dashboard/dashboard.service.ts:168` → 전부 `user_id = ? AND deleted_at IS NULL [AND maturity_date ...]` | **필요** (조회 + FK) |
-| `recurring_schedule_user_id_idx` `(user_id)` | 목록 `recurring-schedule/recurring-schedule.service.ts:90` · 반복거래 `transaction/transaction.service.ts:196` · 현금흐름 예측 `dashboard/dashboard.service.ts:98` → `user_id = ? AND deleted_at IS NULL AND kind = ? [AND active = 1]` | **필요** (조회 + FK) |
+| `recurring_schedule_user_id_idx` `(user_id)` | 목록 `recurring-schedule/recurring-schedule.service.ts:90` · 반복거래 `transaction/transaction.service.ts:198` · 현금흐름 예측 `dashboard/dashboard.service.ts:98` → `user_id = ? AND deleted_at IS NULL AND kind = ? [AND active = 1]` | **필요** (조회 + FK) |
 | `subscription_user_id_idx` `(user_id)` | 목록 `subscription/subscription.service.ts:80` · 대시보드 `dashboard/dashboard.service.ts:46`·`:91`·`:172` · 결제 알림 `maintenance/notification-cron.service.ts:109` · 캘린더 `calendar/calendar.service.ts:312` | **필요** (조회 + FK) |
 
 ### net_worth_snapshot
@@ -70,8 +70,8 @@
 | `holiday_date_name_key` UNIQUE `(date, name)` | 공휴일 캐싱 `holiday/holiday.service.ts:92` → `createMany(skipDuplicates)` = `INSERT IGNORE` — 같은 날·같은 이름 중복 저장을 이 UNIQUE 가 막는다 | **필요** (중복 방지 규칙 자체) |
 | `holiday_year_idx` `(year)` | 연도별 조회 `holiday/holiday.service.ts:47` → `year = ?` | **필요** |
 | `category_domain_code_key` UNIQUE `(domain, code)` | 추가 전 중복 확인 `category/category.service.ts:263` · 시드 `:325` → `domain = ? AND code = ?` | **필요** |
-| `category_domain_idx` `(domain)` | 도메인 목록 `category/category.service.ts:253` · 엑셀 라벨 매핑 `transaction/transaction.service.ts:531`·`:628`~`:639` → `domain = ?` — 위 UNIQUE 와 아래 인덱스의 왼쪽 접두사로 탄다 | **중복 후보** |
-| `category_domain_parent_code_idx` `(domain, parent_code)` | 엑셀 가져오기 소분류 `transaction/transaction.service.ts:522` → `domain = 'transaction' AND parent_code IS NOT NULL` | **필요** (등호 + 범위, 순서 맞음). 다만 표가 작아(수십~수백 행) 체감 차이는 거의 없다 |
+| `category_domain_idx` `(domain)` | 도메인 목록 `category/category.service.ts:253` · 엑셀 라벨 매핑 `transaction/transaction.service.ts:561`·`:658`~`:669` → `domain = ?` — 위 UNIQUE 와 아래 인덱스의 왼쪽 접두사로 탄다 | **중복 후보** |
+| `category_domain_parent_code_idx` `(domain, parent_code)` | 엑셀 가져오기 소분류 `transaction/transaction.service.ts:552` → `domain = 'transaction' AND parent_code IS NOT NULL` | **필요** (등호 + 범위, 순서 맞음). 다만 표가 작아(수십~수백 행) 체감 차이는 거의 없다 |
 
 ## 3. 인증 · 보안
 
@@ -124,7 +124,7 @@
 | 파일 삭제 뒤 B2 오브젝트를 다른 파일이 쓰는지 `file/file.service.ts:517`·`:698` | `object_key = ? AND deleted_at IS NULL` (`user_id` 없음) | `object_key` 인덱스 없음 → 파일 삭제마다 `storage_file` 전체 스캔 | 후보 — `(object_key)` 추가 또는 조건에 `user_id` 를 넣어 `(user_id, …)` 를 타게. 오브젝트 키에 `users/{userId}/` 가 들어 있어 같은 사용자 안에서만 겹친다 |
 | 이메일 코드 발급 상한 · 최신 코드 `auth/auth.service.ts:314`·`:335` | `email = ? AND created_at >= ?` / `ORDER BY created_at DESC` | `email` 로 좁힌 뒤 거름·정렬 | 후보 — `(email, created_at)`. 행을 지우는 작업이 없어 쌓이는 표다 |
 | 휴지통 영구삭제 `maintenance/trash-cron.service.ts:22`~`:26` | `deleted_at < ?` (6개 표, `user_id` 없음) | 전체 스캔 | 하루 1번 · 개인 데이터라 그대로 둬도 된다 |
-| 구독 결제일 넘기기 `maintenance/subscription-cron.service.ts:45` | `deleted_at IS NULL AND status <> 'paused' AND next_payment_date < ?` | 전체 스캔 | 하루 1번 — 그대로 |
+| 구독 결제일 넘기기 `maintenance/subscription-cron.service.ts:48` | `deleted_at IS NULL AND status <> 'paused' AND next_payment_date < ?` | 전체 스캔 | 하루 1번 — 그대로 |
 | 암호문 점검 · 재암호화 `crypto/cipher-store.ts:34` | `<암호문 컬럼> IS NOT NULL ORDER BY id` (raw SQL) | 전체 스캔 (의도된 전수 검사) | 그대로 |
 
 ## 7. 복합 인덱스 컬럼 순서 점검
@@ -159,7 +159,7 @@ SHOW INDEX FROM storage_file;
 
 ### ① 가계부 목록 (한 달 · 첫 페이지)
 
-`transaction/transaction.service.ts:363` — 가계부 화면을 열 때마다 돈다.
+`transaction/transaction.service.ts:365` — 가계부 화면을 열 때마다 돈다.
 
 ```sql
 EXPLAIN
@@ -175,7 +175,7 @@ LIMIT 20 OFFSET 0;
 
 ### ② 월별 지출 추이 + 인덱스를 못 타게 바꾼 비교
 
-`transaction/transaction.service.ts:433` — 가계부 요약 차트, 5개월치를 한 달씩 5번 돈다.
+`transaction/transaction.service.ts:435` — 가계부 요약 차트, 5개월치를 한 달씩 5번 돈다.
 
 ```sql
 -- 원래 쿼리

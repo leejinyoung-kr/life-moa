@@ -101,6 +101,13 @@ export interface TrendBucket {
   total: number;
 }
 
+// 한 달 지출 대분류 상위 5 — ratio 는 그 달 지출 전체 대비 0 ~ 1
+export interface CategoryTop {
+  month: string;
+  total: number;
+  items: { code: string; label: string; amount: number; ratio: number }[];
+}
+
 export type SavingType = 'savings' | 'deposit' | 'subscription' | 'etc';
 
 export interface Saving {

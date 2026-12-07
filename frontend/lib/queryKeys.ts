@@ -24,6 +24,7 @@ export const qk = {
     list: (params?: unknown) => ['transactions', 'list', params ?? null] as const,
     summary: (month?: string) => ['transactions', 'summary', month ?? null] as const,
     monthlyTrend: (month?: string) => ['transactions', 'trend', month ?? null] as const,
+    categoryTop: (thisMonth: string) => ['transactions', 'category-top', thisMonth] as const,
   },
   transactionFavorites: { all: ['transaction-favorites'] as const, list: () => ['transaction-favorites', 'list'] as const },
   savings: { all: ['savings'] as const, list: (params?: unknown) => ['savings', 'list', params ?? null] as const },

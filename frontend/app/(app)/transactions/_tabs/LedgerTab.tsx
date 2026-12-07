@@ -11,6 +11,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { useSearchParams } from 'next/navigation';
 import StatCard, { StatStrip } from '@/components/StatCard';
 import BarChart from '@/components/BarChart';
+import RankBars from '@/components/RankBars';
 import Modal from '@/components/Modal';
 import Pagination, { LimitSelect } from '@/components/Pagination';
 import Button from '@/components/ui/Button';
@@ -36,6 +37,8 @@ import { downloadTransactionTemplate } from '@/lib/excel';
 import { usePagination } from '@/lib/usePagination';
 import { useRowSelection } from '@/lib/useRowSelection';
 import EmptyState from '@/components/EmptyState';
+import QueryError from '@/components/QueryError';
+import { PageLoading } from '@/components/QueryState';
 import MobileCard, { MobileCardList } from '@/components/MobileCard';
 import ErrorBanner from '@/components/ErrorBanner';
 import TableEmptyRow from '@/components/TableEmptyRow';
@@ -46,7 +49,7 @@ import {
   TX_TYPE_LABEL, WEEKEND_ADJUST_LABEL, TRANSFER_TARGET_LABEL, TRANSFER_TARGET_CHOICES, choosableTarget, recurringRuleSummary, WEEKDAY_LABEL,
   won, dotDate, localDate,
   activeWith, categoryOptions,
-  type Category, type Transaction, type TransactionFavorite, type TransactionSummary, type TrendBucket,
+  type Category, type Transaction, type TransactionFavorite, type TransactionSummary, type TrendBucket, type CategoryTop,
   type TransactionType, type RecurringCycle, type WeekendAdjust, type TransferTarget,
   type Saving, type RecurringSchedule,
 } from '@/lib/finance';
@@ -133,6 +136,8 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
   const rowsQuery = useApiQuery<Paginated<Transaction> & { sumIncome: number; sumExpense: number; sumTransfer: number }>(qk.transactions.list({ ...applied, page, limit }), `/transactions?${listQs}`);
   const summaryQuery = useApiQuery<TransactionSummary>(qk.transactions.summary(month), `/transactions/summary?month=${month}`);
   const trendQuery = useApiQuery<TrendBucket[]>(qk.transactions.monthlyTrend(month), `/transactions/monthly-trend?month=${month}`);
+  // 조회 기간과 상관없이 늘 지난달 — 서버가 KST 로 지난달을 고른다. 키에 이번 달을 넣어 달이 바뀐 뒤 다시 그리면 새로 받는다
+  const topQuery = useApiQuery<CategoryTop>(qk.transactions.categoryTop(toDay().slice(0, 7)), '/transactions/category-top');
   const recurringQuery = useApiQuery<RecurringSchedule[]>(qk.recurringSchedules.list('transaction'), '/recurring-schedules?kind=transaction');
   const rows = useMemo(() => rowsQuery.data?.items ?? [], [rowsQuery.data]);
   const total = rowsQuery.data?.total ?? 0;
@@ -360,6 +365,34 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
           </div>
         </Card>
       </div>
+
+      <Card className="mb-8">
+        <CardHeader>
+          <CardTitle>지난달 많이 쓴 카테고리</CardTitle>
+          {topQuery.data && <span className="text-[0.75rem] text-muted tabular-nums">{topQuery.data.month.slice(2).replace('-', '.')}</span>}
+        </CardHeader>
+        <CardBody>
+          {topQuery.isError ? (
+            <QueryError message="카테고리 순위를 불러오지 못했습니다." onRetry={topQuery.refetch} />
+          ) : topQuery.isLoading ? (
+            <PageLoading size="sm" />
+          ) : !topQuery.data?.items.length ? (
+            <EmptyState size="sm" message="지난달 지출 내역이 없습니다." />
+          ) : (
+            <RankBars
+              label="지난달 지출 많은 카테고리 상위 5개"
+              tone="out"
+              items={topQuery.data.items.map((it) => ({
+                key: it.code,
+                label: it.label,
+                value: it.amount,
+                valueLabel: won(it.amount),
+                sub: `${Math.round(it.ratio * 100)}%`,
+              }))}
+            />
+          )}
+        </CardBody>
+      </Card>
 
       <div className="pb-2.5"><CardTitle>내역</CardTitle></div>
 

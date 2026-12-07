@@ -516,4 +516,44 @@ describe('TransactionService (자산이동 연동)', () => {
       expect(createdOf()).toEqual(['2026-03']);
     });
   });
+  describe('categoryTop', () => {
+    afterEach(() => jest.useRealTimers());
+
+    it('month 가 없으면 KST 기준 지난달 지출만 집계한다', async () => {
+      // UTC 2026-12-31 15:30 = KST 2027-01-01 00:30 — 지난달은 2026-12
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-31T15:30:00Z'));
+      prisma.transaction.groupBy = jest.fn(async () => [
+        { category: 'food_dining', _sum: { amount: dec(12000) } },
+      ]);
+      prisma.category.findMany.mockResolvedValueOnce([
+        { code: 'food', label: '식비', parent_code: null },
+        { code: 'food_dining', label: '외식', parent_code: 'food' },
+      ]);
+      const res = await svc().categoryTop(1);
+      expect(prisma.transaction.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            user_id: 1,
+            deleted_at: null,
+            type: 'expense',
+            date: {
+              gte: new Date('2026-12-01T00:00:00Z'),
+              lt: new Date('2027-01-01T00:00:00Z'),
+            },
+          },
+        }),
+      );
+      expect(res).toEqual({
+        month: '2026-12',
+        total: 12000,
+        items: [{ code: 'food', label: '식비', amount: 12000, ratio: 1 }],
+      });
+    });
+
+    it('month 형식이 틀리면 400', async () => {
+      await expect(svc().categoryTop(1, '2026-13')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+  });
 });

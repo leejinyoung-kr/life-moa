@@ -494,7 +494,7 @@ function SubscriptionModal({ state, subCats, payCats, onClose, onSaved }: { stat
         <div className="flex-1 flex flex-col">
           <span className="text-[0.875rem] text-primary">가계부 자동 등록</span>
           <span className="text-[0.78rem] text-muted">
-            결제일 다음 날 가계부에 지출로 넣습니다{currency === 'USD' && ' — 그날 환율로 원화 환산'}
+            결제일 아침 8시에 가계부에 지출로 넣고 메모도 옮깁니다{currency === 'USD' && ' — 그때 환율로 원화 환산'}
           </span>
         </div>
         <Toggle on={autoLedger} onToggle={() => setAutoLedger(!autoLedger)} label="가계부 자동 등록" />

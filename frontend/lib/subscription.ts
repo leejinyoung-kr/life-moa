@@ -18,7 +18,7 @@ export interface Subscription {
   status: SubscriptionStatus;
   nextPaymentDate: string; // YYYY-MM-DD
   payMethod: string;
-  autoLedger: boolean; // 결제일 다음 날 가계부 지출로 자동 등록
+  autoLedger: boolean; // 결제일 당일 오전 8시에 가계부 지출로 자동 등록 (메모도 옮김)
   lastUsedAt: string | null;
   memo: string | null;
 }

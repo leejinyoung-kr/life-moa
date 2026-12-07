@@ -214,7 +214,7 @@ model Subscription {
   next_payment_date DateTime             @db.Date
   billing_day       Int                  @db.TinyInt /// 원래 결제일(1-31) — 2월 등에 말일로 줄어든 뒤 다음 달에 되돌리는 기준
   pay_method        String               @db.VarChar(50) /// 결제수단 — 코드 관리 pay_method code (ADR 0009)
-  auto_ledger       Boolean              @default(true) /// 가계부 자동 등록 — 결제일이 지나면 다음 날 00:05 크론이 지출 내역을 만든다
+  auto_ledger       Boolean              @default(true) /// 가계부 자동 등록 — 결제일 당일 08:00 크론이 그 날짜로 지출 내역을 만든다(구독 메모도 옮김)
   last_used_at      DateTime?            @db.Date
   memo              String?              @db.VarChar(300)
   deleted_at        DateTime?
