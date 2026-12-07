@@ -158,6 +158,7 @@ docker compose exec backend npx prisma migrate deploy
   | 숫자 카드 / 막대 차트 | `StatStrip` 안에 `StatCard`(금액 색은 `valueTone` in · out · move 일 때만) / `BarChart`(`tone` out · neutral, `height="fill"` 이면 부모 높이를 채움) — 시간축 세로 막대. 항목끼리 견주는 순위는 가로 막대 `RankBars`(`tone`) |
   | 아이콘 | `components/icons` 의 `Icon*` (lucide 한 세트를 앱 이름으로 묶음) — 이모지는 쓰지 않는다 |
   | 더보기 메뉴 | `ui/MoreMenu`(`items` — 표 관리 열 · 카드는 "자주 쓰는 하나 + 더보기") |
+  | 긴 목록에서 고르는 칸 | `ui/Select`(`groups` 묶음 제목 · `rows` 펼친 줄 수, 기본 6) — 펼친 목록이 길어질 수 있을 때. 짧은 고정 목록은 지금처럼 `<select className="input">` |
   | 체크박스 | `<input type="checkbox" className="checkbox">` |
 
   모서리 · 그림자는 `rounded-ui`(8px) · `rounded-panel`(14px) · `shadow-card` · `shadow-raised` · `shadow-overlay` 토큰 유틸을 쓴다 (`rounded-[var(--radius)]` 같은 표기 금지). `rounded-lg` 는 Tailwind 기본 8px 이라 14px 이 아니다. 색은 `text-danger` · `border-accent/30` 처럼 토큰 + 투명도로 쓰고 hex · rgba 를 직접 적지 않는다.

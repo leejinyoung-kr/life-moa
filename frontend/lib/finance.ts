@@ -104,7 +104,7 @@ export interface TrendBucket {
 // 한 달 지출 대분류 상위 5 — ratio 는 그 달 지출 전체 대비 0 ~ 1
 export interface CategoryTop {
   month: string;
-  firstMonth: string | null; // 지출이 처음 있는 달 — 달 선택 목록의 끝
+  months: string[]; // 지출이 있는 달(이번 달 제외, 최근 순) — 달 선택 목록
   total: number;
   items: { code: string; label: string; amount: number; ratio: number }[];
 }
@@ -289,10 +289,16 @@ export function monthLabel(month: string): string {
   return `${y}년 ${Number(m)}월`;
 }
 
-// last 부터 first 까지 거꾸로 센 달 목록 — first 가 없거나 last 보다 늦으면 last 하나
-export function monthsBack(last: string, first: string | null): string[] {
-  const out = [last];
-  if (!first) return out;
-  for (let m = shiftMonth(last, -1); m >= first; m = shiftMonth(m, -1)) out.push(m);
-  return out;
+// 달 선택 목록 — 지출이 있는 달 + 지난달 + 지금 고른 달을 최근 순으로 연도별로 묶는다. 지난달은 「(지난달)」 을 붙인다
+export function monthGroups(months: string[], last: string, picked: string): { label: string; options: { value: string; label: string; display: string }[] }[] {
+  const all = [...new Set([last, picked, ...months])].sort().reverse();
+  const groups: { label: string; options: { value: string; label: string; display: string }[] }[] = [];
+  for (const m of all) {
+    const [y, mm] = m.split('-');
+    const label = `${y}년`;
+    if (groups[groups.length - 1]?.label !== label) groups.push({ label, options: [] });
+    const tag = m === last ? ' (지난달)' : '';
+    groups[groups.length - 1].options.push({ value: m, label: `${Number(mm)}월${tag}`, display: `${monthLabel(m)}${tag}` });
+  }
+  return groups;
 }

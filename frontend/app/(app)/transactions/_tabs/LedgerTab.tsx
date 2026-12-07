@@ -17,6 +17,7 @@ import Pagination, { LimitSelect } from '@/components/Pagination';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import MoreMenu from '@/components/ui/MoreMenu';
+import Select from '@/components/ui/Select';
 import Segmented, { type SegmentedItem } from '@/components/ui/Segmented';
 import SearchInput from '@/components/ui/SearchInput';
 import Badge from '@/components/ui/Badge';
@@ -48,7 +49,7 @@ import ExcelToolbar from '@/components/ExcelToolbar';
 import ListToolbar from '@/components/ListToolbar';
 import {
   TX_TYPE_LABEL, WEEKEND_ADJUST_LABEL, TRANSFER_TARGET_LABEL, TRANSFER_TARGET_CHOICES, choosableTarget, recurringRuleSummary, WEEKDAY_LABEL,
-  won, dotDate, localDate, kstMonth, shiftMonth, monthsBack, monthLabel,
+  won, dotDate, localDate, kstMonth, shiftMonth, monthGroups, monthLabel,
   activeWith, categoryOptions,
   type Category, type Transaction, type TransactionFavorite, type TransactionSummary, type TrendBucket, type CategoryTop,
   type TransactionType, type RecurringCycle, type WeekendAdjust, type TransferTarget,
@@ -146,10 +147,8 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
   const top = useLastValue(topQuery.data ?? null);
   // 고른 달을 아직 받는 중 — 이전 달 결과를 새 달로 읽지 않게 흐리게 하고 알린다
   const topStale = !!top && top.month !== topMonth;
-  // 고른 달이 목록 밖으로 밀려도(가장 이른 지출을 지운 경우) 선택박스와 본문이 어긋나지 않게 끼워 둔다
-  const topMonths = monthsBack(lastMonth, top?.firstMonth ?? null);
-  if (!topMonths.includes(topMonth)) topMonths.push(topMonth);
-  topMonths.sort().reverse();
+  // 지출이 있는 달만 연도별로 — 고른 달이 목록 밖으로 밀려도(그 달 지출을 다 지운 경우) 선택박스와 본문이 어긋나지 않게 끼워 둔다
+  const topMonthGroups = monthGroups(top?.months ?? [], lastMonth, topMonth);
   const recurringQuery = useApiQuery<RecurringSchedule[]>(qk.recurringSchedules.list('transaction'), '/recurring-schedules?kind=transaction');
   const rows = useMemo(() => rowsQuery.data?.items ?? [], [rowsQuery.data]);
   const total = rowsQuery.data?.total ?? 0;
@@ -381,11 +380,7 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
       <Card className="mb-8">
         <CardHeader>
           <CardTitle>카테고리별 지출 상위 5</CardTitle>
-          <select className="input input-sm w-auto shrink-0" value={topMonth} aria-label="카테고리 순위 달" onChange={(ev) => setPickedTopMonth(ev.target.value === lastMonth ? null : ev.target.value)}>
-            {topMonths.map((m) => (
-              <option key={m} value={m}>{monthLabel(m)}{m === lastMonth ? ' (지난달)' : ''}</option>
-            ))}
-          </select>
+          <Select size="sm" label="카테고리 순위 달" value={topMonth} groups={topMonthGroups} onChange={(m) => setPickedTopMonth(m === lastMonth ? null : m)} />
         </CardHeader>
         <CardBody>
           {topQuery.isError ? (

@@ -525,9 +525,10 @@ describe('TransactionService (자산이동 연동)', () => {
       prisma.transaction.groupBy = jest.fn(async () => [
         { category: 'food_dining', _sum: { amount: dec(12000) } },
       ]);
-      prisma.transaction.findFirst.mockResolvedValueOnce({
-        date: new Date('2026-03-05T00:00:00Z'),
-      });
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { m: '2026-12' },
+        { m: '2026-03' },
+      ]);
       prisma.category.findMany.mockResolvedValueOnce([
         { code: 'food', label: '식비', parent_code: null },
         { code: 'food_dining', label: '외식', parent_code: 'food' },
@@ -546,20 +547,25 @@ describe('TransactionService (자산이동 연동)', () => {
           },
         }),
       );
+      // 달 목록은 이 사용자의 이번 달(KST 2027-01) 앞까지만 — 태그드 템플릿이라 값은 둘째 인자부터
+      expect(prisma.$queryRaw.mock.lastCall.slice(1)).toEqual([
+        1,
+        '2027-01-01',
+      ]);
       expect(res).toEqual({
         month: '2026-12',
-        firstMonth: '2026-03',
+        months: ['2026-12', '2026-03'],
         total: 12000,
         items: [{ code: 'food', label: '식비', amount: 12000, ratio: 1 }],
       });
     });
 
-    it('지출이 하나도 없으면 firstMonth 는 null', async () => {
+    it('지출이 하나도 없으면 months 는 빈 배열', async () => {
       prisma.transaction.groupBy = jest.fn(async () => []);
       const res = await svc().categoryTop(1, '2026-11');
       expect(res).toEqual({
         month: '2026-11',
-        firstMonth: null,
+        months: [],
         total: 0,
         items: [],
       });

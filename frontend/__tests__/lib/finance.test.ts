@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  won, signedWon, dotDate, daysUntil, currentMonth, shiftMonth, monthsBack, monthLabel, kstMonth, recurringRuleSummary, activeWith, categoryOptions, enumOptions, enumLabel,
+  won, signedWon, dotDate, daysUntil, currentMonth, shiftMonth, monthGroups, monthLabel, kstMonth, recurringRuleSummary, activeWith, categoryOptions, enumOptions, enumLabel,
   type RecurringRule, type Category,
 } from '../../lib/finance';
 
@@ -114,14 +114,18 @@ describe('recurringRuleSummary', () => {
   });
 });
 
-describe('shiftMonth · monthsBack', () => {
+describe('shiftMonth · monthGroups', () => {
   it('해를 넘겨 앞뒤로 옮긴다', () => {
     expect(shiftMonth('2027-01', -1)).toBe('2026-12');
     expect(shiftMonth('2026-12', 1)).toBe('2027-01');
     expect(shiftMonth('1000-01', -1)).toBe('0999-12');
   });
-  it('지난달부터 첫 달까지 거꾸로', () => {
-    expect(monthsBack('2027-01', '2026-11')).toEqual(['2027-01', '2026-12', '2026-11']);
+  it('지출이 있는 달만 연도별로, 최근 순', () => {
+    expect(monthGroups(['2026-12', '2026-03', '2025-11'], '2027-01', '2027-01')).toEqual([
+      { label: '2027년', options: [{ value: '2027-01', label: '1월 (지난달)', display: '2027년 1월 (지난달)' }] },
+      { label: '2026년', options: [{ value: '2026-12', label: '12월', display: '2026년 12월' }, { value: '2026-03', label: '3월', display: '2026년 3월' }] },
+      { label: '2025년', options: [{ value: '2025-11', label: '11월', display: '2025년 11월' }] },
+    ]);
   });
   it('KST 이번 달 — UTC 로는 아직 지난달이어도', () => {
     // UTC 2026-11-30 16:00 = KST 2026-12-01 01:00
@@ -130,8 +134,8 @@ describe('shiftMonth · monthsBack', () => {
   it('달 이름', () => {
     expect(monthLabel('2026-01')).toBe('2026년 1월');
   });
-  it('첫 달이 없거나 더 늦으면 지난달 하나', () => {
-    expect(monthsBack('2026-11', null)).toEqual(['2026-11']);
-    expect(monthsBack('2026-11', '2026-12')).toEqual(['2026-11']);
+  it('지출이 없어도 지난달은 있고, 목록에서 빠진 고른 달은 남긴다', () => {
+    expect(monthGroups([], '2026-11', '2026-11')).toEqual([{ label: '2026년', options: [{ value: '2026-11', label: '11월 (지난달)', display: '2026년 11월 (지난달)' }] }]);
+    expect(monthGroups(['2026-11'], '2026-11', '2026-04').flatMap((g) => g.options.map((o) => o.value))).toEqual(['2026-11', '2026-04']);
   });
 });

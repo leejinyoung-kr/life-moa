@@ -461,12 +461,13 @@ export class TransactionService {
   }
 
   // 한 달 지출의 대분류별 상위 5 — month 미지정 시 지난달(KST). 저장하지 않고 볼 때 계산해 지난 내역을 고치면 바로 반영된다.
-  // firstMonth 는 지출이 처음 있는 달 — 화면의 달 선택 목록(그 달 ~ 지난달)에 쓴다
+  // months 는 지출이 있는 달(이번 달 제외, 최근 순) — 화면의 달 선택 목록. 지출이 없는 달까지 나열하면 목록이 끝없이 길어진다
   async categoryTop(userId: number, month?: string) {
     if (month !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
       throw new BadRequestException('month 는 YYYY-MM 형식이어야 합니다.');
-    const target = month ?? prevMonth(kstDate(new Date()).slice(0, 7));
-    const [grouped, categories, first] = await Promise.all([
+    const thisMonth = kstDate(new Date()).slice(0, 7);
+    const target = month ?? prevMonth(thisMonth);
+    const [grouped, categories, monthRows] = await Promise.all([
       this.prisma.transaction.groupBy({
         by: ['category'],
         where: {
@@ -481,11 +482,11 @@ export class TransactionService {
         where: { domain: 'transaction' },
         select: { code: true, label: true, parent_code: true },
       }),
-      this.prisma.transaction.findFirst({
-        where: { user_id: userId, deleted_at: null, type: 'expense' },
-        orderBy: { date: 'asc' },
-        select: { date: true },
-      }),
+      // 날짜 컬럼(DATE)과 문자열로 비교한다 — Date 를 넘기면 연결 층의 KST 변환을 거친다
+      this.prisma.$queryRaw<{ m: string }[]>`
+        SELECT DISTINCT DATE_FORMAT(\`date\`, '%Y-%m') AS m FROM \`transaction\`
+        WHERE user_id = ${userId} AND deleted_at IS NULL AND type = 'expense' AND \`date\` < ${`${thisMonth}-01`}
+        ORDER BY m DESC`,
     ]);
     const sums = grouped.map((g) => ({
       category: g.category,
@@ -493,7 +494,7 @@ export class TransactionService {
     }));
     return {
       month: target,
-      firstMonth: first ? toDateStr(first.date).slice(0, 7) : null,
+      months: monthRows.map((r) => r.m),
       ...topParentCategories(sums, categories),
     };
   }
