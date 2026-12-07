@@ -1,6 +1,6 @@
 # 생활모아 — Frontend
 
-Next.js (App Router) 기반 웹 클라이언트
+Next.js (App Router) 기반 웹 클라이언트입니다.
 
 ## 실행
 
@@ -61,7 +61,7 @@ frontend/
     └── ...                # 도메인별 타입·유틸
 ```
 
-> 서버 데이터는 전부 **React Query**(useApiQuery/useApiMutation). 페이지 재진입 시 30초 캐시, 저장 후 invalidate 로 자동 갱신.
+> 서버 데이터는 전부 **React Query**(useApiQuery/useApiMutation)로 다룹니다. 페이지에 다시 들어오면 30초 캐시를 쓰고, 저장 뒤에는 invalidate 로 자동 갱신합니다.
 
 ## 접속
 

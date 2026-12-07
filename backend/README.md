@@ -1,6 +1,6 @@
 # 생활모아 — Backend
 
-NestJS 기반 API 서버
+NestJS 기반 API 서버입니다.
 
 ## 실행
 
@@ -8,7 +8,7 @@ NestJS 기반 API 서버
 # 의존성 설치 (루트에서)
 pnpm install
 
-# 환경 변수 설정 (backend/ 에서 — 루트 .env.example 은 docker compose 전용이라 다르다)
+# 환경 변수 설정 (backend/ 에서 — 루트 .env.example 은 docker compose 전용이라 다릅니다)
 cp .env.example .env
 
 # DB 마이그레이션 (이미 있는 마이그레이션 적용. 새로 만들 때는 레포 CLAUDE.md 「명령」의 --create-only 순서)
@@ -28,7 +28,7 @@ pnpm test        # 테스트
 
 ## 환경 변수
 
-전체 목록과 설명은 [.env.example](.env.example), 검증 규칙은 [src/config/env.ts](src/config/env.ts) 참고. 부팅할 때 `@leejinyoung-kr/core-config` 로 검증하고, 틀린 키가 있으면 **전부** 출력한 뒤 부팅을 멈춘다. 성공하면 시크릿을 가린 유효 설정을 부팅 로그(`[Config] 유효 설정`)에 남긴다.
+전체 목록과 설명은 [.env.example](.env.example), 검증 규칙은 [src/config/env.ts](src/config/env.ts) 에 있습니다. 부팅할 때 `@leejinyoung-kr/core-config` 로 검증하고, 틀린 키가 있으면 **전부** 출력한 뒤 부팅을 멈춥니다. 성공하면 시크릿을 가린 유효 설정을 부팅 로그(`[Config] 유효 설정`)에 남깁니다.
 
 | 구분 | 키 | 규칙 |
 | --- | --- | --- |
@@ -36,29 +36,29 @@ pnpm test        # 테스트
 | 필수 | `ALLOWED_EMAILS` | 콤마 구분, 1개 이상. 목록 밖 계정은 로그인 거부 |
 | 필수 | `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_VAULT_SECRET` | 32자 이상, 예시값 금지, 서로 달라야 함 (`openssl rand -hex 32`) |
 | 필수 | `CRYPTO_KEYS` | 보관함 암호화 키 목록 `<키ID>:<시크릿>` 콤마 구분. 첫 번째로 암호화, 나머지는 복호화만. 키ID 영문 소문자·숫자, 시크릿 32자 이상 (`echo "k$(date +%y%m):$(openssl rand -hex 32)"`). 잃으면 보관함 복구 불가 — 서버 밖에도 보관 |
-| 선택 | `CREDENTIAL_SECRET` | 이전 포맷(v1) 암호문 읽기 전용. 재암호화가 끝나면 비운다 |
+| 선택 | `CREDENTIAL_SECRET` | 이전 포맷(v1) 암호문 읽기 전용. 재암호화가 끝나면 비웁니다 |
 | 선택 | `SMTP_HOST`·`SMTP_USER`·`SMTP_PASS` | 셋 다 비우면 메일 비활성. 일부만 있으면 부팅 실패 |
 | 선택 | `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY` | 둘 다 비우면 푸시 비활성. 하나만 있으면 부팅 실패 |
 | 선택 | `PORT`(8000), `CORS_ORIGINS`(localhost:3000), `TRUST_PROXY`, `BACKUP_DIR`, `HOLIDAY_API_KEY`, `SMTP_PORT`, `SMTP_FROM`, `VAPID_SUBJECT` | 괄호는 기본값 |
 
-코드에서는 `process.env` 대신 `import { env } from '../config/env'` 로 읽는다. 키를 추가·삭제하면 `env.ts` 와 `.env.example` 을 같이 고칠 것 — `src/config/env.spec.ts` 가 어긋나면 테스트를 실패시킨다.
+코드에서는 `process.env` 대신 `import { env } from '../config/env'` 로 읽습니다. 키를 추가·삭제하면 `env.ts` 와 `.env.example` 을 같이 고쳐야 합니다 — `src/config/env.spec.ts` 가 어긋나면 테스트를 실패시킵니다.
 
 ```bash
 # 배포 전 점검과 같은 검증만 실행 (빌드 후)
 node dist/config/check-env.js      # 환경변수 + 암호화 키 설정 (DB 안 봄)
-node dist/crypto/crypto-check.js   # DB 의 암호문을 지금 키 설정으로 전부 복호화해 본다 (읽기만, 값은 출력 안 함)
+node dist/crypto/crypto-check.js   # DB 의 암호문을 지금 키 설정으로 전부 복호화해 봅니다 (읽기만, 값은 출력 안 함)
 ```
 
 ### 보관함 암호화 키 교체
 
-암호문은 `v2:<키ID>:<iv>:<tag>:<cipher>` 이고, `필드:사용자id` 문맥(AAD)에 묶여 있다(`src/crypto/crypto-fields.ts`).
-부팅할 때 현재 키가 아닌 암호문(이전 키·v1·평문 레거시)을 찾아 현재 키로 다시 암호화한다(listen 전, `updated_at` 은 그대로).
+암호문은 `v2:<키ID>:<iv>:<tag>:<cipher>` 이고, `필드:사용자id` 문맥(AAD)에 묶여 있습니다(`src/crypto/crypto-fields.ts`).
+부팅할 때 현재 키가 아닌 암호문(이전 키·v1·평문 레거시)을 찾아 현재 키로 다시 암호화합니다(listen 전, `updated_at` 은 그대로).
 
-1. 새 키를 `CRYPTO_KEYS` 맨 앞에 추가 — `k2612:<새 시크릿>,k2609:<이전 시크릿>` → 배포(또는 재시작). 부팅 로그 `[Crypto] 재암호화 N/N건 → k2612`
-2. `crypto-check` 결과에 이전 키 건수가 0 인지 확인(배포 로그에도 남는다)
-3. 이전 키를 빼고 배포. 이전 키로 된 암호문이 남아 있으면 배포 전 점검과 부팅이 멈추고 남은 위치(`table.column#id`)를 알려 준다
+1. 새 키를 `CRYPTO_KEYS` 맨 앞에 추가합니다 — `k2612:<새 시크릿>,k2609:<이전 시크릿>` → 배포(또는 재시작). 부팅 로그 `[Crypto] 재암호화 N/N건 → k2612`
+2. `crypto-check` 결과에 이전 키 건수가 0 인지 확인합니다(배포 로그에도 남습니다).
+3. 이전 키를 빼고 배포합니다. 이전 키로 된 암호문이 남아 있으면 배포 전 점검과 부팅이 멈추고 남은 위치(`table.column#id`)를 알려 줍니다.
 
-> DB 백업(매일, 30일 보관)에는 그 시점의 암호문이 들어 있다. 뺀 키의 값은 30일 동안 서버 밖에 보관해 두어야 그 기간의 백업을 복원할 수 있다(복원 후 키를 다시 넣고 부팅하면 재암호화된다).
+> DB 백업(매일, 30일 보관)에는 그 시점의 암호문이 들어 있습니다. 뺀 키의 값은 30일 동안 서버 밖에 보관해 두어야 그 기간의 백업을 복원할 수 있습니다(복원 후 키를 다시 넣고 부팅하면 재암호화됩니다).
 
 ## 모듈 구조
 
@@ -97,8 +97,8 @@ src/
 └── prisma/        # PrismaService / PrismaModule (어댑터는 core-db withKstDateTime 으로 감싼다)
 ```
 
-> 보안 엔드포인트(reveal/totp/복호화)는 `@nestjs/throttler` 로 분당 호출 제한. 마스터 잠금 활성 시 `x-vault-token` 헤더 필요.
+> 보안 엔드포인트(reveal/totp/복호화)는 `@nestjs/throttler` 로 분당 호출을 제한합니다. 마스터 잠금이 켜져 있으면 `x-vault-token` 헤더가 필요합니다.
 
 ## API 문서
 
-개발 서버 실행 후 <http://localhost:8000/api-docs> (Swagger)
+개발 서버를 실행한 뒤 <http://localhost:8000/api-docs> (Swagger) 에서 봅니다.
