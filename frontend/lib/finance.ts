@@ -104,6 +104,7 @@ export interface TrendBucket {
 // 한 달 지출 대분류 상위 5 — ratio 는 그 달 지출 전체 대비 0 ~ 1
 export interface CategoryTop {
   month: string;
+  firstMonth: string | null; // 지출이 처음 있는 달 — 달 선택 목록의 끝
   total: number;
   items: { code: string; label: string; amount: number; ratio: number }[];
 }
@@ -267,4 +268,31 @@ export function localDate(d: Date = new Date()): string {
 export function currentMonth(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+// 한국 시간(KST) 기준 이번 달 YYYY-MM — 서버 날짜 기준과 맞춰야 하는 곳(기기 시간대가 달라도)
+export function kstMonth(at: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit' }).format(at);
+}
+
+// 'YYYY-MM' 에서 n 달 옮긴 달 (n 이 음수면 앞으로)
+export function shiftMonth(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  // 연도를 네 자리로 — 문자열로 달을 비교하므로 999-12 가 1000-01 보다 커지지 않게
+  return `${String(d.getUTCFullYear()).padStart(4, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+// '2026-11' → '2026년 11월'
+export function monthLabel(month: string): string {
+  const [y, m] = month.split('-');
+  return `${y}년 ${Number(m)}월`;
+}
+
+// last 부터 first 까지 거꾸로 센 달 목록 — first 가 없거나 last 보다 늦으면 last 하나
+export function monthsBack(last: string, first: string | null): string[] {
+  const out = [last];
+  if (!first) return out;
+  for (let m = shiftMonth(last, -1); m >= first; m = shiftMonth(m, -1)) out.push(m);
+  return out;
 }

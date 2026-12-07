@@ -525,6 +525,9 @@ describe('TransactionService (자산이동 연동)', () => {
       prisma.transaction.groupBy = jest.fn(async () => [
         { category: 'food_dining', _sum: { amount: dec(12000) } },
       ]);
+      prisma.transaction.findFirst.mockResolvedValueOnce({
+        date: new Date('2026-03-05T00:00:00Z'),
+      });
       prisma.category.findMany.mockResolvedValueOnce([
         { code: 'food', label: '식비', parent_code: null },
         { code: 'food_dining', label: '외식', parent_code: 'food' },
@@ -545,8 +548,20 @@ describe('TransactionService (자산이동 연동)', () => {
       );
       expect(res).toEqual({
         month: '2026-12',
+        firstMonth: '2026-03',
         total: 12000,
         items: [{ code: 'food', label: '식비', amount: 12000, ratio: 1 }],
+      });
+    });
+
+    it('지출이 하나도 없으면 firstMonth 는 null', async () => {
+      prisma.transaction.groupBy = jest.fn(async () => []);
+      const res = await svc().categoryTop(1, '2026-11');
+      expect(res).toEqual({
+        month: '2026-11',
+        firstMonth: null,
+        total: 0,
+        items: [],
       });
     });
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  won, signedWon, dotDate, daysUntil, currentMonth, recurringRuleSummary, activeWith, categoryOptions, enumOptions, enumLabel,
+  won, signedWon, dotDate, daysUntil, currentMonth, shiftMonth, monthsBack, monthLabel, kstMonth, recurringRuleSummary, activeWith, categoryOptions, enumOptions, enumLabel,
   type RecurringRule, type Category,
 } from '../../lib/finance';
 
@@ -111,5 +111,27 @@ describe('recurringRuleSummary', () => {
   it('yearly + month 미지정 → 매년 N일 (월 누락)', () => {
     const rule: RecurringRule = { cycle: 'yearly', day: 15, weekendAdjust: 'none' };
     expect(recurringRuleSummary(rule)).toBe('매년 15일');
+  });
+});
+
+describe('shiftMonth · monthsBack', () => {
+  it('해를 넘겨 앞뒤로 옮긴다', () => {
+    expect(shiftMonth('2027-01', -1)).toBe('2026-12');
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
+    expect(shiftMonth('1000-01', -1)).toBe('0999-12');
+  });
+  it('지난달부터 첫 달까지 거꾸로', () => {
+    expect(monthsBack('2027-01', '2026-11')).toEqual(['2027-01', '2026-12', '2026-11']);
+  });
+  it('KST 이번 달 — UTC 로는 아직 지난달이어도', () => {
+    // UTC 2026-11-30 16:00 = KST 2026-12-01 01:00
+    expect(kstMonth(new Date('2026-11-30T16:00:00Z'))).toBe('2026-12');
+  });
+  it('달 이름', () => {
+    expect(monthLabel('2026-01')).toBe('2026년 1월');
+  });
+  it('첫 달이 없거나 더 늦으면 지난달 하나', () => {
+    expect(monthsBack('2026-11', null)).toEqual(['2026-11']);
+    expect(monthsBack('2026-11', '2026-12')).toEqual(['2026-11']);
   });
 });

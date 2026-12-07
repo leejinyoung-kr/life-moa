@@ -31,7 +31,7 @@
 
 | 인덱스 | 쓰는 쿼리 (파일:줄 → SQL 조건) | 판정 |
 | --- | --- | --- |
-| `transaction_user_id_date_idx` `(user_id, date)` | 가계부 목록 `transaction/transaction.service.ts:365` · 내보내기 커서 `:699` → `user_id = ? AND deleted_at IS NULL [AND date BETWEEN ? AND ?] [AND type = ?] ORDER BY date DESC, id DESC LIMIT ?` ／ 최근 거래 월 `:320` → `user_id = ? AND deleted_at IS NULL ORDER BY date DESC LIMIT 1` ／ 대시보드 최근 5건 `dashboard/dashboard.service.ts:55` · 통합 검색 `search/search.service.ts:24`(제목 `LIKE` 는 거름만) | **필요** — 등호 `user_id` 다음이 범위·정렬 `date` 라 순서가 맞다. `deleted_at` 은 인덱스에 없어 행을 읽은 뒤 거른다 |
+| `transaction_user_id_date_idx` `(user_id, date)` | 가계부 목록 `transaction/transaction.service.ts:365` · 내보내기 커서 `:709` → `user_id = ? AND deleted_at IS NULL [AND date BETWEEN ? AND ?] [AND type = ?] ORDER BY date DESC, id DESC LIMIT ?` ／ 최근 거래 월 `:320` → `user_id = ? AND deleted_at IS NULL ORDER BY date DESC LIMIT 1` ／ 대시보드 최근 5건 `dashboard/dashboard.service.ts:55` · 통합 검색 `search/search.service.ts:24`(제목 `LIKE` 는 거름만) | **필요** — 등호 `user_id` 다음이 범위·정렬 `date` 라 순서가 맞다. `deleted_at` 은 인덱스에 없어 행을 읽은 뒤 거른다 |
 | `transaction_recurring_schedule_id_idx` `(recurring_schedule_id)` | 반복 회차 생성 `transaction/transaction.service.ts:210` → `user_id = ? AND recurring_schedule_id = ?` ／ FK `ON DELETE SET NULL`(자동이체 설정 삭제 시) | **필요** (조회 + FK) |
 | `transaction_user_id_type_deleted_at_date_amount_idx` `(user_id, type, deleted_at, date, amount)` | 월별 지출 추이 `transaction/transaction.service.ts:435` → `user_id = ? AND deleted_at IS NULL AND type = 'expense' AND date >= ? AND date < ?` 의 `SUM(amount)` ／ 현금 합계 `asset/asset.service.ts:24` → `user_id = ? AND deleted_at IS NULL [AND date >= ?] GROUP BY type` 의 `SUM(amount)` ／ 대시보드 이번 달 `dashboard/dashboard.service.ts:35` · 월 요약 `transaction.service.ts:412` · 목록 합계 `:351` — 모두 `GROUP BY type` | **필요** — 아래 「복합 인덱스 순서」 참고. 월별 추이에는 딱 맞고, `GROUP BY type` 쿼리에서는 `date` 로 좁히지 못한다는 가설을 EXPLAIN ③ 으로 확인 |
 
@@ -70,8 +70,8 @@
 | `holiday_date_name_key` UNIQUE `(date, name)` | 공휴일 캐싱 `holiday/holiday.service.ts:92` → `createMany(skipDuplicates)` = `INSERT IGNORE` — 같은 날·같은 이름 중복 저장을 이 UNIQUE 가 막는다 | **필요** (중복 방지 규칙 자체) |
 | `holiday_year_idx` `(year)` | 연도별 조회 `holiday/holiday.service.ts:47` → `year = ?` | **필요** |
 | `category_domain_code_key` UNIQUE `(domain, code)` | 추가 전 중복 확인 `category/category.service.ts:263` · 시드 `:325` → `domain = ? AND code = ?` | **필요** |
-| `category_domain_idx` `(domain)` | 도메인 목록 `category/category.service.ts:253` · 엑셀 라벨 매핑 `transaction/transaction.service.ts:561`·`:658`~`:669` → `domain = ?` — 위 UNIQUE 와 아래 인덱스의 왼쪽 접두사로 탄다 | **중복 후보** |
-| `category_domain_parent_code_idx` `(domain, parent_code)` | 엑셀 가져오기 소분류 `transaction/transaction.service.ts:552` → `domain = 'transaction' AND parent_code IS NOT NULL` | **필요** (등호 + 범위, 순서 맞음). 다만 표가 작아(수십~수백 행) 체감 차이는 거의 없다 |
+| `category_domain_idx` `(domain)` | 도메인 목록 `category/category.service.ts:253` · 엑셀 라벨 매핑 `transaction/transaction.service.ts:571`·`:668`~`:679` → `domain = ?` — 위 UNIQUE 와 아래 인덱스의 왼쪽 접두사로 탄다 | **중복 후보** |
+| `category_domain_parent_code_idx` `(domain, parent_code)` | 엑셀 가져오기 소분류 `transaction/transaction.service.ts:562` → `domain = 'transaction' AND parent_code IS NOT NULL` | **필요** (등호 + 범위, 순서 맞음). 다만 표가 작아(수십~수백 행) 체감 차이는 거의 없다 |
 
 ## 3. 인증 · 보안
 

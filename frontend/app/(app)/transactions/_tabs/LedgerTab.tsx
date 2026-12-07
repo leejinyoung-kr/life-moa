@@ -24,6 +24,7 @@ import Toggle from '@/components/ui/Toggle';
 import { Card, CardHeader, CardTitle, CardBody } from '@/components/ui/Card';
 import { Field, FieldGroup, FormGroup, ModalFooter } from '@/components/ui/Field';
 import { useConfirm } from '@/components/ConfirmModal';
+import { useLastValue } from '@/lib/useLastValue';
 import {
   IconWon, IconChart, IconStar, IconTransfer, IconInfo, IconPlus, IconEdit, IconCopy, IconTrash,
   IconRepeat, IconPause, IconPlay, IconDrag, IconCreditCard,
@@ -47,7 +48,7 @@ import ExcelToolbar from '@/components/ExcelToolbar';
 import ListToolbar from '@/components/ListToolbar';
 import {
   TX_TYPE_LABEL, WEEKEND_ADJUST_LABEL, TRANSFER_TARGET_LABEL, TRANSFER_TARGET_CHOICES, choosableTarget, recurringRuleSummary, WEEKDAY_LABEL,
-  won, dotDate, localDate,
+  won, dotDate, localDate, kstMonth, shiftMonth, monthsBack, monthLabel,
   activeWith, categoryOptions,
   type Category, type Transaction, type TransactionFavorite, type TransactionSummary, type TrendBucket, type CategoryTop,
   type TransactionType, type RecurringCycle, type WeekendAdjust, type TransferTarget,
@@ -136,8 +137,19 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
   const rowsQuery = useApiQuery<Paginated<Transaction> & { sumIncome: number; sumExpense: number; sumTransfer: number }>(qk.transactions.list({ ...applied, page, limit }), `/transactions?${listQs}`);
   const summaryQuery = useApiQuery<TransactionSummary>(qk.transactions.summary(month), `/transactions/summary?month=${month}`);
   const trendQuery = useApiQuery<TrendBucket[]>(qk.transactions.monthlyTrend(month), `/transactions/monthly-trend?month=${month}`);
-  // 조회 기간과 상관없이 늘 지난달 — 서버가 KST 로 지난달을 고른다. 키에 이번 달을 넣어 달이 바뀐 뒤 다시 그리면 새로 받는다
-  const topQuery = useApiQuery<CategoryTop>(qk.transactions.categoryTop(toDay().slice(0, 7)), '/transactions/category-top');
+  // 카테고리 상위 5 — 조회 기간과 따로, 처음엔 지난달. 고르지 않았으면 그릴 때마다 지난달을 다시 계산해 달이 바뀌면 새 달로 받는다
+  const lastMonth = shiftMonth(kstMonth(), -1);
+  const [pickedTopMonth, setPickedTopMonth] = useState<string | null>(null);
+  const topMonth = pickedTopMonth ?? lastMonth;
+  const topQuery = useApiQuery<CategoryTop>(qk.transactions.categoryTop(topMonth), `/transactions/category-top?month=${topMonth}`);
+  // 달을 바꿔 받는 동안 이전 결과와 선택박스를 그대로 둔다
+  const top = useLastValue(topQuery.data ?? null);
+  // 고른 달을 아직 받는 중 — 이전 달 결과를 새 달로 읽지 않게 흐리게 하고 알린다
+  const topStale = !!top && top.month !== topMonth;
+  // 고른 달이 목록 밖으로 밀려도(가장 이른 지출을 지운 경우) 선택박스와 본문이 어긋나지 않게 끼워 둔다
+  const topMonths = monthsBack(lastMonth, top?.firstMonth ?? null);
+  if (!topMonths.includes(topMonth)) topMonths.push(topMonth);
+  topMonths.sort().reverse();
   const recurringQuery = useApiQuery<RecurringSchedule[]>(qk.recurringSchedules.list('transaction'), '/recurring-schedules?kind=transaction');
   const rows = useMemo(() => rowsQuery.data?.items ?? [], [rowsQuery.data]);
   const total = rowsQuery.data?.total ?? 0;
@@ -368,21 +380,26 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
 
       <Card className="mb-8">
         <CardHeader>
-          <CardTitle>지난달 많이 쓴 카테고리</CardTitle>
-          {topQuery.data && <span className="text-[0.75rem] text-muted tabular-nums">{topQuery.data.month.slice(2).replace('-', '.')}</span>}
+          <CardTitle>카테고리별 지출 상위 5</CardTitle>
+          <select className="input input-sm w-auto shrink-0" value={topMonth} aria-label="카테고리 순위 달" onChange={(ev) => setPickedTopMonth(ev.target.value === lastMonth ? null : ev.target.value)}>
+            {topMonths.map((m) => (
+              <option key={m} value={m}>{monthLabel(m)}{m === lastMonth ? ' (지난달)' : ''}</option>
+            ))}
+          </select>
         </CardHeader>
         <CardBody>
           {topQuery.isError ? (
             <QueryError message="카테고리 순위를 불러오지 못했습니다." onRetry={topQuery.refetch} />
-          ) : topQuery.isLoading ? (
+          ) : !top ? (
             <PageLoading size="sm" />
-          ) : !topQuery.data?.items.length ? (
-            <EmptyState size="sm" message="지난달 지출 내역이 없습니다." />
+          ) : !top.items.length ? (
+            <EmptyState size="sm" message={`${monthLabel(top.month)} 지출 내역이 없습니다.`} />
           ) : (
+            <div aria-busy={topStale} className={topStale ? 'opacity-40' : ''}>
             <RankBars
-              label="지난달 지출 많은 카테고리 상위 5개"
+              label={`${monthLabel(top.month)} 지출 많은 카테고리 상위 5개`}
               tone="out"
-              items={topQuery.data.items.map((it) => ({
+              items={top.items.map((it) => ({
                 key: it.code,
                 label: it.label,
                 value: it.amount,
@@ -390,7 +407,9 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
                 sub: `${Math.round(it.ratio * 100)}%`,
               }))}
             />
+            </div>
           )}
+          {topStale && !topQuery.isError && <p className="text-[0.75rem] text-muted mt-3">{monthLabel(topMonth)} 불러오는 중...</p>}
         </CardBody>
       </Card>
 

@@ -38,7 +38,7 @@ Base URL: `http://localhost:8000/api/v1`
 | GET | /transactions?from=&to=&type=&category=&q=&page=&limit= | 내역 목록 (날짜범위/유형/카테고리/검색 필터, `page` 지정 시 서버 페이징) |
 | GET | /transactions/summary?month= | 월 요약 (수입/지출/저축이동/실소비/잔액) |
 | GET | /transactions/monthly-trend?month= | 월별 지출 추이 (최근 5개월) |
-| GET | /transactions/category-top?month= | 한 달 지출의 대분류별 상위 5 — `month` 없으면 지난달(KST). 응답 `{ month, total, items: [{ code, label, amount, ratio }] }`, 소분류를 `category.parent_code` 로 합치고 표에 없는 code 는 `etc`(기타), `ratio` 는 그 달 지출 전체 대비 |
+| GET | /transactions/category-top?month= | 한 달 지출의 대분류별 상위 5 — `month` 없으면 지난달(KST). 응답 `{ month, firstMonth, total, items: [{ code, label, amount, ratio }] }` — `firstMonth` 는 지출이 처음 있는 달(화면의 달 선택 목록), 소분류를 `category.parent_code` 로 합치고 표에 없는 code 는 `etc`(기타), `ratio` 는 그 달 지출 전체 대비 |
 | POST | /transactions | 내역 추가 (`type='transfer'`이고 `targetType`·`targetId` 지정 시 대상 잔액에 자동 반영 — 새로 고를 수 있는 대상은 `saving` 뿐. 옛 `investment`(투자 계좌 예수금)는 2026-11 투자 기능을 주식모아로 옮기며 연결 id 없이 남는다, ADR 0011) |
 | POST | /transactions/import | 엑셀 양식(.xlsx) 업로드 → 행별 검증 후 일괄 추가 (multipart, 필드명 `file`, 최대 5MB) |
 | GET | /transactions/export?from=&to=&type=&category=&q= | 현재 필터 내역을 .xlsx 로 스트리밍 다운로드 |
