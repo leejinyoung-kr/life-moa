@@ -100,6 +100,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_READ_TOKEN }}
 
+      - run: pnpm format:check
       - run: pnpm lint
 
       # NEXT_PUBLIC_* 는 코드에 localhost 기본값이 있어 빌드에 값이 필요 없다 — 검사용 빌드라 넣지 않는다
