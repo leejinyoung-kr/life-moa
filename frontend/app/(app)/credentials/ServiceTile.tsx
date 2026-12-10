@@ -10,7 +10,9 @@ export default function ServiceTile({ name, size = 'md' }: { name: string; size?
 
 // 2FA 설정 여부 표시 — 미설정은 경고색
 export function TwoFaMark({ on }: { on: boolean }) {
-  return on
-    ? <span className="inline-flex items-center gap-1 text-[0.78rem] text-success">설정</span>
-    : <span className="inline-flex items-center gap-1 text-[0.78rem] text-warning">미설정</span>;
+  return on ? (
+    <span className="inline-flex items-center gap-1 text-[0.78rem] text-success">설정</span>
+  ) : (
+    <span className="inline-flex items-center gap-1 text-[0.78rem] text-warning">미설정</span>
+  );
 }

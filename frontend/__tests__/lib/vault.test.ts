@@ -9,7 +9,10 @@ describe('requestVaultUnlock', () => {
     const vault = await import('../../lib/vault');
     let resolveUnlock!: (ok: boolean) => void;
     const handler = vi.fn(
-      () => new Promise<boolean>((r) => { resolveUnlock = r; }),
+      () =>
+        new Promise<boolean>((r) => {
+          resolveUnlock = r;
+        }),
     );
     vault.registerVaultUnlock(handler);
 

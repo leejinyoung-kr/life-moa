@@ -67,7 +67,7 @@ export default function ConfirmModal({
   // 제목이 없으면 메시지의 첫 물음(…할까요?)을 제목으로, 나머지를 설명으로 나눈다
   const q = message.indexOf('?');
   const head = title ?? (q >= 0 ? message.slice(0, q + 1) : message);
-  const body = title ? message : (q >= 0 ? message.slice(q + 1).trim() : '');
+  const body = title ? message : q >= 0 ? message.slice(q + 1).trim() : '';
 
   // createPortal — body에 직접 마운트해 모달 위에도 정상 표시
   return createPortal(
@@ -84,19 +84,33 @@ export default function ConfirmModal({
         {/* 제목(아이콘 + 물음) + 설명 */}
         <div className="px-5 pt-5 pb-1.5 flex flex-col gap-1.5">
           <p className="flex items-start gap-2 text-[1.0625rem] font-bold leading-snug text-primary break-keep">
-            <span className={`inline-flex shrink-0 mt-0.5 [&_svg]:w-4.5 [&_svg]:h-4.5 ${variant === 'danger' ? 'text-danger' : 'text-accent-dark'}`}>
+            <span
+              className={`inline-flex shrink-0 mt-0.5 [&_svg]:w-4.5 [&_svg]:h-4.5 ${variant === 'danger' ? 'text-danger' : 'text-accent-dark'}`}
+            >
               {icon ?? (variant === 'danger' ? <IconAlertCircle /> : <IconCheck />)}
             </span>
             <span id={body ? undefined : 'cm-msg'}>{head}</span>
           </p>
-          {body && <p id="cm-msg" className="pl-6.5 text-[0.84rem] text-muted leading-[1.6] break-keep">{body}</p>}
+          {body && (
+            <p id="cm-msg" className="pl-6.5 text-[0.84rem] text-muted leading-[1.6] break-keep">
+              {body}
+            </p>
+          )}
         </div>
         {children && <div className="px-5 pt-2.5 flex flex-col gap-2">{children}</div>}
 
         {/* 버튼 — 오른쪽 취소 · 확인 */}
         <div className="px-5 py-4 flex justify-end gap-2">
-          <Button variant="ghost" onClick={onCancel} disabled={loading}>{cancelLabel}</Button>
-          <Button variant={variant === 'danger' ? 'solid-danger' : 'primary'} onClick={onConfirm} disabled={confirmDisabled} loading={loading} loadingLabel={loadingLabel}>
+          <Button variant="ghost" onClick={onCancel} disabled={loading}>
+            {cancelLabel}
+          </Button>
+          <Button
+            variant={variant === 'danger' ? 'solid-danger' : 'primary'}
+            onClick={onConfirm}
+            disabled={confirmDisabled}
+            loading={loading}
+            loadingLabel={loadingLabel}
+          >
             {confirmLabel}
           </Button>
         </div>
@@ -122,13 +136,22 @@ interface ConfirmState {
  */
 export function useConfirm() {
   const [state, setState] = useState<ConfirmState>({
-    open: false, message: '', variant: 'danger', resolve: null,
+    open: false,
+    message: '',
+    variant: 'danger',
+    resolve: null,
   });
 
   // 확인 모달 열기 — Promise resolve 로 결과 전달. 버튼에는 실제 동작 이름(삭제 · 해지 · 로그아웃 …)을 쓴다
   function confirm(message: string, variant: 'danger' | 'primary' = 'danger', confirmLabel?: string): Promise<boolean> {
     return new Promise((resolve) => {
-      setState({ open: true, message, variant, confirmLabel: confirmLabel ?? (variant === 'danger' ? '삭제' : '확인'), resolve });
+      setState({
+        open: true,
+        message,
+        variant,
+        confirmLabel: confirmLabel ?? (variant === 'danger' ? '삭제' : '확인'),
+        resolve,
+      });
     });
   }
 

@@ -22,20 +22,35 @@ export function activeWith(all: Category[], ...keep: (string | null | undefined)
 }
 
 // 2계층 카테고리 선택지 — 기존 소분류가 비활성이면 그 소분류와 대분류를 남긴다
-export function categoryOptions(all: Category[], keepLeaf?: string | null): { parents: Category[]; leaves: Category[] } {
+export function categoryOptions(
+  all: Category[],
+  keepLeaf?: string | null,
+): { parents: Category[]; leaves: Category[] } {
   const keepParent = keepLeaf ? all.find((c) => c.code === keepLeaf)?.parentCode : undefined;
   return {
-    parents: activeWith(all.filter((c) => !c.parentCode), keepParent),
-    leaves: activeWith(all.filter((c) => c.parentCode), keepLeaf),
+    parents: activeWith(
+      all.filter((c) => !c.parentCode),
+      keepParent,
+    ),
+    leaves: activeWith(
+      all.filter((c) => c.parentCode),
+      keepLeaf,
+    ),
   };
 }
 
 // 값이 고정(백엔드 enum)인 유형의 선택지 — 라벨 · 순서 · 숨김은 코드 관리를 따르고, 코드 관리에 없는 고정 값은 고정 라벨로 뒤에 붙인다.
 // 코드 관리에서 새 코드를 추가해도 백엔드가 받지 못하므로 고정 값에 없는 코드는 빼낸다
-export function enumOptions<T extends string>(fixed: Record<T, string>, all: Category[], keep?: T): { value: T; label: string }[] {
+export function enumOptions<T extends string>(
+  fixed: Record<T, string>,
+  all: Category[],
+  keep?: T,
+): { value: T; label: string }[] {
   const listed = new Set(all.map((c) => c.code));
   return [
-    ...activeWith(all, keep).filter((c) => c.code in fixed).map((c) => ({ value: c.code as T, label: c.label })),
+    ...activeWith(all, keep)
+      .filter((c) => c.code in fixed)
+      .map((c) => ({ value: c.code as T, label: c.label })),
     ...(Object.keys(fixed) as T[]).filter((k) => !listed.has(k)).map((k) => ({ value: k, label: fixed[k] })),
   ];
 }
@@ -240,7 +255,7 @@ export function calcMaturityAmount(saving: Saving): number | null {
   if (saving.type === 'deposit') {
     const days = (maturity.getTime() - start.getTime()) / 86400000;
     if (days <= 0) return null;
-    return Math.round(saving.balance * (1 + rate * days / 365));
+    return Math.round(saving.balance * (1 + (rate * days) / 365));
   }
   // savings: 오늘 기준 현재 잔액에 남은 회차분(월납입 단리)만 더함 — 이미 납입한 회차는 balance에 반영되어 있다고 가정
   const today = new Date(new Date().toDateString());
@@ -248,7 +263,7 @@ export function calcMaturityAmount(saving: Saving): number | null {
   const remaining = (maturity.getFullYear() - today.getFullYear()) * 12 + (maturity.getMonth() - today.getMonth());
   if (remaining <= 0 || saving.monthlyAmount <= 0) return Math.round(saving.balance);
   const futurePrincipal = saving.monthlyAmount * remaining;
-  const futureInterest = saving.monthlyAmount * (remaining * (remaining + 1) / 2) * (rate / 12);
+  const futureInterest = saving.monthlyAmount * ((remaining * (remaining + 1)) / 2) * (rate / 12);
   return Math.round(saving.balance + futurePrincipal + futureInterest);
 }
 
@@ -290,7 +305,11 @@ export function monthLabel(month: string): string {
 }
 
 // 달 선택 목록 — 지출이 있는 달 + 지난달 + 지금 고른 달을 최근 순으로 연도별로 묶는다. 지난달은 「(지난달)」 을 붙인다
-export function monthGroups(months: string[], last: string, picked: string): { label: string; options: { value: string; label: string; display: string }[] }[] {
+export function monthGroups(
+  months: string[],
+  last: string,
+  picked: string,
+): { label: string; options: { value: string; label: string; display: string }[] }[] {
   const all = [...new Set([last, picked, ...months])].sort().reverse();
   const groups: { label: string; options: { value: string; label: string; display: string }[] }[] = [];
   for (const m of all) {
@@ -298,7 +317,11 @@ export function monthGroups(months: string[], last: string, picked: string): { l
     const label = `${y}년`;
     if (groups[groups.length - 1]?.label !== label) groups.push({ label, options: [] });
     const tag = m === last ? ' (지난달)' : '';
-    groups[groups.length - 1].options.push({ value: m, label: `${Number(mm)}월${tag}`, display: `${monthLabel(m)}${tag}` });
+    groups[groups.length - 1].options.push({
+      value: m,
+      label: `${Number(mm)}월${tag}`,
+      display: `${monthLabel(m)}${tag}`,
+    });
   }
   return groups;
 }

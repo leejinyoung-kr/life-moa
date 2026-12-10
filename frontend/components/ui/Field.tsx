@@ -8,14 +8,30 @@ import { AlertCircle } from 'lucide-react';
 import Button from './Button';
 
 // 라벨 + 입력요소 (label 로 감싸 접근성 이름 연결). error 가 있으면 안의 .input 이 빨간 테두리가 된다
-export function Field({ label, required, error, children }: { label: string; required?: boolean; error?: string; children: ReactNode }) {
+export function Field({
+  label,
+  required,
+  error,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  error?: string;
+  children: ReactNode;
+}) {
   return (
     <label className="flex flex-col gap-1.5" data-invalid={error ? '' : undefined}>
       <span className="text-[0.78rem] text-muted flex items-center gap-1">
-        {label}{required && <span className="text-danger">*</span>}
+        {label}
+        {required && <span className="text-danger">*</span>}
       </span>
       {children}
-      {error && <span className="text-[0.75rem] text-danger flex items-center gap-1.5 leading-[1.4]"><AlertCircle size={13} className="shrink-0" aria-hidden />{error}</span>}
+      {error && (
+        <span className="text-[0.75rem] text-danger flex items-center gap-1.5 leading-[1.4]">
+          <AlertCircle size={13} className="shrink-0" aria-hidden />
+          {error}
+        </span>
+      )}
     </label>
   );
 }
@@ -24,14 +40,27 @@ export function Field({ label, required, error, children }: { label: string; req
 export function FieldGroup({ label, required, children }: { label: string; required?: boolean; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-[0.78rem] text-muted flex items-center gap-1">{label}{required && <span className="text-danger">*</span>}</span>
+      <span className="text-[0.78rem] text-muted flex items-center gap-1">
+        {label}
+        {required && <span className="text-danger">*</span>}
+      </span>
       {children}
     </div>
   );
 }
 
 // 긴 창의 입력 묶음 — 한 묶음 = 한 질문(무엇을 · 언제 …). no 를 주면 번호를 붙이고, 첫 묶음이 아니면 위에 선을 긋는다
-export function FormGroup({ no, title, first, children }: { no?: number; title: string; first?: boolean; children: ReactNode }) {
+export function FormGroup({
+  no,
+  title,
+  first,
+  children,
+}: {
+  no?: number;
+  title: string;
+  first?: boolean;
+  children: ReactNode;
+}) {
   return (
     <section className={`flex flex-col gap-3 ${first ? '' : 'pt-4 border-t border-border-subtle'}`}>
       <div className="flex items-baseline gap-2 text-[0.8125rem] font-semibold text-accent-dark">
@@ -44,11 +73,27 @@ export function FormGroup({ no, title, first, children }: { no?: number; title: 
 }
 
 // 모달 공통 푸터 (취소/저장) — 저장 중 비활성화
-export function ModalFooter({ onClose, onSave, saving, saveLabel = '저장', saveDisabled }: { onClose: () => void; onSave: () => void; saving: boolean; saveLabel?: string; saveDisabled?: boolean }) {
+export function ModalFooter({
+  onClose,
+  onSave,
+  saving,
+  saveLabel = '저장',
+  saveDisabled,
+}: {
+  onClose: () => void;
+  onSave: () => void;
+  saving: boolean;
+  saveLabel?: string;
+  saveDisabled?: boolean;
+}) {
   return (
     <>
-      <Button variant="ghost" onClick={onClose} disabled={saving}>취소</Button>
-      <Button onClick={onSave} disabled={saveDisabled} loading={saving} loadingLabel="저장 중...">{saveLabel}</Button>
+      <Button variant="ghost" onClick={onClose} disabled={saving}>
+        취소
+      </Button>
+      <Button onClick={onSave} disabled={saveDisabled} loading={saving} loadingLabel="저장 중...">
+        {saveLabel}
+      </Button>
     </>
   );
 }

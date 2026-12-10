@@ -38,15 +38,29 @@ const CHANGE_TONE: Record<NonNullable<StatCardProps['changeDir']>, string> = {
   neutral: 'text-muted',
 };
 
-export default function StatCard({ icon, tone, value, valueTone, label, change, changeDir = 'neutral' }: StatCardProps) {
+export default function StatCard({
+  icon,
+  tone,
+  value,
+  valueTone,
+  label,
+  change,
+  changeDir = 'neutral',
+}: StatCardProps) {
   return (
     <div className="bg-background border border-border rounded-panel shadow-card px-5 py-4 flex flex-col gap-1 min-w-0">
       <span className="text-[0.84rem] text-secondary font-medium flex items-center gap-2 mb-1">
-        <span className={`w-8 h-8 rounded-ui grid place-items-center shrink-0 [&_svg]:w-4 [&_svg]:h-4 ${ICON_TONE[tone]}`}>{icon}</span>
+        <span
+          className={`w-8 h-8 rounded-ui grid place-items-center shrink-0 [&_svg]:w-4 [&_svg]:h-4 ${ICON_TONE[tone]}`}
+        >
+          {icon}
+        </span>
         {label}
       </span>
       {/* 휴대폰 2열에서는 카드 안쪽이 125px 안팎이라 8자리 금액(₩79,743,800)이 잘리지 않게 작게 */}
-      <span className={`text-[1.05rem] min-[480px]:text-[1.625rem] font-bold tracking-[-0.02em] leading-tight truncate ${valueTone ? VALUE_TONE[valueTone] : 'text-primary'}`}>
+      <span
+        className={`text-[1.05rem] min-[480px]:text-[1.625rem] font-bold tracking-[-0.02em] leading-tight truncate ${valueTone ? VALUE_TONE[valueTone] : 'text-primary'}`}
+      >
         {value}
       </span>
       {change && <span className={`text-[0.75rem] ${CHANGE_TONE[changeDir]}`}>{change}</span>}

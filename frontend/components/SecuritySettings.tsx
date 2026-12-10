@@ -33,8 +33,18 @@ export function SessionExpiryRow() {
   const s = useApiQuery<Settings>(qk.settings.detail(), '/settings').data ?? null;
   return (
     <SettingRow label="세션 자동 만료" desc="비활성 시간 후 자동 로그아웃">
-      <select className="input w-auto" aria-label="세션 자동 만료" value={s?.sessionExpiry ?? '7d'} disabled={!s} onChange={(e) => patch({ sessionExpiry: e.target.value })}>
-        {SESSION_EXPIRY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      <select
+        className="input w-auto"
+        aria-label="세션 자동 만료"
+        value={s?.sessionExpiry ?? '7d'}
+        disabled={!s}
+        onChange={(e) => patch({ sessionExpiry: e.target.value })}
+      >
+        {SESSION_EXPIRY_OPTIONS.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
       </select>
     </SettingRow>
   );
@@ -58,10 +68,14 @@ export default function SecuritySettings() {
       const v = await api.get<VaultStatus>('/security/vault');
       setVault(v);
       setVaultTimeout(v.timeoutMin);
-    } catch { /* 무시 */ }
+    } catch {
+      /* 무시 */
+    }
   }, []);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 잠금 상태 조회
-  useEffect(() => { loadVault(); }, [loadVault]);
+  useEffect(() => {
+    loadVault();
+  }, [loadVault]);
 
   // 마스터 잠금 설정/변경
   async function handleSetupVault() {
@@ -73,8 +87,11 @@ export default function SecuritySettings() {
       notify.success('마스터 잠금을 설정했습니다.');
       loadVault();
       invalidate(qk.security.vault());
-    } catch (e) { notify.error((e as Error).message); }
-    finally { setVaultSaving(false); }
+    } catch (e) {
+      notify.error((e as Error).message);
+    } finally {
+      setVaultSaving(false);
+    }
   }
 
   // 마스터 잠금 해제(비활성화) — 현재 비번 확인
@@ -88,8 +105,11 @@ export default function SecuritySettings() {
       notify.success('마스터 잠금을 해제했습니다.');
       loadVault();
       invalidate(qk.security.vault());
-    } catch (e) { notify.error((e as Error).message); }
-    finally { setVaultSaving(false); }
+    } catch (e) {
+      notify.error((e as Error).message);
+    } finally {
+      setVaultSaving(false);
+    }
   }
 
   return (
@@ -98,8 +118,18 @@ export default function SecuritySettings() {
         <Badge tone="neutral">AES-256-GCM</Badge>
       </SettingRow>
       <SettingRow label="비밀번호 자동 숨김" desc="상세 창에서 비밀번호를 보인 뒤 다시 가리기까지">
-        <select className="input w-auto" aria-label="비밀번호 자동 숨김" value={s?.pwAutoHide ?? '10s'} disabled={!s} onChange={(e) => patch({ pwAutoHide: e.target.value })}>
-          {PW_AUTO_HIDE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        <select
+          className="input w-auto"
+          aria-label="비밀번호 자동 숨김"
+          value={s?.pwAutoHide ?? '10s'}
+          disabled={!s}
+          onChange={(e) => patch({ pwAutoHide: e.target.value })}
+        >
+          {PW_AUTO_HIDE_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
         </select>
       </SettingRow>
 
@@ -114,7 +144,9 @@ export default function SecuritySettings() {
             켜두면 비밀번호를 열람할 때마다 마스터 비밀번호가 필요합니다.
           </div>
           {vault?.enabled && (
-            <div className="text-[0.78rem] text-muted mt-1">자동 잠금 {vault.timeoutMin > 0 ? `${vault.timeoutMin}분` : '수동'} · 바꾸려면 끈 뒤 다시 켜세요.</div>
+            <div className="text-[0.78rem] text-muted mt-1">
+              자동 잠금 {vault.timeoutMin > 0 ? `${vault.timeoutMin}분` : '수동'} · 바꾸려면 끈 뒤 다시 켜세요.
+            </div>
           )}
         </div>
         <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:shrink-0">
@@ -128,18 +160,35 @@ export default function SecuritySettings() {
           />
           <div className="flex items-center gap-1.5">
             {!vault?.enabled && (
-              <select className="input w-auto" aria-label="자동잠금 시간" value={vaultTimeout} onChange={(e) => setVaultTimeout(Number(e.target.value))}>
-                {VAULT_TIMEOUT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              <select
+                className="input w-auto"
+                aria-label="자동잠금 시간"
+                value={vaultTimeout}
+                onChange={(e) => setVaultTimeout(Number(e.target.value))}
+              >
+                {VAULT_TIMEOUT_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
               </select>
             )}
-            {vault?.enabled
-              ? <Button variant="danger" disabled={vaultSaving || !vaultPw} onClick={handleDisableVault}>잠금 끄기</Button>
-              : <Button disabled={vaultSaving || !vaultPw} onClick={handleSetupVault}><IconLock />잠금 켜기</Button>}
+            {vault?.enabled ? (
+              <Button variant="danger" disabled={vaultSaving || !vaultPw} onClick={handleDisableVault}>
+                잠금 끄기
+              </Button>
+            ) : (
+              <Button disabled={vaultSaving || !vaultPw} onClick={handleSetupVault}>
+                <IconLock />
+                잠금 켜기
+              </Button>
+            )}
           </div>
         </div>
       </div>
       <div className="px-4.5 pb-3 text-[0.78rem] text-muted">
-        기능을 켜고 끄는 것은 <b className="font-semibold text-primary">잠금 켜기 · 끄기</b>, 잠긴 보관함을 여는 것은 <b className="font-semibold text-primary">잠금 풀기</b>.
+        기능을 켜고 끄는 것은 <b className="font-semibold text-primary">잠금 켜기 · 끄기</b>, 잠긴 보관함을 여는 것은{' '}
+        <b className="font-semibold text-primary">잠금 풀기</b>.
       </div>
     </SettingGroup>
   );

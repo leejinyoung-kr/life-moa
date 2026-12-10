@@ -6,7 +6,14 @@
 import type { ReactNode } from 'react';
 
 // delta: 이름표 아래 증감 줄(▲▼ + 돈 색 글자) — 한 항목이라도 있으면 모든 막대에 줄 자리를 둔다
-export type BarItem = { key: string; label: string; value: number; valueLabel?: string; current?: boolean; delta?: ReactNode };
+export type BarItem = {
+  key: string;
+  label: string;
+  value: number;
+  valueLabel?: string;
+  current?: boolean;
+  delta?: ReactNode;
+};
 
 const TONE = {
   out: { bar: 'bg-primary/12', current: 'bg-danger' },
@@ -16,7 +23,12 @@ const TONE = {
 // 값 글자 줄 높이(px) — 막대 영역에서 이만큼 빼고 비율을 잡아야 가장 큰 막대의 값 글자가 잘리지 않는다
 const VALUE_H = 20;
 
-export default function BarChart({ items, tone = 'neutral', height = 140, label }: {
+export default function BarChart({
+  items,
+  tone = 'neutral',
+  height = 140,
+  label,
+}: {
   items: BarItem[];
   tone?: keyof typeof TONE;
   /** 막대 영역 높이(px) — 이름표 줄은 따로. 'fill' 이면 부모 높이를 꽉 채운다(부모에 높이가 있어야 한다) */
@@ -28,20 +40,38 @@ export default function BarChart({ items, tone = 'neutral', height = 140, label 
   const hasDelta = items.some((it) => it.delta != null);
   const fill = height === 'fill';
   return (
-    <div role="img" aria-label={label} className={`flex gap-2.5 max-md:gap-1.5 items-end justify-around ${fill ? 'h-full' : ''}`}>
+    <div
+      role="img"
+      aria-label={label}
+      className={`flex gap-2.5 max-md:gap-1.5 items-end justify-around ${fill ? 'h-full' : ''}`}
+    >
       {items.map((it) => {
         const ratio = Math.max(0, it.value) / max;
         return (
-          <div key={it.key} className={`flex-1 min-w-0 max-w-24 flex flex-col items-center gap-1.5 ${fill ? 'h-full' : ''}`}>
-            <div className={`w-full flex flex-col items-center justify-end ${fill ? 'flex-1 min-h-0' : ''}`} style={fill ? undefined : { height: height + VALUE_H }}>
-              <span className={`text-[0.7rem] h-4 leading-4 mb-1 whitespace-nowrap ${it.current ? 'text-primary font-semibold' : 'text-muted'}`}>{it.valueLabel ?? ''}</span>
+          <div
+            key={it.key}
+            className={`flex-1 min-w-0 max-w-24 flex flex-col items-center gap-1.5 ${fill ? 'h-full' : ''}`}
+          >
+            <div
+              className={`w-full flex flex-col items-center justify-end ${fill ? 'flex-1 min-h-0' : ''}`}
+              style={fill ? undefined : { height: height + VALUE_H }}
+            >
+              <span
+                className={`text-[0.7rem] h-4 leading-4 mb-1 whitespace-nowrap ${it.current ? 'text-primary font-semibold' : 'text-muted'}`}
+              >
+                {it.valueLabel ?? ''}
+              </span>
               <div
                 className={`w-full rounded-t-md shrink-0 ${it.current ? TONE[tone].current : TONE[tone].bar}`}
                 style={{ height: `max(2px, calc((100% - ${VALUE_H}px) * ${ratio.toFixed(4)}))` }}
               />
             </div>
             <span className={`text-[0.72rem] ${it.current ? 'text-primary' : 'text-muted'}`}>{it.label}</span>
-            {hasDelta && <span className="text-[0.72rem] max-md:text-[0.625rem] min-h-4 tabular-nums whitespace-nowrap">{it.delta}</span>}
+            {hasDelta && (
+              <span className="text-[0.72rem] max-md:text-[0.625rem] min-h-4 tabular-nums whitespace-nowrap">
+                {it.delta}
+              </span>
+            )}
           </div>
         );
       })}

@@ -32,7 +32,8 @@ export default function DemoLoginButton({ apiBase }: { apiBase: string }) {
   return (
     <div className="flex flex-col gap-2">
       <Button size="lg" className="w-full" onClick={enter} loading={busy} loadingLabel="들어가는 중...">
-        데모로 둘러보기<IconChevronRight />
+        데모로 둘러보기
+        <IconChevronRight />
       </Button>
       <ErrorBanner message={error} className="" />
     </div>

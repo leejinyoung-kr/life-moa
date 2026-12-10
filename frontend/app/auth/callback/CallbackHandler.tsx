@@ -13,8 +13,6 @@ export default function CallbackHandler() {
   }, [router]);
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-page text-muted text-[0.875rem]">
-      로그인 중...
-    </div>
+    <div className="flex items-center justify-center min-h-screen bg-page text-muted text-[0.875rem]">로그인 중...</div>
   );
 }

@@ -21,7 +21,15 @@ import { notify } from '@/lib/toast';
 import { useApiQuery, useInvalidate } from '@/lib/query';
 import { qk } from '@/lib/queryKeys';
 import { relativeTime } from '@/lib/notification';
-import { DEVICE_ICON, ACCESS_ACTION_META, accessTargetLabel, accessIpLabel, type LoginSession, type AccessLogEntry, type VaultStatus } from '@/lib/security';
+import {
+  DEVICE_ICON,
+  ACCESS_ACTION_META,
+  accessTargetLabel,
+  accessIpLabel,
+  type LoginSession,
+  type AccessLogEntry,
+  type VaultStatus,
+} from '@/lib/security';
 
 export default function SecurityPage() {
   const { confirm, confirmElement } = useConfirm();
@@ -38,15 +46,23 @@ export default function SecurityPage() {
 
   // 단일 세션 로그아웃/차단
   async function handleRevokeSession(id: number) {
-    try { await api.post(`/security/sessions/${id}/revoke`, {}); invalidate(qk.security.all); }
-    catch (e) { notify.error((e as Error).message); }
+    try {
+      await api.post(`/security/sessions/${id}/revoke`, {});
+      invalidate(qk.security.all);
+    } catch (e) {
+      notify.error((e as Error).message);
+    }
   }
 
   // 전체 세션 로그아웃 (현재 기기 제외)
   async function handleRevokeAll() {
-    if (!await confirm('현재 기기를 제외한 모든 세션을 로그아웃할까요?', 'danger', '전체 로그아웃')) return;
-    try { await api.post('/security/sessions/revoke-all', {}); invalidate(qk.security.all); }
-    catch (e) { notify.error((e as Error).message); }
+    if (!(await confirm('현재 기기를 제외한 모든 세션을 로그아웃할까요?', 'danger', '전체 로그아웃'))) return;
+    try {
+      await api.post('/security/sessions/revoke-all', {});
+      invalidate(qk.security.all);
+    } catch (e) {
+      notify.error((e as Error).message);
+    }
   }
 
   return (
@@ -56,7 +72,12 @@ export default function SecurityPage() {
       <ErrorBanner message={error} />
 
       <StatStrip>
-        <StatCard icon={<IconMonitor />} tone="amber" label="로그인 기기" value={sessionsQuery.data ? `${sessions.length}대` : '-'} />
+        <StatCard
+          icon={<IconMonitor />}
+          tone="amber"
+          label="로그인 기기"
+          value={sessionsQuery.data ? `${sessions.length}대` : '-'}
+        />
         <StatCard
           icon={vault?.enabled ? <IconLock /> : <IconUnlock />}
           tone="amber"
@@ -78,14 +99,19 @@ export default function SecurityPage() {
         <Card clip>
           <CardHeader>
             <CardTitle>로그인 기기 · 세션</CardTitle>
-            <Button variant="danger" size="sm" onClick={handleRevokeAll}>전체 로그아웃</Button>
+            <Button variant="danger" size="sm" onClick={handleRevokeAll}>
+              전체 로그아웃
+            </Button>
           </CardHeader>
           <div>
             {sessions.map((s) => {
               const DeviceIcon = DEVICE_ICON[s.deviceType];
               const unverified = s.status === 'unverified';
               return (
-                <div className="flex items-center gap-3 px-4.5 py-2.5 border-b border-border-subtle max-md:min-h-11" key={s.id}>
+                <div
+                  className="flex items-center gap-3 px-4.5 py-2.5 border-b border-border-subtle max-md:min-h-11"
+                  key={s.id}
+                >
                   <DeviceIcon width={18} height={18} className="shrink-0 text-muted" />
                   <div className="flex-1 min-w-0 flex flex-col leading-[1.4]">
                     <span className="flex items-center gap-2 flex-wrap text-[0.875rem] text-primary">
@@ -93,10 +119,16 @@ export default function SecurityPage() {
                       {s.isCurrent && <Badge tone="success">현재 기기</Badge>}
                       {!s.isCurrent && unverified && <Badge tone="warning">미확인</Badge>}
                     </span>
-                    <span className="text-[0.78rem] text-muted">{accessIpLabel(s.location)} · {relativeTime(s.lastActiveAt)}</span>
+                    <span className="text-[0.78rem] text-muted">
+                      {accessIpLabel(s.location)} · {relativeTime(s.lastActiveAt)}
+                    </span>
                   </div>
                   {!s.isCurrent && (
-                    <Button variant={unverified ? 'danger' : 'ghost'} size="sm" onClick={() => handleRevokeSession(s.id)}>
+                    <Button
+                      variant={unverified ? 'danger' : 'ghost'}
+                      size="sm"
+                      onClick={() => handleRevokeSession(s.id)}
+                    >
                       {unverified ? '차단' : '로그아웃'}
                     </Button>
                   )}
@@ -122,13 +154,18 @@ export default function SecurityPage() {
               const meta = ACCESS_ACTION_META[l.action];
               const ActionIcon = meta?.Icon ?? IconUnlock;
               return (
-                <div className="flex items-center gap-3 px-4.5 py-2.5 border-b border-border-subtle last:border-b-0 text-[0.84rem]" key={l.id}>
+                <div
+                  className="flex items-center gap-3 px-4.5 py-2.5 border-b border-border-subtle last:border-b-0 text-[0.84rem]"
+                  key={l.id}
+                >
                   <ActionIcon width={16} height={16} className="shrink-0 text-muted" />
                   <span className="flex-1 min-w-0 truncate">
                     <span className="text-primary">{accessTargetLabel(l.action, l.targetName)}</span>
                     <span className="text-muted"> · {meta?.label ?? l.action}</span>
                   </span>
-                  <span className="w-37.5 text-[0.78rem] text-muted truncate max-md:hidden">{l.ip ? accessIpLabel(l.ip) : ''}</span>
+                  <span className="w-37.5 text-[0.78rem] text-muted truncate max-md:hidden">
+                    {l.ip ? accessIpLabel(l.ip) : ''}
+                  </span>
                   <span className="w-16 text-right text-[0.78rem] text-muted shrink-0">{relativeTime(l.at)}</span>
                 </div>
               );

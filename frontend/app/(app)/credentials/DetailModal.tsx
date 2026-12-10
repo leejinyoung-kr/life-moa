@@ -22,7 +22,21 @@ function pwAutoHideMs(v: string | undefined): number | null {
 }
 
 // 계정 상세 모달 — 열릴 때 reveal 로 원문을 받아 비밀번호 마스킹/표시/복사 (표시 시 설정한 시간 후 자동 숨김)
-export default function DetailModal({ cred, pwAutoHide, onClose, onEdit, onDelete, onChanged }: { cred: Credential | null; pwAutoHide?: string; onClose: () => void; onEdit: () => void; onDelete: () => void; onChanged: () => void }) {
+export default function DetailModal({
+  cred,
+  pwAutoHide,
+  onClose,
+  onEdit,
+  onDelete,
+  onChanged,
+}: {
+  cred: Credential | null;
+  pwAutoHide?: string;
+  onClose: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onChanged: () => void;
+}) {
   const [secret, setSecret] = useState<CredentialSecret | null>(null);
   const [totp, setTotp] = useState<TotpCode | null>(null);
   const [pwVisible, setPwVisible] = useState(false);
@@ -57,7 +71,8 @@ export default function DetailModal({ cred, pwAutoHide, onClose, onEdit, onDelet
     let active = true;
     let watch: ReturnType<typeof setInterval> | undefined;
     const vaultAtSend = !!getVaultToken();
-    api.get<CredentialSecret>(`/credentials/${cred.id}/reveal`)
+    api
+      .get<CredentialSecret>(`/credentials/${cred.id}/reveal`)
       .then((s) => {
         if (!active) return;
         // 마스터 잠금을 쓰는 경우(보낼 때나 받을 때 잠금 해제 토큰이 있음)만 — 자동 잠금 · 「지금 잠그기」 로 토큰이 사라지면 평문을 버린다.
@@ -81,7 +96,11 @@ export default function DetailModal({ cred, pwAutoHide, onClose, onEdit, onDelet
         }, 1000);
       })
       .catch(() => {});
-    return () => { active = false; if (watch) clearInterval(watch); if (hideTimer.current) clearTimeout(hideTimer.current); };
+    return () => {
+      active = false;
+      if (watch) clearInterval(watch);
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+    };
   }, [cred]);
 
   // 2FA 계정이면 현재 TOTP 코드를 받아 1초마다 카운트다운하고, 남은 시간이 끝나는 때에 한 번만 다시 받는다.
@@ -92,18 +111,24 @@ export default function DetailModal({ cred, pwAutoHide, onClose, onEdit, onDelet
     if (!cred?.has2fa || relocked) return;
     let active = true;
     let next: ReturnType<typeof setTimeout> | undefined;
-    const fetchCode = () => api.get<TotpCode>(`/credentials/${cred.id}/totp`)
-      .then((t) => {
-        if (!active) return;
-        setTotp(t);
-        next = setTimeout(fetchCode, Math.max(1, t.remaining) * 1000);
-      })
-      .catch(() => {});
+    const fetchCode = () =>
+      api
+        .get<TotpCode>(`/credentials/${cred.id}/totp`)
+        .then((t) => {
+          if (!active) return;
+          setTotp(t);
+          next = setTimeout(fetchCode, Math.max(1, t.remaining) * 1000);
+        })
+        .catch(() => {});
     fetchCode();
     const iv = setInterval(() => {
       setTotp((prev) => (prev && prev.remaining > 0 ? { ...prev, remaining: prev.remaining - 1 } : prev));
     }, 1000);
-    return () => { active = false; clearInterval(iv); if (next) clearTimeout(next); };
+    return () => {
+      active = false;
+      clearInterval(iv);
+      if (next) clearTimeout(next);
+    };
   }, [cred, relocked]);
 
   // 백업코드 원문 · 입력 중인 초안이 보이는 동안 보관함이 잠기면 지운다 — 잠긴 뒤 「보기」 로 다시 풀어 연 코드도 감시한다
@@ -134,8 +159,14 @@ export default function DetailModal({ cred, pwAutoHide, onClose, onEdit, onDelet
   // 백업코드 저장(기존 덮어씀) — 대상 사이트가 준 복구 코드를 한 줄에 하나씩 붙여 넣은 것
   async function handleSaveBackup() {
     if (!cred || backupBusy || backupDraft === null) return;
-    const codes = backupDraft.split(/\r?\n/).map((c) => c.trim()).filter(Boolean);
-    if (!codes.length) { notify.error('백업코드를 한 줄에 하나씩 넣어 주세요.'); return; }
+    const codes = backupDraft
+      .split(/\r?\n/)
+      .map((c) => c.trim())
+      .filter(Boolean);
+    if (!codes.length) {
+      notify.error('백업코드를 한 줄에 하나씩 넣어 주세요.');
+      return;
+    }
     setBackupBusy(true);
     const id = cred.id;
     try {
@@ -147,8 +178,11 @@ export default function DetailModal({ cred, pwAutoHide, onClose, onEdit, onDelet
       setBackupDraft(null);
       setBackupCodes(null);
       setSavedBackup({ hasBackupCodes: updated.hasBackupCodes, backupCodesByApp: updated.backupCodesByApp });
-    } catch (e) { notify.error((e as Error).message); }
-    finally { setBackupBusy(false); }
+    } catch (e) {
+      notify.error((e as Error).message);
+    } finally {
+      setBackupBusy(false);
+    }
   }
 
   // 저장된 백업코드 조회
@@ -163,8 +197,11 @@ export default function DetailModal({ cred, pwAutoHide, onClose, onEdit, onDelet
       // 응답이 오는 사이 보관함이 잠겼으면 받은 코드를 화면에 두지 않는다
       if (vaultAtSend && !getVaultToken()) return;
       setBackupCodes(r.codes);
-    } catch (e) { notify.error((e as Error).message); }
-    finally { setBackupBusy(false); }
+    } catch (e) {
+      notify.error((e as Error).message);
+    } finally {
+      setBackupBusy(false);
+    }
   }
 
   const hasBackup = savedBackup?.hasBackupCodes ?? shown.hasBackupCodes;
@@ -178,9 +215,13 @@ export default function DetailModal({ cred, pwAutoHide, onClose, onEdit, onDelet
       <ServiceTile name={shown.name} size="lg" />
       <div className="flex-1 min-w-0">
         <div className="text-[1.25rem] font-bold leading-tight text-primary truncate">{shown.name}</div>
-        <div className="text-[0.78rem] text-muted mt-1 truncate">{shown.url ?? '—'} · {shown.category}</div>
+        <div className="text-[0.78rem] text-muted mt-1 truncate">
+          {shown.url ?? '—'} · {shown.category}
+        </div>
       </div>
-      <IconButton label="닫기" variant="bordered" size="lg" onClick={onClose}><IconClose width={16} height={16} /></IconButton>
+      <IconButton label="닫기" variant="bordered" size="lg" onClick={onClose}>
+        <IconClose width={16} height={16} />
+      </IconButton>
     </div>
   );
 
@@ -193,9 +234,15 @@ export default function DetailModal({ cred, pwAutoHide, onClose, onEdit, onDelet
       size="sm"
       footer={
         <>
-          <Button variant="danger" className="mr-auto" onClick={onDelete}>삭제</Button>
-          <Button variant="ghost" onClick={onClose}>닫기</Button>
-          <Button variant="ghost" onClick={onEdit}>수정</Button>
+          <Button variant="danger" className="mr-auto" onClick={onDelete}>
+            삭제
+          </Button>
+          <Button variant="ghost" onClick={onClose}>
+            닫기
+          </Button>
+          <Button variant="ghost" onClick={onEdit}>
+            수정
+          </Button>
         </>
       }
     >
@@ -203,73 +250,138 @@ export default function DetailModal({ cred, pwAutoHide, onClose, onEdit, onDelet
         {/* 아이디 */}
         <DetailRow label="아이디">
           <span className="text-[0.9375rem] text-primary truncate">{shown.username}</span>
-          <Button variant="ghost" onClick={() => copyToClipboard(shown.username)}><IconCopy />복사</Button>
+          <Button variant="ghost" onClick={() => copyToClipboard(shown.username)}>
+            <IconCopy />
+            복사
+          </Button>
         </DetailRow>
 
         {/* 비밀번호 — 복사는 이 창에서 유일한 주 버튼 */}
         <DetailRow label="비밀번호">
-          <span className={`text-[0.9375rem] truncate ${pwVisible ? 'text-primary font-mono' : 'tracking-[0.25em] text-muted'}`}>{pwVisible ? pw : maskedPw}</span>
-          <IconButton label={pwVisible ? '비밀번호 숨김' : '비밀번호 표시'} variant="bordered" size="lg" onClick={handleTogglePw} disabled={!secret}><IconEye /></IconButton>
-          <Button onClick={() => copyToClipboard(pw)} disabled={!secret}><IconCopy />복사</Button>
+          <span
+            className={`text-[0.9375rem] truncate ${pwVisible ? 'text-primary font-mono' : 'tracking-[0.25em] text-muted'}`}
+          >
+            {pwVisible ? pw : maskedPw}
+          </span>
+          <IconButton
+            label={pwVisible ? '비밀번호 숨김' : '비밀번호 표시'}
+            variant="bordered"
+            size="lg"
+            onClick={handleTogglePw}
+            disabled={!secret}
+          >
+            <IconEye />
+          </IconButton>
+          <Button onClick={() => copyToClipboard(pw)} disabled={!secret}>
+            <IconCopy />
+            복사
+          </Button>
         </DetailRow>
 
         {/* 2FA — 실시간 6자리 코드 + 남은 시간 */}
         {shown.has2fa && (
           <DetailRow label="2FA 코드 (TOTP)">
-            <span className="text-[1.625rem] leading-[1.1] tracking-[0.08em] text-primary tabular-nums">{totp ? totp.code : '••••••'}</span>
+            <span className="text-[1.625rem] leading-[1.1] tracking-[0.08em] text-primary tabular-nums">
+              {totp ? totp.code : '••••••'}
+            </span>
             {totp && (
               <span className="flex items-center gap-2">
-                <span className="block w-24 h-0.75 bg-elevated"><span className={`block h-full transition-[width] duration-1000 ease-linear ${totpTone === 'danger' ? 'bg-danger' : 'bg-accent'}`} style={{ width: `${(totp.remaining / (totp.period || 30)) * 100}%` }} /></span>
-                <span className={`text-[0.72rem] tabular-nums ${totpTone === 'danger' ? 'text-danger' : 'text-muted'}`}>{totp.remaining}초</span>
+                <span className="block w-24 h-0.75 bg-elevated">
+                  <span
+                    className={`block h-full transition-[width] duration-1000 ease-linear ${totpTone === 'danger' ? 'bg-danger' : 'bg-accent'}`}
+                    style={{ width: `${(totp.remaining / (totp.period || 30)) * 100}%` }}
+                  />
+                </span>
+                <span className={`text-[0.72rem] tabular-nums ${totpTone === 'danger' ? 'text-danger' : 'text-muted'}`}>
+                  {totp.remaining}초
+                </span>
               </span>
             )}
-            <Button variant="ghost" onClick={() => totp && copyToClipboard(totp.code)} disabled={!totp}><IconCopy />복사</Button>
+            <Button variant="ghost" onClick={() => totp && copyToClipboard(totp.code)} disabled={!totp}>
+              <IconCopy />
+              복사
+            </Button>
           </DetailRow>
         )}
 
         {/* 2FA 백업코드 — 대상 사이트가 준 분실 대비 복구 코드를 붙여 넣어 보관.
             문자 · 보안 키 2FA 사이트도 복구 코드를 주므로 TOTP 저장 여부(has2fa)와 상관없이 보인다 */}
         {backupDraft !== null ? (
-            <div className="py-3 border-b border-border-subtle">
-              <Field label="2FA 백업코드 — 사이트에서 받은 복구 코드를 한 줄에 하나씩 붙여 넣습니다">
-                {/* 맞춤법 검사가 켜진 브라우저는 입력 글자를 외부 검사 서비스로 보낼 수 있어 끈다 */}
-                <textarea
-                  className="input input-mono min-h-32"
-                  value={backupDraft}
-                  onChange={(e) => setBackupDraft(e.target.value)}
-                  placeholder={'1234 5678\n2345 6789'}
-                  spellCheck={false}
-                  autoComplete="off"
-                  readOnly={backupBusy}
-                  autoFocus
-                />
-              </Field>
-              <div className="flex gap-2 mt-2">
-                <Button variant="ghost" size="sm" className="flex-1" onClick={() => setBackupDraft(null)} disabled={backupBusy}>취소</Button>
-                <Button size="sm" className="flex-1" onClick={handleSaveBackup} disabled={backupBusy}>저장</Button>
-              </div>
+          <div className="py-3 border-b border-border-subtle">
+            <Field label="2FA 백업코드 — 사이트에서 받은 복구 코드를 한 줄에 하나씩 붙여 넣습니다">
+              {/* 맞춤법 검사가 켜진 브라우저는 입력 글자를 외부 검사 서비스로 보낼 수 있어 끈다 */}
+              <textarea
+                className="input input-mono min-h-32"
+                value={backupDraft}
+                onChange={(e) => setBackupDraft(e.target.value)}
+                placeholder={'1234 5678\n2345 6789'}
+                spellCheck={false}
+                autoComplete="off"
+                readOnly={backupBusy}
+                autoFocus
+              />
+            </Field>
+            <div className="flex gap-2 mt-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="flex-1"
+                onClick={() => setBackupDraft(null)}
+                disabled={backupBusy}
+              >
+                취소
+              </Button>
+              <Button size="sm" className="flex-1" onClick={handleSaveBackup} disabled={backupBusy}>
+                저장
+              </Button>
             </div>
-          ) : backupCodes ? (
-            <div className="py-3 border-b border-border-subtle">
-              <span className="text-[0.75rem] text-muted">2FA 백업코드</span>
-              <div className="grid grid-cols-2 gap-1.5 mt-2 border border-border rounded-ui p-3">
-                {backupCodes.map((code) => (
-                  <span key={code} className="font-mono text-[0.8rem] text-primary tracking-[0.08em] text-center py-0.5">{code}</span>
-                ))}
-              </div>
-              <div className="flex gap-2 mt-2">
-                <Button variant="ghost" size="sm" className="flex-1" onClick={() => copyToClipboard(backupCodes.join('\n'))}>전체 복사</Button>
-                <Button variant="ghost" size="sm" className="flex-1" onClick={() => setBackupDraft('')} disabled={backupBusy}>바꾸기</Button>
-              </div>
+          </div>
+        ) : backupCodes ? (
+          <div className="py-3 border-b border-border-subtle">
+            <span className="text-[0.75rem] text-muted">2FA 백업코드</span>
+            <div className="grid grid-cols-2 gap-1.5 mt-2 border border-border rounded-ui p-3">
+              {backupCodes.map((code) => (
+                <span key={code} className="font-mono text-[0.8rem] text-primary tracking-[0.08em] text-center py-0.5">
+                  {code}
+                </span>
+              ))}
             </div>
-          ) : (
-            <DetailRow label="2FA 백업코드">
-              <span className="text-[0.84rem] text-muted">{hasBackup ? '백업코드가 저장되어 있습니다.' : '저장된 백업코드가 없습니다.'}</span>
-              {hasBackup
-                ? <Button variant="ghost" size="sm" onClick={handleViewBackup} disabled={backupBusy}>보기</Button>
-                : <Button variant="ghost" size="sm" onClick={() => setBackupDraft('')} disabled={backupBusy}>입력</Button>}
-            </DetailRow>
-          )}
+            <div className="flex gap-2 mt-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="flex-1"
+                onClick={() => copyToClipboard(backupCodes.join('\n'))}
+              >
+                전체 복사
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="flex-1"
+                onClick={() => setBackupDraft('')}
+                disabled={backupBusy}
+              >
+                바꾸기
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <DetailRow label="2FA 백업코드">
+            <span className="text-[0.84rem] text-muted">
+              {hasBackup ? '백업코드가 저장되어 있습니다.' : '저장된 백업코드가 없습니다.'}
+            </span>
+            {hasBackup ? (
+              <Button variant="ghost" size="sm" onClick={handleViewBackup} disabled={backupBusy}>
+                보기
+              </Button>
+            ) : (
+              <Button variant="ghost" size="sm" onClick={() => setBackupDraft('')} disabled={backupBusy}>
+                입력
+              </Button>
+            )}
+          </DetailRow>
+        )}
         {/* 옛 「생성」 기능이 만든 코드 — 사이트가 모르는 코드라 2FA 기기를 잃으면 쓸 수 없다 */}
         {hasBackup && backupByApp && backupDraft === null && (
           <p className="text-[0.78rem] text-danger py-2 border-b border-border-subtle">

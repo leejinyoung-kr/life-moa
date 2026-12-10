@@ -25,8 +25,15 @@ export default function VaultStrip() {
 
   if (!status.enabled) {
     return (
-      <Strip tone="off" icon={<IconUnlock />} title="마스터 잠금이 꺼져 있습니다" sub="비밀번호와 2FA 시크릿을 열 때 마스터 비밀번호를 묻지 않습니다.">
-        <Button variant="ghost" size="sm" href="/security">보안에서 잠금 켜기</Button>
+      <Strip
+        tone="off"
+        icon={<IconUnlock />}
+        title="마스터 잠금이 꺼져 있습니다"
+        sub="비밀번호와 2FA 시크릿을 열 때 마스터 비밀번호를 묻지 않습니다."
+      >
+        <Button variant="ghost" size="sm" href="/security">
+          보안에서 잠금 켜기
+        </Button>
       </Strip>
     );
   }
@@ -39,14 +46,38 @@ export default function VaultStrip() {
         title="보관함 잠금이 풀려 있습니다"
         sub={`${formatRemain(remainMs)} 뒤 다시 잠깁니다.`}
       >
-        <Button variant="ghost" onClick={() => { clearVaultToken(); setRemainMs(0); }}><IconLock />지금 잠그기</Button>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            clearVaultToken();
+            setRemainMs(0);
+          }}
+        >
+          <IconLock />
+          지금 잠그기
+        </Button>
       </Strip>
     );
   }
 
   return (
-    <Strip tone="locked" icon={<IconLock />} title="보관함이 잠겨 있습니다" sub="비밀번호나 2FA 시크릿을 열 때 마스터 비밀번호를 묻습니다.">
-      <Button variant="ghost" onClick={() => { requestVaultUnlock().then((ok) => { if (ok) setRemainMs(getVaultRemainingMs()); }); }}><IconUnlock />잠금 풀기</Button>
+    <Strip
+      tone="locked"
+      icon={<IconLock />}
+      title="보관함이 잠겨 있습니다"
+      sub="비밀번호나 2FA 시크릿을 열 때 마스터 비밀번호를 묻습니다."
+    >
+      <Button
+        variant="ghost"
+        onClick={() => {
+          requestVaultUnlock().then((ok) => {
+            if (ok) setRemainMs(getVaultRemainingMs());
+          });
+        }}
+      >
+        <IconUnlock />
+        잠금 풀기
+      </Button>
     </Strip>
   );
 }
@@ -65,10 +96,26 @@ const TONE = {
 } as const;
 
 // 잠금 띠의 틀 — 둥근 아이콘 · 제목과 설명 · 오른쪽 동작
-function Strip({ tone, icon, title, sub, children }: { tone: keyof typeof TONE; icon: React.ReactNode; title: string; sub: string; children: React.ReactNode }) {
+function Strip({
+  tone,
+  icon,
+  title,
+  sub,
+  children,
+}: {
+  tone: keyof typeof TONE;
+  icon: React.ReactNode;
+  title: string;
+  sub: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className={`flex items-center gap-3.5 flex-wrap px-4 py-3 mb-4 border rounded-ui ${TONE[tone].box}`}>
-      <span className={`w-9 h-9 shrink-0 rounded-full border grid place-items-center [&_svg]:w-[18px] [&_svg]:h-[18px] ${TONE[tone].icon}`}>{icon}</span>
+      <span
+        className={`w-9 h-9 shrink-0 rounded-full border grid place-items-center [&_svg]:w-[18px] [&_svg]:h-[18px] ${TONE[tone].icon}`}
+      >
+        {icon}
+      </span>
       <div className="flex-1 basis-55 flex flex-col leading-[1.4]">
         <span className="font-semibold text-[0.875rem] text-primary">{title}</span>
         <span className="text-[0.78rem] text-muted">{sub}</span>

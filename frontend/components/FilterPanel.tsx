@@ -7,7 +7,9 @@ import type { ReactNode } from 'react';
 
 export default function FilterPanel({ className = 'mb-4', children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={`border-y border-border py-3 flex flex-col gap-3 max-md:border max-md:rounded-panel max-md:bg-surface max-md:p-4 ${className}`.trim()}>
+    <div
+      className={`border-y border-border py-3 flex flex-col gap-3 max-md:border max-md:rounded-panel max-md:bg-surface max-md:p-4 ${className}`.trim()}
+    >
       {children}
     </div>
   );

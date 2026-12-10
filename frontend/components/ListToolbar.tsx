@@ -6,7 +6,14 @@
 import type { ReactNode } from 'react';
 
 // 목록 위 도구 줄
-export default function ListToolbar({ total, unit = '건', summary, tools, className = '', children }: {
+export default function ListToolbar({
+  total,
+  unit = '건',
+  summary,
+  tools,
+  className = '',
+  children,
+}: {
   total: number;
   unit?: string;
   /** 총 n건 옆 덧붙임 — 휴대폰은 둘째 줄 왼쪽 */
@@ -19,11 +26,20 @@ export default function ListToolbar({ total, unit = '건', summary, tools, class
 }) {
   const second = !!(summary || tools);
   return (
-    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 border-b border-border text-[0.8125rem] ${className}`.trim()}>
-      <span className="order-1">총 <b className="font-semibold">{total}</b>{unit}</span>
-      {summary && <div className="order-4 md:order-2 flex items-baseline gap-x-3.5 gap-y-1 flex-wrap min-w-0">{summary}</div>}
+    <div
+      className={`flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 border-b border-border text-[0.8125rem] ${className}`.trim()}
+    >
+      <span className="order-1">
+        총 <b className="font-semibold">{total}</b>
+        {unit}
+      </span>
+      {summary && (
+        <div className="order-4 md:order-2 flex items-baseline gap-x-3.5 gap-y-1 flex-wrap min-w-0">{summary}</div>
+      )}
       {tools && <div className="order-5 md:order-3 ml-auto flex items-center gap-2">{tools}</div>}
-      <div className={`order-2 md:order-4 ml-auto flex items-center gap-2 shrink-0 ${tools ? 'md:ml-0' : ''}`}>{children}</div>
+      <div className={`order-2 md:order-4 ml-auto flex items-center gap-2 shrink-0 ${tools ? 'md:ml-0' : ''}`}>
+        {children}
+      </div>
       {/* 휴대폰에서 summary · tools 를 둘째 줄로 내리는 줄바꿈 */}
       {second && <span aria-hidden className="order-3 basis-full h-0 md:hidden" />}
     </div>

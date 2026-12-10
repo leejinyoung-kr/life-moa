@@ -25,7 +25,17 @@ export interface MobileAction {
 }
 
 // 휴대폰 목록 한 칸
-export default function MobileCard({ checked, onCheck, icon, title, sub, aside, fields, actions, children }: {
+export default function MobileCard({
+  checked,
+  onCheck,
+  icon,
+  title,
+  sub,
+  aside,
+  fields,
+  actions,
+  children,
+}: {
   /** 선택 체크박스 — onCheck 를 주면 보인다 */
   checked?: boolean;
   onCheck?: () => void;
@@ -43,7 +53,12 @@ export default function MobileCard({ checked, onCheck, icon, title, sub, aside, 
   children?: ReactNode;
 }) {
   const shown = (fields ?? []).filter((f) => f.value !== null && f.value !== undefined && f.value !== '');
-  const actionRows = !actions || actions.length === 0 ? [] : Array.isArray(actions[0]) ? (actions as MobileAction[][]) : [actions as MobileAction[]];
+  const actionRows =
+    !actions || actions.length === 0
+      ? []
+      : Array.isArray(actions[0])
+        ? (actions as MobileAction[][])
+        : [actions as MobileAction[]];
   return (
     <div className="p-4 flex flex-col gap-3 border-b border-border-subtle last:border-b-0">
       <div className="flex items-start gap-3">
@@ -64,7 +79,9 @@ export default function MobileCard({ checked, onCheck, icon, title, sub, aside, 
           {shown.map((f) => (
             <div key={f.label} className="contents">
               <dt className={f.tone === 'warning' ? 'text-warning' : 'text-muted'}>{f.label}</dt>
-              <dd className={`min-w-0 break-all ${f.tone === 'warning' ? 'text-warning font-medium' : 'text-primary'}`}>{f.value}</dd>
+              <dd className={`min-w-0 break-all ${f.tone === 'warning' ? 'text-warning font-medium' : 'text-primary'}`}>
+                {f.value}
+              </dd>
             </div>
           ))}
         </dl>
@@ -75,7 +92,15 @@ export default function MobileCard({ checked, onCheck, icon, title, sub, aside, 
           {actionRows.map((row, i) => (
             <div key={i} className="flex gap-2">
               {row.map((a) => (
-                <Button key={a.label} variant={a.danger ? 'danger' : 'ghost'} size="lg" className="flex-1 px-2" onClick={a.onClick}>{a.label}</Button>
+                <Button
+                  key={a.label}
+                  variant={a.danger ? 'danger' : 'ghost'}
+                  size="lg"
+                  className="flex-1 px-2"
+                  onClick={a.onClick}
+                >
+                  {a.label}
+                </Button>
               ))}
             </div>
           ))}
@@ -86,7 +111,12 @@ export default function MobileCard({ checked, onCheck, icon, title, sub, aside, 
 }
 
 // 휴대폰 목록 — 흰 카드 하나에 전체선택 줄 · 칸을 쌓는다. md 이상에서는 숨긴다(표가 대신). 비었으면 안내 글
-export function MobileCardList({ empty, selection, className = '', children }: {
+export function MobileCardList({
+  empty,
+  selection,
+  className = '',
+  children,
+}: {
   empty?: string | false;
   /** 카드에 체크박스가 있을 때 맨 위 전체선택 줄 — 표 머리의 전체선택이 휴대폰에선 숨으므로 */
   selection?: { all: boolean; count: number; onToggleAll: () => void };
@@ -96,7 +126,9 @@ export function MobileCardList({ empty, selection, className = '', children }: {
   return (
     <div className={`md:hidden py-3 ${className}`.trim()}>
       <Card clip className="flex flex-col">
-        {!empty && selection && <SelectAllBar checked={selection.all} onToggle={selection.onToggleAll} count={selection.count} />}
+        {!empty && selection && (
+          <SelectAllBar checked={selection.all} onToggle={selection.onToggleAll} count={selection.count} />
+        )}
         {empty && <EmptyState message={empty} />}
         {children}
       </Card>

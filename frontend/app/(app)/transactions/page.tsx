@@ -6,9 +6,7 @@ import AppShell from '@/components/AppShell';
 import PageHeader from '@/components/PageHeader';
 import Button from '@/components/ui/Button';
 import Tabs from '@/components/ui/Tabs';
-import {
-  IconWon, IconBank, IconPlus,
-} from '@/components/icons';
+import { IconWon, IconBank, IconPlus } from '@/components/icons';
 import { useApiQuery } from '@/lib/query';
 import type { Category } from '@/lib/finance';
 import LedgerTab from './_tabs/LedgerTab';
@@ -38,7 +36,8 @@ function TransactionsPageInner() {
     setTab(urlTab);
   }
   const [addTrigger, setAddTrigger] = useState<Record<TabId, number>>({
-    ledger: 0, savings: 0,
+    ledger: 0,
+    savings: 0,
   });
   // 탭별 카테고리 (React Query 캐시). 모두 비활성 포함 전체를 넘긴다 — 기존 기록의 표시 · 수정에 필요하고 선택지는 각 탭 안에서 거른다
   const txCatQuery = useApiQuery<Category[]>(['categories', 'transaction'], '/categories?domain=transaction');
@@ -96,8 +95,17 @@ function TransactionsPageInner() {
         />
       </div>
 
-      {tab === 'ledger' && <LedgerTab categories={allTxCats} bankCats={allBankCats} payMethodCats={allPayMethodCats} addTrigger={addTrigger.ledger} />}
-      {tab === 'savings' && <SavingsTab savingCats={allSavingCats} bankCats={allBankCats} addTrigger={addTrigger.savings} />}
+      {tab === 'ledger' && (
+        <LedgerTab
+          categories={allTxCats}
+          bankCats={allBankCats}
+          payMethodCats={allPayMethodCats}
+          addTrigger={addTrigger.ledger}
+        />
+      )}
+      {tab === 'savings' && (
+        <SavingsTab savingCats={allSavingCats} bankCats={allBankCats} addTrigger={addTrigger.savings} />
+      )}
     </AppShell>
   );
 }

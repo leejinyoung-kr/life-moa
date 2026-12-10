@@ -7,7 +7,19 @@
  * 날짜를 누르면 오른쪽(휴대폰은 아래)에 그날 목록과 추가 버튼이 열린다.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { IconBell, IconCalendarPlus, IconChevronLeft, IconChevronRight, IconClose, IconEdit, IconExternal, IconLink, IconList, IconMoon, IconPlus } from '@/components/icons';
+import {
+  IconBell,
+  IconCalendarPlus,
+  IconChevronLeft,
+  IconChevronRight,
+  IconClose,
+  IconEdit,
+  IconExternal,
+  IconLink,
+  IconList,
+  IconMoon,
+  IconPlus,
+} from '@/components/icons';
 import { notify } from '@/lib/toast';
 import { withEulReul } from '@/lib/korean';
 import { useApiQuery, useInvalidate } from '@/lib/query';
@@ -31,9 +43,17 @@ import { api } from '@/lib/api';
 import type { Settings } from '@/lib/settings';
 import { localDate } from '@/lib/finance';
 import {
-  EV_TYPE_LABEL, EV_TYPE_OPTIONS, EV_LEGEND, VIRT_SOURCE_META, ddLabel,
-  RECUR_FREQ_LABEL, RECUR_FREQ_OPTIONS, LUNAR_RECUR_FREQ_OPTIONS,
-  type CalEvent, type EvType, type RecurFreq,
+  EV_TYPE_LABEL,
+  EV_TYPE_OPTIONS,
+  EV_LEGEND,
+  VIRT_SOURCE_META,
+  ddLabel,
+  RECUR_FREQ_LABEL,
+  RECUR_FREQ_OPTIONS,
+  LUNAR_RECUR_FREQ_OPTIONS,
+  type CalEvent,
+  type EvType,
+  type RecurFreq,
 } from '@/lib/calendar';
 import { TypeMark, CHIP_TONE, NotifyCheckbox } from './parts';
 import BulkEventModal from './BulkEventModal';
@@ -61,9 +81,15 @@ function daysBetween(from: string, to: string): number {
 const isLinked = (ev: CalEvent) => ev.virtual && ev.type !== 'holiday';
 
 // 연동 일정의 원래 화면 경로 (없으면 null)
-const sourcePath = (ev: CalEvent) => (isLinked(ev) && ev.sourceType ? VIRT_SOURCE_META[ev.sourceType].path || null : null);
+const sourcePath = (ev: CalEvent) =>
+  isLinked(ev) && ev.sourceType ? VIRT_SOURCE_META[ev.sourceType].path || null : null;
 
-interface Cell { key: string; day: number; dim: boolean; iso?: string; }
+interface Cell {
+  key: string;
+  day: number;
+  dim: boolean;
+  iso?: string;
+}
 
 // 해당 연·월의 6주 그리드 셀 배열 생성 (앞뒤 달 dim 채움)
 function buildMonth(year: number, month: number): Cell[] {
@@ -107,7 +133,9 @@ export default function CalendarPage() {
 
   // 현재 view 월의 일정 (React Query 캐시)
   const month = view ? `${view.year}-${pad(view.month + 1)}` : null;
-  const eventsQuery = useApiQuery<CalEvent[]>(qk.calendar.list(month ?? undefined), `/calendar?month=${month}`, { enabled: !!month });
+  const eventsQuery = useApiQuery<CalEvent[]>(qk.calendar.list(month ?? undefined), `/calendar?month=${month}`, {
+    enabled: !!month,
+  });
   const settingsQuery = useApiQuery<Settings>(qk.settings.detail(), '/settings');
   const showHolidays = settingsQuery.data?.showHolidays ?? true;
   const eventsByDate = useMemo(() => {
@@ -120,7 +148,11 @@ export default function CalendarPage() {
 
   // 목록에 보여 줄 날 — 고른 날이 보는 달 안이면 그 날, 아니면 오늘(보는 달에 있을 때) 또는 1일
   const selIso = month
-    ? (picked && picked.startsWith(month) ? picked : todayIso.startsWith(month) ? todayIso : `${month}-01`)
+    ? picked && picked.startsWith(month)
+      ? picked
+      : todayIso.startsWith(month)
+        ? todayIso
+        : `${month}-01`
     : '';
   const selEvents = eventsByDate[selIso] ?? [];
 
@@ -142,7 +174,7 @@ export default function CalendarPage() {
       : isRecurring
         ? '이 일정을 삭제할까요? 이 회차부터 이후 반복이 모두 중단되고, 이전 회차는 유지됩니다.'
         : '이 일정을 삭제할까요?';
-    if (!await confirm(msg, 'danger')) return;
+    if (!(await confirm(msg, 'danger'))) return;
     try {
       const query = isRecurring ? `?occurrenceDate=${ev.date}` : '';
       await api.del(`/calendar/${ev.id}${query}`);
@@ -181,8 +213,14 @@ export default function CalendarPage() {
         description="구독 결제 · 예적금 만기 · 서류 만료 · 할일 · 메모를 한 곳에서 봅니다."
         actions={
           <>
-            <Button variant="ghost" onClick={() => setBulkOpen(true)}><IconList />일괄 추가</Button>
-            <Button onClick={() => setAddModal({ open: true, date: selIso || undefined })}><IconPlus />일정 추가</Button>
+            <Button variant="ghost" onClick={() => setBulkOpen(true)}>
+              <IconList />
+              일괄 추가
+            </Button>
+            <Button onClick={() => setAddModal({ open: true, date: selIso || undefined })}>
+              <IconPlus />
+              일정 추가
+            </Button>
           </>
         }
       />
@@ -193,18 +231,29 @@ export default function CalendarPage() {
         {/* 달력 카드 — 머리에 달 이동, 칸 사이 선은 바탕색이 비쳐 보이는 1px 틈으로 그린다 */}
         <div className="min-w-0 bg-background border border-border rounded-panel shadow-card overflow-hidden">
           <div className="flex items-center gap-1 px-3 py-2.5 max-md:px-2">
-            <IconButton label="이전 달" size="lg" onClick={() => handleMoveMonth(-1)}><IconChevronLeft /></IconButton>
+            <IconButton label="이전 달" size="lg" onClick={() => handleMoveMonth(-1)}>
+              <IconChevronLeft />
+            </IconButton>
             <span className="text-[1.25rem] font-bold tracking-[-0.02em] px-1 text-primary tabular-nums">
               {view ? `${view.year}년 ${view.month + 1}월` : ''}
             </span>
-            <IconButton label="다음 달" size="lg" onClick={() => handleMoveMonth(1)}><IconChevronRight /></IconButton>
+            <IconButton label="다음 달" size="lg" onClick={() => handleMoveMonth(1)}>
+              <IconChevronRight />
+            </IconButton>
             <span className="flex-1" />
-            <Button variant="ghost" size="sm" onClick={handleGoToday}>오늘</Button>
+            <Button variant="ghost" size="sm" onClick={handleGoToday}>
+              오늘
+            </Button>
           </div>
 
           <div className="grid grid-cols-7 gap-px bg-border-subtle border-t border-border-subtle">
             {DOW.map((d, i) => (
-              <div key={d} className={`bg-surface px-2.5 py-2 max-md:px-0 max-md:text-center text-[0.75rem] font-medium ${i === 0 ? 'text-danger' : 'text-muted'}`}>{d}</div>
+              <div
+                key={d}
+                className={`bg-surface px-2.5 py-2 max-md:px-0 max-md:text-center text-[0.75rem] font-medium ${i === 0 ? 'text-danger' : 'text-muted'}`}
+              >
+                {d}
+              </div>
             ))}
             {cells.map((cell, i) => {
               const events = cell.iso ? eventsByDate[cell.iso] : undefined;
@@ -215,15 +264,36 @@ export default function CalendarPage() {
               const isRedDate = !cell.dim && (i % 7 === 0 || isHoliday);
               const shown = events?.slice(0, 2) ?? [];
               const more = (events?.length ?? 0) - shown.length;
-              const cellTone = cell.dim ? 'bg-surface' : isSel ? 'bg-accent-dim cursor-pointer' : 'bg-background cursor-pointer hover:bg-hover';
-              const dayTone = isToday ? 'bg-accent-dark text-on-solid font-semibold' : cell.dim ? 'text-muted/60' : isRedDate ? 'text-danger' : 'text-primary';
+              const cellTone = cell.dim
+                ? 'bg-surface'
+                : isSel
+                  ? 'bg-accent-dim cursor-pointer'
+                  : 'bg-background cursor-pointer hover:bg-hover';
+              const dayTone = isToday
+                ? 'bg-accent-dark text-on-solid font-semibold'
+                : cell.dim
+                  ? 'text-muted/60'
+                  : isRedDate
+                    ? 'text-danger'
+                    : 'text-primary';
               return (
                 <div
                   key={cell.key}
                   className={`min-h-26 max-md:min-h-14 min-w-0 px-1.5 py-1.5 max-md:px-0.5 flex flex-col gap-1 transition-colors ${cellTone}`}
-                  {...(cell.iso ? { onClick: () => setPicked(cell.iso!), ...clickable(() => setPicked(cell.iso!)), 'aria-label': `${cell.day}일${events?.length ? ` 일정 ${events.length}건` : ''}`, 'aria-pressed': isSel } : {})}
+                  {...(cell.iso
+                    ? {
+                        onClick: () => setPicked(cell.iso!),
+                        ...clickable(() => setPicked(cell.iso!)),
+                        'aria-label': `${cell.day}일${events?.length ? ` 일정 ${events.length}건` : ''}`,
+                        'aria-pressed': isSel,
+                      }
+                    : {})}
                 >
-                  <span className={`self-start max-md:self-center w-6.5 h-6.5 grid place-items-center rounded-full text-[0.8125rem] tabular-nums ${dayTone}`}>{cell.day}</span>
+                  <span
+                    className={`self-start max-md:self-center w-6.5 h-6.5 grid place-items-center rounded-full text-[0.8125rem] tabular-nums ${dayTone}`}
+                  >
+                    {cell.day}
+                  </span>
                   {/* PC/태블릿 — 제목 칩 (좁은 화면은 글자가 안 들어가 점으로 대체) */}
                   <div className="max-md:hidden flex flex-col gap-0.5 min-w-0">
                     {shown.map((ev) => (
@@ -242,7 +312,9 @@ export default function CalendarPage() {
                   {/* 휴대폰 — 유형 표식 점만 표시 */}
                   {!!events?.length && (
                     <div className="hidden max-md:flex gap-0.5 justify-center flex-wrap">
-                      {events.slice(0, 4).map((ev) => <TypeMark key={ev.id} type={ev.type} size="sm" />)}
+                      {events.slice(0, 4).map((ev) => (
+                        <TypeMark key={ev.id} type={ev.type} size="sm" />
+                      ))}
                     </div>
                   )}
                 </div>
@@ -256,14 +328,20 @@ export default function CalendarPage() {
           <Card>
             <CardHeader>
               <CardTitle>{selIso ? dayLabel(selIso) : ''}</CardTitle>
-              <span className="text-[0.75rem] text-muted">{selIso && todayIso ? ddLabel(daysBetween(todayIso, selIso)) : ''}</span>
+              <span className="text-[0.75rem] text-muted">
+                {selIso && todayIso ? ddLabel(daysBetween(todayIso, selIso)) : ''}
+              </span>
             </CardHeader>
             {selEvents.length === 0 && <EmptyState size="sm" message="이 날은 일정이 없습니다." />}
             {selEvents.map((ev) => {
               const path = sourcePath(ev);
               return (
                 <div key={ev.id} className="flex items-center gap-2.5 pl-4.5 pr-3 py-2.5 border-b border-border-subtle">
-                  <button type="button" className="flex flex-1 min-w-0 items-center gap-2.5 text-left cursor-pointer" onClick={() => setDetailEvent(ev)}>
+                  <button
+                    type="button"
+                    className="flex flex-1 min-w-0 items-center gap-2.5 text-left cursor-pointer"
+                    onClick={() => setDetailEvent(ev)}
+                  >
                     <TypeMark type={ev.type} />
                     <span className="flex flex-col min-w-0 leading-[1.35]">
                       <span className="flex items-center gap-1.5 text-[0.84rem] text-primary min-w-0">
@@ -272,33 +350,58 @@ export default function CalendarPage() {
                         {ev.isLunar && <IconMoon width={12} height={12} className="shrink-0 text-muted" />}
                       </span>
                       <span className="text-[0.72rem] text-muted">
-                        {EV_TYPE_LABEL[ev.type]}{ev.type === 'holiday' ? '' : isLinked(ev) ? ' · 연동 — 원래 화면에서 수정' : ' · 직접 입력'}
+                        {EV_TYPE_LABEL[ev.type]}
+                        {ev.type === 'holiday' ? '' : isLinked(ev) ? ' · 연동 — 원래 화면에서 수정' : ' · 직접 입력'}
                       </span>
                     </span>
                   </button>
-                  {path && <IconButton label="원래 화면으로" href={path}><IconExternal /></IconButton>}
-                  {!ev.virtual && <IconButton label="수정" onClick={() => setAddModal({ open: true, event: ev })}><IconEdit /></IconButton>}
+                  {path && (
+                    <IconButton label="원래 화면으로" href={path}>
+                      <IconExternal />
+                    </IconButton>
+                  )}
+                  {!ev.virtual && (
+                    <IconButton label="수정" onClick={() => setAddModal({ open: true, event: ev })}>
+                      <IconEdit />
+                    </IconButton>
+                  )}
                 </div>
               );
             })}
             <div className="px-4.5 py-3">
-              <Button variant="ghost" className="w-full" onClick={() => setAddModal({ open: true, date: selIso })}><IconCalendarPlus />이 날에 일정 추가</Button>
+              <Button variant="ghost" className="w-full" onClick={() => setAddModal({ open: true, date: selIso })}>
+                <IconCalendarPlus />이 날에 일정 추가
+              </Button>
             </div>
           </Card>
 
           <Card>
-            <CardHeader><CardTitle>범례</CardTitle></CardHeader>
+            <CardHeader>
+              <CardTitle>범례</CardTitle>
+            </CardHeader>
             <CardBody>
               <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-[0.8125rem]">
                 {EV_LEGEND.map((l) => (
-                  <span className="flex items-center gap-2" key={l.type}><TypeMark type={l.type} />{l.label}</span>
+                  <span className="flex items-center gap-2" key={l.type}>
+                    <TypeMark type={l.type} />
+                    {l.label}
+                  </span>
                 ))}
-                <span className="flex items-center gap-2"><TypeMark type="holiday" />공휴일</span>
-                <span className="flex items-center gap-2"><IconMoon width={12} height={12} />음력</span>
+                <span className="flex items-center gap-2">
+                  <TypeMark type="holiday" />
+                  공휴일
+                </span>
+                <span className="flex items-center gap-2">
+                  <IconMoon width={12} height={12} />
+                  음력
+                </span>
               </div>
               <p className="flex gap-2 items-start mt-3.5 pt-3 border-t border-border-subtle text-[0.75rem] text-muted break-keep">
                 <IconLink width={13} height={13} className="shrink-0 mt-0.75" />
-                <span>연결 표시는 구독 · 예적금 화면에서 온 일정입니다. 수정은 원래 화면에서 하고, 여기서 지우면 원본도 지워집니다.</span>
+                <span>
+                  연결 표시는 구독 · 예적금 화면에서 온 일정입니다. 수정은 원래 화면에서 하고, 여기서 지우면 원본도
+                  지워집니다.
+                </span>
               </p>
             </CardBody>
             <div className="flex items-center justify-between px-4.5 py-3 border-t border-border-subtle">
@@ -311,14 +414,32 @@ export default function CalendarPage() {
 
       {/* 일정 추가/수정 모달 */}
       {/* 닫을 때 event · date 는 남긴다 — 닫히는 동안 제목이 '일정 추가'로 바뀌어 보이지 않게 (다음에 열 때 새 값으로 덮인다) */}
-      <EventFormModal state={addModal} onClose={() => setAddModal((s) => ({ ...s, open: false }))} onSaved={() => { setAddModal((s) => ({ ...s, open: false })); reload(); }} />
-      <BulkEventModal open={bulkOpen} defaultDate={selIso || undefined} onClose={() => setBulkOpen(false)} onSaved={() => { setBulkOpen(false); reload(); }} />
+      <EventFormModal
+        state={addModal}
+        onClose={() => setAddModal((s) => ({ ...s, open: false }))}
+        onSaved={() => {
+          setAddModal((s) => ({ ...s, open: false }));
+          reload();
+        }}
+      />
+      <BulkEventModal
+        open={bulkOpen}
+        defaultDate={selIso || undefined}
+        onClose={() => setBulkOpen(false)}
+        onSaved={() => {
+          setBulkOpen(false);
+          reload();
+        }}
+      />
 
       {/* 일정 상세 모달 (수정·삭제) */}
       <EventDetailModal
         event={detailEvent}
         onClose={() => setDetailEvent(null)}
-        onEdit={(ev) => { setDetailEvent(null); setAddModal({ open: true, event: ev }); }}
+        onEdit={(ev) => {
+          setDetailEvent(null);
+          setAddModal({ open: true, event: ev });
+        }}
         onDelete={(ev) => handleRemoveEvent(ev)}
       />
 
@@ -328,7 +449,17 @@ export default function CalendarPage() {
 }
 
 // 일정 상세 모달 — 직접 등록한 일정은 수정, 연동 일정은 원래 화면으로 이동, 공휴일이 아니면 삭제
-function EventDetailModal({ event: current, onClose, onEdit, onDelete }: { event: CalEvent | null; onClose: () => void; onEdit: (ev: CalEvent) => void; onDelete: (ev: CalEvent) => void }) {
+function EventDetailModal({
+  event: current,
+  onClose,
+  onEdit,
+  onDelete,
+}: {
+  event: CalEvent | null;
+  onClose: () => void;
+  onEdit: (ev: CalEvent) => void;
+  onDelete: (ev: CalEvent) => void;
+}) {
   // 닫혀도(current → null) 흐려지는 동안 마지막 일정을 그린다
   const event = useLastValue(current);
   if (!event) return null;
@@ -344,44 +475,77 @@ function EventDetailModal({ event: current, onClose, onEdit, onDelete }: { event
       size="sm"
       header={
         <div className="flex items-start gap-3 px-5 py-4 border-b border-border-subtle">
-          <span className="mt-2.5 shrink-0"><TypeMark type={event.type} /></span>
+          <span className="mt-2.5 shrink-0">
+            <TypeMark type={event.type} />
+          </span>
           <div className="flex-1 min-w-0 flex flex-col gap-0.5">
             <span className="text-[1.25rem] font-bold leading-tight text-primary wrap-break-word">{event.title}</span>
             <span className="text-[0.78rem] text-muted">{EV_TYPE_LABEL[event.type]}</span>
           </div>
-          <IconButton label="닫기" variant="bordered" size="lg" onClick={onClose}><IconClose width={16} height={16} /></IconButton>
+          <IconButton label="닫기" variant="bordered" size="lg" onClick={onClose}>
+            <IconClose width={16} height={16} />
+          </IconButton>
         </div>
       }
       footer={
         <div className="flex w-full justify-between gap-2">
-          {event.type !== 'holiday' ? <Button variant="danger" onClick={() => onDelete(event)}>삭제</Button> : <span />}
+          {event.type !== 'holiday' ? (
+            <Button variant="danger" onClick={() => onDelete(event)}>
+              삭제
+            </Button>
+          ) : (
+            <span />
+          )}
           <div className="flex gap-2">
-            <Button variant="ghost" onClick={onClose}>닫기</Button>
-            {path && <Button href={path}><IconExternal />원래 화면으로</Button>}
-            {!event.virtual && <Button onClick={() => onEdit(event)}><IconEdit />수정</Button>}
+            <Button variant="ghost" onClick={onClose}>
+              닫기
+            </Button>
+            {path && (
+              <Button href={path}>
+                <IconExternal />
+                원래 화면으로
+              </Button>
+            )}
+            {!event.virtual && (
+              <Button onClick={() => onEdit(event)}>
+                <IconEdit />
+                수정
+              </Button>
+            )}
           </div>
         </div>
       }
     >
       <div className="grid grid-cols-[72px_1fr] gap-x-3 gap-y-2 text-[0.84rem]">
         <span className="text-muted">날짜</span>
-        <span className="tabular-nums">{event.date.replaceAll('-', '.')} ({DOW[new Date(`${event.date}T00:00:00`).getDay()]})</span>
+        <span className="tabular-nums">
+          {event.date.replaceAll('-', '.')} ({DOW[new Date(`${event.date}T00:00:00`).getDay()]})
+        </span>
         {event.isLunar && (
           <>
             <span className="text-muted">음력</span>
-            <span className="flex items-center gap-1.5"><IconMoon width={13} height={13} />{event.lunarMonth}월 {event.lunarDay}일{event.lunarLeap ? ' (윤달)' : ''}</span>
+            <span className="flex items-center gap-1.5">
+              <IconMoon width={13} height={13} />
+              {event.lunarMonth}월 {event.lunarDay}일{event.lunarLeap ? ' (윤달)' : ''}
+            </span>
           </>
         )}
         {recurring && (
           <>
             <span className="text-muted">반복</span>
-            <span>{RECUR_FREQ_LABEL[event.recurFreq!]}{event.recurUntil ? ` · ${event.recurUntil}까지` : ''}</span>
+            <span>
+              {RECUR_FREQ_LABEL[event.recurFreq!]}
+              {event.recurUntil ? ` · ${event.recurUntil}까지` : ''}
+            </span>
           </>
         )}
         {event.notify && (
           <>
             <span className="text-muted">알림</span>
-            <span className="flex items-center gap-1.5"><IconBell width={13} height={13} />당일 오전 9시</span>
+            <span className="flex items-center gap-1.5">
+              <IconBell width={13} height={13} />
+              당일 오전 9시
+            </span>
           </>
         )}
         {event.memo && (
@@ -402,10 +566,22 @@ function EventDetailModal({ event: current, onClose, onEdit, onDelete }: { event
 }
 
 // 추가/수정 모달 상태 — date: 목록에서 고른 날짜로 미리 채울 날짜, event: 수정할 일정
-interface EventFormState { open: boolean; date?: string; event?: CalEvent }
+interface EventFormState {
+  open: boolean;
+  date?: string;
+  event?: CalEvent;
+}
 
 // 일정 추가/수정 모달 — 추가는 고른 날짜(state.date)로, 수정은 state.event 값으로 미리 채워짐
-function EventFormModal({ state, onClose, onSaved }: { state: EventFormState; onClose: () => void; onSaved: () => void }) {
+function EventFormModal({
+  state,
+  onClose,
+  onSaved,
+}: {
+  state: EventFormState;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
   const [type, setType] = useState<EvType>('task');
@@ -427,11 +603,23 @@ function EventFormModal({ state, onClose, onSaved }: { state: EventFormState; on
     if (ev) {
       // 반복 일정은 클릭한 회차가 아니라 원래 날짜(첫 회차)를 고친다
       // eslint-disable-next-line react-hooks/set-state-in-effect -- 모달 열릴 때 폼 초기화
-      setTitle(ev.title); setDate(ev.startDate ?? ev.date); setType(ev.type); setMemo(ev.memo ?? '');
-      setIsLunar(!!ev.isLunar); setRecurFreq(ev.recurFreq ?? 'none'); setRecurUntil(ev.recurUntil ?? ''); setNotifyOn(!!ev.notify);
+      setTitle(ev.title);
+      setDate(ev.startDate ?? ev.date);
+      setType(ev.type);
+      setMemo(ev.memo ?? '');
+      setIsLunar(!!ev.isLunar);
+      setRecurFreq(ev.recurFreq ?? 'none');
+      setRecurUntil(ev.recurUntil ?? '');
+      setNotifyOn(!!ev.notify);
     } else {
       // 직접 넣는 일정은 대개 할일이다 — 구독 결제 · 만기는 각 화면에서 연결되어 들어온다
-      setTitle(''); setType('task'); setMemo(''); setIsLunar(false); setRecurFreq('none'); setRecurUntil(''); setNotifyOn(false);
+      setTitle('');
+      setType('task');
+      setMemo('');
+      setIsLunar(false);
+      setRecurFreq('none');
+      setRecurUntil('');
+      setNotifyOn(false);
       setDate(state.date ?? localDate());
     }
   }, [state.open, state.date, state.event, reset]);
@@ -457,7 +645,10 @@ function EventFormModal({ state, onClose, onSaved }: { state: EventFormState; on
       if (editing) {
         // 수정은 비운 칸을 null 로 보내 지운다 (undefined 는 서버에서 '그대로 둠')
         await api.put(`/calendar/${editing.id}`, {
-          title: title.trim(), date, type, memo: memo || null,
+          title: title.trim(),
+          date,
+          type,
+          memo: memo || null,
           isLunar,
           recurFreq,
           recurUntil: isRecurring && recurUntil ? recurUntil : null,
@@ -466,7 +657,10 @@ function EventFormModal({ state, onClose, onSaved }: { state: EventFormState; on
         notify.updated('일정');
       } else {
         await api.post('/calendar', {
-          title: title.trim(), date, type, memo: memo || undefined,
+          title: title.trim(),
+          date,
+          type,
+          memo: memo || undefined,
           isLunar: isLunar || undefined,
           recurFreq: isRecurring ? recurFreq : undefined,
           recurUntil: isRecurring && recurUntil ? recurUntil : undefined,
@@ -482,7 +676,8 @@ function EventFormModal({ state, onClose, onSaved }: { state: EventFormState; on
     }
   }
 
-  const recurSubtitle = editing && isRecurring ? '반복 일정은 모든 회차에 적용됩니다. 날짜는 첫 회차 기준입니다.' : undefined;
+  const recurSubtitle =
+    editing && isRecurring ? '반복 일정은 모든 회차에 적용됩니다. 날짜는 첫 회차 기준입니다.' : undefined;
   return (
     <Modal
       open={state.open}
@@ -492,7 +687,16 @@ function EventFormModal({ state, onClose, onSaved }: { state: EventFormState; on
       footer={<ModalFooter onClose={onClose} onSave={handleSave} saving={saving} />}
     >
       <Field label="제목" required error={errors.title}>
-        <input type="text" className="input" placeholder="예: 연말정산 서류 챙기기" value={title} onChange={(e) => { setTitle(e.target.value); clearError('title'); }} />
+        <input
+          type="text"
+          className="input"
+          placeholder="예: 연말정산 서류 챙기기"
+          value={title}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            clearError('title');
+          }}
+        />
       </Field>
       <FieldGroup label="유형">
         <Segmented
@@ -501,16 +705,38 @@ function EventFormModal({ state, onClose, onSaved }: { state: EventFormState; on
           className="flex-wrap"
           value={type}
           onChange={setType}
-          items={EV_TYPE_OPTIONS.map((o) => ({ value: o.value, label: <span className="inline-flex items-center gap-2"><TypeMark type={o.value} />{o.label}</span> }))}
+          items={EV_TYPE_OPTIONS.map((o) => ({
+            value: o.value,
+            label: (
+              <span className="inline-flex items-center gap-2">
+                <TypeMark type={o.value} />
+                {o.label}
+              </span>
+            ),
+          }))}
         />
       </FieldGroup>
       <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1 items-start">
         <div className="flex flex-col gap-2">
           <Field label={editing && isRecurring ? '시작일' : '날짜'} required error={errors.date}>
-            <input type="date" className="input" aria-label="날짜" value={date} onChange={(e) => { setDate(e.target.value); clearError('date'); }} />
+            <input
+              type="date"
+              className="input"
+              aria-label="날짜"
+              value={date}
+              onChange={(e) => {
+                setDate(e.target.value);
+                clearError('date');
+              }}
+            />
           </Field>
           <label className="flex items-center gap-2 min-h-8 text-[0.84rem] text-secondary cursor-pointer">
-            <input type="checkbox" className="checkbox" checked={isLunar} onChange={(e) => handleLunarToggle(e.target.checked)} />
+            <input
+              type="checkbox"
+              className="checkbox"
+              checked={isLunar}
+              onChange={(e) => handleLunarToggle(e.target.checked)}
+            />
             <IconMoon width={14} height={14} className="text-muted" />
             음력 날짜로 반복
           </label>
@@ -520,19 +746,41 @@ function EventFormModal({ state, onClose, onSaved }: { state: EventFormState; on
         </div>
         <div className="flex flex-col gap-4">
           <Field label="반복">
-            <select className="input" aria-label="반복" value={recurFreq} onChange={(e) => setRecurFreq(e.target.value as RecurFreq)}>
-              {(isLunar ? LUNAR_RECUR_FREQ_OPTIONS : RECUR_FREQ_OPTIONS).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            <select
+              className="input"
+              aria-label="반복"
+              value={recurFreq}
+              onChange={(e) => setRecurFreq(e.target.value as RecurFreq)}
+            >
+              {(isLunar ? LUNAR_RECUR_FREQ_OPTIONS : RECUR_FREQ_OPTIONS).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
             </select>
           </Field>
           {isRecurring && (
             <Field label="반복 종료일 (선택)">
-              <input type="date" className="input" aria-label="반복 종료일" value={recurUntil} onChange={(e) => setRecurUntil(e.target.value)} />
+              <input
+                type="date"
+                className="input"
+                aria-label="반복 종료일"
+                value={recurUntil}
+                onChange={(e) => setRecurUntil(e.target.value)}
+              />
             </Field>
           )}
         </div>
       </div>
       <NotifyCheckbox checked={notifyOn} onChange={setNotifyOn} />
-      <Field label="메모 (선택)"><textarea className="input min-h-18" placeholder="추가 정보" value={memo} onChange={(e) => setMemo(e.target.value)} /></Field>
+      <Field label="메모 (선택)">
+        <textarea
+          className="input min-h-18"
+          placeholder="추가 정보"
+          value={memo}
+          onChange={(e) => setMemo(e.target.value)}
+        />
+      </Field>
     </Modal>
   );
 }

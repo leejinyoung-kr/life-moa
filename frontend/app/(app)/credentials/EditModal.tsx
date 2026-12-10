@@ -18,7 +18,15 @@ const STRENGTH_FILL = { danger: 'danger', warning: 'warning', green: 'green' } a
 const STRENGTH_TEXT = { danger: 'text-danger', warning: 'text-warning', green: 'text-success' } as const;
 
 // 계정 추가·수정 모달 (수정 시 비밀번호는 입력해야만 변경)
-export default function EditModal({ state, onClose, onSaved }: { state: EditState; onClose: () => void; onSaved: () => void }) {
+export default function EditModal({
+  state,
+  onClose,
+  onSaved,
+}: {
+  state: EditState;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const isEdit = state.mode === 'edit';
   const editing = state.editing;
   const [serviceName, setServiceName] = useState('');
@@ -61,7 +69,8 @@ export default function EditModal({ state, onClose, onSaved }: { state: EditStat
 
   const chosenCategory = category || categories[0] || '';
   // 코드 관리에서 비활성화 · 삭제된 카테고리를 가진 계정도 저장할 때 값이 바뀌지 않게 선택지에 남긴다
-  const categoryOptions = chosenCategory && !categories.includes(chosenCategory) ? [chosenCategory, ...categories] : categories;
+  const categoryOptions =
+    chosenCategory && !categories.includes(chosenCategory) ? [chosenCategory, ...categories] : categories;
 
   async function handleSave() {
     if (!validate()) return;
@@ -100,30 +109,92 @@ export default function EditModal({ state, onClose, onSaved }: { state: EditStat
     >
       <FormGroup title="서비스" first>
         <Field label="서비스명" required error={errors.serviceName}>
-          <input type="text" className="input" placeholder="예: GitHub" value={serviceName} onChange={(e) => { setServiceName(e.target.value); clearError('serviceName'); }} />
+          <input
+            type="text"
+            className="input"
+            placeholder="예: GitHub"
+            value={serviceName}
+            onChange={(e) => {
+              setServiceName(e.target.value);
+              clearError('serviceName');
+            }}
+          />
         </Field>
-        <Field label="URL"><input type="url" className="input" placeholder="https://github.com" value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
+        <Field label="URL">
+          <input
+            type="url"
+            className="input"
+            placeholder="https://github.com"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+        </Field>
         <Field label="카테고리" required>
-          <select className="input" aria-label="카테고리" value={chosenCategory} onChange={(e) => setCategory(e.target.value)}>
-            {categoryOptions.map((c) => <option key={c}>{c}</option>)}
+          <select
+            className="input"
+            aria-label="카테고리"
+            value={chosenCategory}
+            onChange={(e) => setCategory(e.target.value)}
+          >
+            {categoryOptions.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
           </select>
         </Field>
       </FormGroup>
 
       <FormGroup title="로그인 정보">
         <Field label="아이디" required error={errors.username}>
-          <input type="text" className="input" placeholder="아이디 또는 이메일" value={username} onChange={(e) => { setUsername(e.target.value); clearError('username'); }} />
+          <input
+            type="text"
+            className="input"
+            placeholder="아이디 또는 이메일"
+            value={username}
+            onChange={(e) => {
+              setUsername(e.target.value);
+              clearError('username');
+            }}
+          />
         </Field>
         <Field label={isEdit ? '비밀번호 (변경 시에만 입력)' : '비밀번호'} required={!isEdit} error={errors.pw}>
           <div className="flex gap-2">
-            <input type={showPw ? 'text' : 'password'} autoComplete="new-password" className="input" placeholder={isEdit ? '비워두면 기존 비밀번호 유지' : '비밀번호'} value={pw} onChange={(e) => { setPw(e.target.value); clearError('pw'); }} />
-            <IconButton label={showPw ? '비밀번호 숨김' : '비밀번호 표시'} variant="bordered" size="lg" onClick={() => setShowPw((v) => !v)}><IconEye /></IconButton>
+            <input
+              type={showPw ? 'text' : 'password'}
+              autoComplete="new-password"
+              className="input"
+              placeholder={isEdit ? '비워두면 기존 비밀번호 유지' : '비밀번호'}
+              value={pw}
+              onChange={(e) => {
+                setPw(e.target.value);
+                clearError('pw');
+              }}
+            />
+            <IconButton
+              label={showPw ? '비밀번호 숨김' : '비밀번호 표시'}
+              variant="bordered"
+              size="lg"
+              onClick={() => setShowPw((v) => !v)}
+            >
+              <IconEye />
+            </IconButton>
             {/* 생성한 비밀번호는 사용자가 확인해야 하므로 바로 보여 준다 */}
-            <Button variant="ghost" className="whitespace-nowrap" onClick={() => { setPw(generatePassword()); setShowPw(true); clearError('pw'); }}>생성</Button>
+            <Button
+              variant="ghost"
+              className="whitespace-nowrap"
+              onClick={() => {
+                setPw(generatePassword());
+                setShowPw(true);
+                clearError('pw');
+              }}
+            >
+              생성
+            </Button>
           </div>
           {pw && (
             <>
-              <div className="track"><div className={`fill ${STRENGTH_FILL[strength.tone]}`} style={{ width: `${strength.pct}%` }} /></div>
+              <div className="track">
+                <div className={`fill ${STRENGTH_FILL[strength.tone]}`} style={{ width: `${strength.pct}%` }} />
+              </div>
               <span className={`text-[0.72rem] ${STRENGTH_TEXT[strength.tone]}`}>강도: {strength.label}</span>
             </>
           )}
@@ -132,11 +203,26 @@ export default function EditModal({ state, onClose, onSaved }: { state: EditStat
 
       <FormGroup title="추가 정보 (선택)">
         <Field label="2단계 인증 (TOTP)">
-          <input type="text" className="input input-mono" placeholder={isEdit && editing?.has2fa ? '비워두면 기존 2FA 유지 · 바꿀 때만 입력' : 'otpauth:// 또는 시크릿 키'} value={totp} onChange={(e) => setTotp(e.target.value)} />
+          <input
+            type="text"
+            className="input input-mono"
+            placeholder={
+              isEdit && editing?.has2fa ? '비워두면 기존 2FA 유지 · 바꿀 때만 입력' : 'otpauth:// 또는 시크릿 키'
+            }
+            value={totp}
+            onChange={(e) => setTotp(e.target.value)}
+          />
         </Field>
-        <Field label="메모"><input type="text" className="input" placeholder="추가 정보" value={memo} onChange={(e) => setMemo(e.target.value)} /></Field>
+        <Field label="메모">
+          <input
+            type="text"
+            className="input"
+            placeholder="추가 정보"
+            value={memo}
+            onChange={(e) => setMemo(e.target.value)}
+          />
+        </Field>
       </FormGroup>
     </Modal>
   );
 }
-

@@ -13,7 +13,13 @@ export function PageLoading({
   size?: 'md' | 'sm';
   className?: string;
 }) {
-  return <div className={`text-center text-muted ${size === 'sm' ? 'py-6 text-[0.84rem]' : 'py-16 text-sm'} ${className}`.trim()}>{message}</div>;
+  return (
+    <div
+      className={`text-center text-muted ${size === 'sm' ? 'py-6 text-[0.84rem]' : 'py-16 text-sm'} ${className}`.trim()}
+    >
+      {message}
+    </div>
+  );
 }
 
 interface QueryLike {

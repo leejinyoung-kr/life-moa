@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // 로그인 경계 — 갱신 뒤 다른 계정이면 재전송하지 않고, 401 갱신과 423 잠금 해제는 따로 한 번씩, 로그아웃은 실패를 알리고 잠금 해제 토큰도 버린다
-const jwt = (sub: number) =>
-  `h.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.s`;
+const jwt = (sub: number) => `h.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.s`;
 const res = (status: number, body: unknown = null) => ({
   ok: status >= 200 && status < 300,
   status,
@@ -38,8 +37,7 @@ describe('apiFetch 로그인 경계', () => {
     let bCalls = 0;
     // 갱신 쿠키는 이미 새 계정(2)을 가리킨다
     const fetchFn = vi.fn((url: string) => {
-      if (url.endsWith('/auth/refresh'))
-        return Promise.resolve(res(200, { token: jwt(2) }));
+      if (url.endsWith('/auth/refresh')) return Promise.resolve(res(200, { token: jwt(2) }));
       if (url.endsWith('/a')) return Promise.resolve(res(401));
       return bCalls++ === 0 ? lateB : Promise.resolve(res(200, { ok: true }));
     });

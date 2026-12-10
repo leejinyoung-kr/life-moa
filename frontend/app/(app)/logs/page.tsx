@@ -189,8 +189,14 @@ export default function LogsPage() {
         label="로그 레벨"
         className="pb-3"
         value={level}
-        onChange={(l) => { setLevel(l); setPage(1); }}
-        items={(['all', 'info', 'warn', 'error'] as const).map((l) => ({ value: l, label: l === 'all' ? '전체' : LEVEL_LABEL[l] }))}
+        onChange={(l) => {
+          setLevel(l);
+          setPage(1);
+        }}
+        items={(['all', 'info', 'warn', 'error'] as const).map((l) => ({
+          value: l,
+          label: l === 'all' ? '전체' : LEVEL_LABEL[l],
+        }))}
       />
 
       {/* 필터 줄 — 조회 버튼으로 반영 */}
@@ -202,7 +208,10 @@ export default function LogsPage() {
               type="date"
               className="input date-range-input w-35"
               value={pendingFrom}
-              onChange={(e) => { setPendingFrom(e.target.value); setActivePreset(null); }}
+              onChange={(e) => {
+                setPendingFrom(e.target.value);
+                setActivePreset(null);
+              }}
               aria-label="조회 시작일"
             />
             <span className="text-muted text-[0.82rem] shrink-0 px-1">~</span>
@@ -210,7 +219,10 @@ export default function LogsPage() {
               type="date"
               className="input date-range-input w-35"
               value={pendingTo}
-              onChange={(e) => { setPendingTo(e.target.value); setActivePreset(null); }}
+              onChange={(e) => {
+                setPendingTo(e.target.value);
+                setActivePreset(null);
+              }}
               aria-label="조회 종료일"
             />
           </div>
@@ -234,32 +246,51 @@ export default function LogsPage() {
             >
               <option value="">전체</option>
               {(Object.keys(CATEGORY_LABEL) as LogCategory[]).map((c) => (
-                <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>
+                <option key={c} value={c}>
+                  {CATEGORY_LABEL[c]}
+                </option>
               ))}
             </select>
-            <SearchInput label="메시지 검색" className="flex-1 min-w-0" placeholder="메시지 검색" value={pendingQ} onChange={(e) => setPendingQ(e.target.value)} onEnter={handleSearch} />
-            <Button className="shrink-0" onClick={handleSearch}>조회</Button>
+            <SearchInput
+              label="메시지 검색"
+              className="flex-1 min-w-0"
+              placeholder="메시지 검색"
+              value={pendingQ}
+              onChange={(e) => setPendingQ(e.target.value)}
+              onEnter={handleSearch}
+            />
+            <Button className="shrink-0" onClick={handleSearch}>
+              조회
+            </Button>
           </div>
-          <Button variant="ghost" className="w-full md:w-auto" onClick={handleReset}>초기화</Button>
+          <Button variant="ghost" className="w-full md:w-auto" onClick={handleReset}>
+            초기화
+          </Button>
         </div>
       </FilterPanel>
 
       <ErrorBanner message={logsQuery.error?.message ?? null} />
 
       <ListToolbar total={total}>
-        <LimitSelect limit={limit} onLimitChange={(l) => { changeLimit(l); }} />
+        <LimitSelect
+          limit={limit}
+          onLimitChange={(l) => {
+            changeLimit(l);
+          }}
+        />
       </ListToolbar>
 
       {/* 로그 목록 — 흰 카드 안 줄 목록, 행을 누르면 상세(metadata)가 펼쳐진다 */}
       <Card clip className="flex flex-col mt-3">
-        {!logsQuery.isLoading && items.length === 0 && (
-          <EmptyState size="lg" message="해당하는 로그가 없습니다." />
-        )}
+        {!logsQuery.isLoading && items.length === 0 && <EmptyState size="lg" message="해당하는 로그가 없습니다." />}
         {items.map((log) => {
           const isOpen = expanded.has(log.id);
           const full = formatLogTime(log.created_at);
           return (
-            <div key={log.id} className={`flex flex-col border-b border-border-subtle last:border-b-0 ${log.level === 'error' ? 'bg-danger-dim shadow-[inset_2px_0_0_var(--color-danger)]' : ''}`}>
+            <div
+              key={log.id}
+              className={`flex flex-col border-b border-border-subtle last:border-b-0 ${log.level === 'error' ? 'bg-danger-dim shadow-[inset_2px_0_0_var(--color-danger)]' : ''}`}
+            >
               <button
                 type="button"
                 className="flex items-center gap-2.5 px-4 py-2.5 max-md:flex-wrap max-md:gap-y-1.5 max-md:min-h-11 text-left cursor-pointer transition-colors hover:bg-hover"
@@ -267,11 +298,19 @@ export default function LogsPage() {
                 onClick={() => toggleExpand(log.id)}
               >
                 <Badge tone={LEVEL_TONE[log.level]}>{LEVEL_LABEL[log.level]}</Badge>
-                <span className="w-15 max-md:w-auto text-[0.78rem] text-muted">{CATEGORY_LABEL[log.category] ?? log.category}</span>
+                <span className="w-15 max-md:w-auto text-[0.78rem] text-muted">
+                  {CATEGORY_LABEL[log.category] ?? log.category}
+                </span>
                 {/* 휴대폰은 메시지를 둘째 줄 전체로 내리고, 첫 줄은 등급 · 구분 ··· 시각 */}
-                <span className="flex-1 min-w-0 max-md:order-last max-md:basis-full text-[0.84rem] text-primary break-keep">{log.message}</span>
-                <span className="max-md:ml-auto shrink-0 text-[0.78rem] text-muted tabular-nums whitespace-nowrap">{full}</span>
-                <IconCaret className={`w-3.75 h-3.75 text-muted transition-transform shrink-0 ${isOpen ? 'rotate-180' : ''}`} />
+                <span className="flex-1 min-w-0 max-md:order-last max-md:basis-full text-[0.84rem] text-primary break-keep">
+                  {log.message}
+                </span>
+                <span className="max-md:ml-auto shrink-0 text-[0.78rem] text-muted tabular-nums whitespace-nowrap">
+                  {full}
+                </span>
+                <IconCaret
+                  className={`w-3.75 h-3.75 text-muted transition-transform shrink-0 ${isOpen ? 'rotate-180' : ''}`}
+                />
               </button>
 
               {/* 상세(metadata) — 줄 왼쪽 끝에 맞춘 안쪽 상자. 앞을 비워 들여 쓰면 위 줄과 어긋나 보여서 상자로 묶는다 */}
@@ -279,12 +318,13 @@ export default function LogsPage() {
                 <div className="grid grid-cols-[96px_1fr] gap-x-4 gap-y-1.5 mx-4 mb-3 px-4 py-3 rounded-ui border border-border-subtle bg-surface text-[0.78rem]">
                   <span className="text-muted">시각</span>
                   <span className="text-primary">{full}</span>
-                  {log.metadata && Object.entries(log.metadata).map(([k, v]) => (
-                    <Fragment key={k}>
-                      <span className="text-muted">{META_LABEL[k] ?? k}</span>
-                      <span className="text-primary break-all">{Array.isArray(v) ? v.join(', ') : String(v)}</span>
-                    </Fragment>
-                  ))}
+                  {log.metadata &&
+                    Object.entries(log.metadata).map(([k, v]) => (
+                      <Fragment key={k}>
+                        <span className="text-muted">{META_LABEL[k] ?? k}</span>
+                        <span className="text-primary break-all">{Array.isArray(v) ? v.join(', ') : String(v)}</span>
+                      </Fragment>
+                    ))}
                 </div>
               )}
             </div>

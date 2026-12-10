@@ -82,7 +82,9 @@ export default function VaultUnlockModal() {
         value={password}
         placeholder="마스터 비밀번호"
         onChange={(e) => setPassword(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') submit();
+        }}
       />
       <ErrorBanner message={error} className="mt-0" />
     </ConfirmModal>

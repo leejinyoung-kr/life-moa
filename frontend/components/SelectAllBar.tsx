@@ -4,7 +4,11 @@
  */
 
 // 전체선택 체크박스 줄
-export default function SelectAllBar({ checked, onToggle, count }: {
+export default function SelectAllBar({
+  checked,
+  onToggle,
+  count,
+}: {
   checked: boolean;
   onToggle: () => void;
   /** 고른 개수 — 0 이면 '전체선택' 글자 */

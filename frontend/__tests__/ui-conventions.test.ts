@@ -11,7 +11,8 @@ function sources(dir: string, out: { rel: string; text: string }[] = []) {
     if (e.name === 'node_modules' || e.name === '.next') continue;
     const full = path.join(dir, e.name);
     if (e.isDirectory()) sources(full, out);
-    else if (e.name.endsWith('.tsx')) out.push({ rel: path.relative(ROOT, full).split(path.sep).join('/'), text: fs.readFileSync(full, 'utf8') });
+    else if (e.name.endsWith('.tsx'))
+      out.push({ rel: path.relative(ROOT, full).split(path.sep).join('/'), text: fs.readFileSync(full, 'utf8') });
   }
   return out;
 }
@@ -41,8 +42,14 @@ function openTags(text: string, tag: string) {
     let i = m.index;
     for (; i < text.length; i++) {
       const c = text[i];
-      if (quote) { if (c === quote) quote = null; continue; }
-      if (c === '"' || c === "'" || c === '`') { quote = c; continue; }
+      if (quote) {
+        if (c === quote) quote = null;
+        continue;
+      }
+      if (c === '"' || c === "'" || c === '`') {
+        quote = c;
+        continue;
+      }
       if (c === '{') depth++;
       else if (c === '}') depth--;
       else if (c === '>' && depth <= 0) break;
@@ -54,7 +61,9 @@ function openTags(text: string, tag: string) {
 
 describe('공통 UI 규칙', () => {
   it('페이지 제목 h1 은 PageHeader 안에만 있다', () => {
-    expect(offenders(/text-\[1\.875rem\] max-md:text-\[1\.625rem\] font-semibold/, ['components/PageHeader.tsx'])).toEqual([]);
+    expect(
+      offenders(/text-\[1\.875rem\] max-md:text-\[1\.625rem\] font-semibold/, ['components/PageHeader.tsx']),
+    ).toEqual([]);
     expect(offenders(/<h1\b/, ['components/PageHeader.tsx', 'app/login/page.tsx'])).toEqual([]);
   });
 
@@ -66,23 +75,30 @@ describe('공통 UI 규칙', () => {
     const bad: string[] = [];
     for (const f of FILES) {
       for (const t of openTags(f.text, 'input')) {
-        if (/type="checkbox"/.test(t.tag) && !/className="[^"]*\bcheckbox\b/.test(t.tag)) bad.push(`${f.rel}:${t.line}`);
+        if (/type="checkbox"/.test(t.tag) && !/className="[^"]*\bcheckbox\b/.test(t.tag))
+          bad.push(`${f.rel}:${t.line}`);
       }
     }
     expect(bad).toEqual([]);
   });
 
   it('모서리 · 그림자는 rounded-ui · rounded-panel · shadow-card 같은 토큰 유틸로 쓴다', () => {
-    expect(offenders(/rounded-(t-)?\[var\(--radius|rounded-\(--radius|shadow-\[var\(--shadow|shadow-\(--shadow/)).toEqual([]);
+    expect(
+      offenders(/rounded-(t-)?\[var\(--radius|rounded-\(--radius|shadow-\[var\(--shadow|shadow-\(--shadow/),
+    ).toEqual([]);
   });
 
   it('검색 입력은 SearchInput 으로 쓴다 (돋보기 아이콘을 직접 얹지 않는다)', () => {
     // GlobalSearch 팔레트 입력은 테두리 없는 큰 칸이라 SearchInput 과 다른 요소다
-    expect(offenders(/<IconSearch className="absolute/, ['components/ui/SearchInput.tsx', 'components/GlobalSearch.tsx'])).toEqual([]);
+    expect(
+      offenders(/<IconSearch className="absolute/, ['components/ui/SearchInput.tsx', 'components/GlobalSearch.tsx']),
+    ).toEqual([]);
   });
 
   it('테이블 빈 행은 TableEmptyRow 로 쓴다', () => {
-    expect(offenders(/<td colSpan=\{\d+\} className="td-center td-muted">/, ['components/TableEmptyRow.tsx'])).toEqual([]);
+    expect(offenders(/<td colSpan=\{\d+\} className="td-center td-muted">/, ['components/TableEmptyRow.tsx'])).toEqual(
+      [],
+    );
   });
 
   it('직접 적은 빨간색(#dc2626 등)을 쓰지 않는다', () => {
@@ -99,7 +115,8 @@ describe('공통 UI 규칙', () => {
         // open 을 늘 켜고 바깥 조건으로 붙였다 떼면 흐려지지 않고 바로 사라진다
         if (/\sopen(?=[\s/>])/.test(t.tag)) bad.push(`${f.rel}:${t.line} open 고정`);
         // open={!!x} 로 여닫는 창은 x 가 null 이 돼도 useLastValue 로 마지막 값을 그린다
-        if (/\sopen=\{!!\w+\}/.test(t.tag) && !/useLastValue\(/.test(f.text)) bad.push(`${f.rel}:${t.line} useLastValue 없음`);
+        if (/\sopen=\{!!\w+\}/.test(t.tag) && !/useLastValue\(/.test(f.text))
+          bad.push(`${f.rel}:${t.line} useLastValue 없음`);
       }
     }
     expect(bad).toEqual([]);

@@ -68,7 +68,13 @@ export default function EmailLoginForm({ apiBase }: { apiBase: string }) {
   // 접힌 상태 — 진입 링크
   if (!open) {
     return (
-      <Button type="button" variant="link" size="inline" onClick={() => setOpen(true)} className="self-center text-[0.84rem]">
+      <Button
+        type="button"
+        variant="link"
+        size="inline"
+        onClick={() => setOpen(true)}
+        className="self-center text-[0.84rem]"
+      >
         구글 로그인이 어렵나요? 이메일로 로그인
       </Button>
     );
@@ -77,9 +83,7 @@ export default function EmailLoginForm({ apiBase }: { apiBase: string }) {
   return (
     <div className="flex flex-col gap-2.5 pt-3.5 border-t border-border-subtle">
       <ErrorBanner message={error} className="" />
-      {info && step === 'code' && (
-        <p className="text-[0.78rem] text-muted break-keep">{info}</p>
-      )}
+      {info && step === 'code' && <p className="text-[0.78rem] text-muted break-keep">{info}</p>}
 
       {step === 'email' ? (
         <form onSubmit={requestCode} className="flex flex-col gap-2.5">
@@ -92,7 +96,14 @@ export default function EmailLoginForm({ apiBase }: { apiBase: string }) {
             placeholder="이메일 주소"
             className="input input-lg"
           />
-          <Button type="submit" size="lg" className="w-full" disabled={!email.trim()} loading={busy} loadingLabel="발송 중...">
+          <Button
+            type="submit"
+            size="lg"
+            className="w-full"
+            disabled={!email.trim()}
+            loading={busy}
+            loadingLabel="발송 중..."
+          >
             인증코드 받기
           </Button>
         </form>
@@ -109,13 +120,25 @@ export default function EmailLoginForm({ apiBase }: { apiBase: string }) {
             placeholder="6자리 인증코드"
             className="input input-lg text-[1rem] tracking-[0.3em] text-center font-mono"
           />
-          <Button type="submit" size="lg" className="w-full" disabled={code.length !== 6} loading={busy} loadingLabel="확인 중...">
+          <Button
+            type="submit"
+            size="lg"
+            className="w-full"
+            disabled={code.length !== 6}
+            loading={busy}
+            loadingLabel="확인 중..."
+          >
             로그인
           </Button>
           <Button
             type="button"
             variant="ghost"
-            onClick={() => { setStep('email'); setCode(''); setError(null); setInfo(null); }}
+            onClick={() => {
+              setStep('email');
+              setCode('');
+              setError(null);
+              setInfo(null);
+            }}
           >
             이메일 다시 입력
           </Button>

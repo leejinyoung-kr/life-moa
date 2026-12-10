@@ -1,11 +1,13 @@
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @utility scrollbar-none {
   scrollbar-width: none;
-  &::-webkit-scrollbar { display: none; }
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /* 가로로 넘치는 줄 — 오른쪽에 더 있다는 걸 알 수 있게 얇은 막대를 보인다 */
@@ -16,48 +18,48 @@
 
 :root {
   /* Colors — 개편 전 초록 강조 · 흰 카드 느낌으로 되돌리되, 글자에 쓰는 색은 흰 바탕 대비 4.5:1 이상으로 진하게 */
-  --bg-page:        #F5F6F8;              /* 본문 바탕 — 흰 카드가 떠 보이게 옅은 회색 */
-  --bg-base:        #FFFFFF;              /* 카드 · 모달 · 사이드바 · 상단바 */
-  --bg-surface:     #F8F9FB;              /* 표 머리 · 안쪽 상자 */
-  --bg-elevated:    #F0F2F5;              /* 입력 안쪽 · 막대 바탕 */
-  --bg-hover:       #EDF0F3;              /* 올렸을 때 바탕 — 고른 것(옅은 초록)과 헷갈리지 않게 회색. surface 는 흰 바탕과 거의 같아 따로 둔다 */
-  --border-hover:   #B9C1CC;              /* 올렸을 때 테두리 */
-  --border:         #E4E7EC;
-  --border-subtle:  #EEF0F3;
-  --accent:         #00C07F;              /* 채우는 데만(막대 · 아이콘 · 포커스) — 글자로 쓰면 대비 미달 */
-  --accent-dark:    #007A4D;              /* 강조 글자 · 주 버튼 바탕 (흰 글자 5.4:1) */
-  --accent-press:   #006B43;              /* 주 버튼 hover */
-  --accent-dim:     rgba(0, 192, 127, 0.10);
-  --accent-hover:   rgba(0, 192, 127, 0.16);
-  --accent-glow:    rgba(0, 192, 127, 0.09);
-  --text-primary:   #0F1923;
-  --text-secondary: #4E5968;
-  --text-muted:     #667085;
-  --danger:         #D92D20;              /* 지출 · 위험 */
-  --danger-dark:    #B42318;
-  --danger-dim:     rgba(240, 68, 56, 0.08);
-  --warning:        #B54708;
-  --warning-dim:    rgba(247, 144, 9, 0.10);
-  --success:        #007A4D;              /* 수입 · 성공 */
-  --success-dim:    rgba(0, 192, 127, 0.10);
-  --blue:           #2563EB;              /* 자산이동 · 정보 */
-  --blue-dim:       rgba(59, 130, 246, 0.10);
-  --amber:          #F59E0B;
-  --amber-dim:      rgba(245, 158, 11, 0.12);
-  --on-solid:       #FFFFFF;              /* 채운 버튼 위 글자 */
-  --backdrop:       rgba(15, 25, 35, 0.45);
+  --bg-page: #f5f6f8; /* 본문 바탕 — 흰 카드가 떠 보이게 옅은 회색 */
+  --bg-base: #ffffff; /* 카드 · 모달 · 사이드바 · 상단바 */
+  --bg-surface: #f8f9fb; /* 표 머리 · 안쪽 상자 */
+  --bg-elevated: #f0f2f5; /* 입력 안쪽 · 막대 바탕 */
+  --bg-hover: #edf0f3; /* 올렸을 때 바탕 — 고른 것(옅은 초록)과 헷갈리지 않게 회색. surface 는 흰 바탕과 거의 같아 따로 둔다 */
+  --border-hover: #b9c1cc; /* 올렸을 때 테두리 */
+  --border: #e4e7ec;
+  --border-subtle: #eef0f3;
+  --accent: #00c07f; /* 채우는 데만(막대 · 아이콘 · 포커스) — 글자로 쓰면 대비 미달 */
+  --accent-dark: #007a4d; /* 강조 글자 · 주 버튼 바탕 (흰 글자 5.4:1) */
+  --accent-press: #006b43; /* 주 버튼 hover */
+  --accent-dim: rgba(0, 192, 127, 0.1);
+  --accent-hover: rgba(0, 192, 127, 0.16);
+  --accent-glow: rgba(0, 192, 127, 0.09);
+  --text-primary: #0f1923;
+  --text-secondary: #4e5968;
+  --text-muted: #667085;
+  --danger: #d92d20; /* 지출 · 위험 */
+  --danger-dark: #b42318;
+  --danger-dim: rgba(240, 68, 56, 0.08);
+  --warning: #b54708;
+  --warning-dim: rgba(247, 144, 9, 0.1);
+  --success: #007a4d; /* 수입 · 성공 */
+  --success-dim: rgba(0, 192, 127, 0.1);
+  --blue: #2563eb; /* 자산이동 · 정보 */
+  --blue-dim: rgba(59, 130, 246, 0.1);
+  --amber: #f59e0b;
+  --amber-dim: rgba(245, 158, 11, 0.12);
+  --on-solid: #ffffff; /* 채운 버튼 위 글자 */
+  --backdrop: rgba(15, 25, 35, 0.45);
 
   /* Typography — 제목 · 본문 · 숫자 모두 Pretendard. --font-display 는 제목 자리 이름으로만 남긴다 */
   --font-display: var(--font-body);
-  --font-body:    'Pretendard Variable', Pretendard, system-ui, sans-serif;
-  --font-mono:    var(--font-body);       /* 금액은 본문 글꼴 + tabular-nums */
-  --font-code:    ui-monospace, SFMono-Regular, Consolas, monospace; /* 코드 · 시크릿 */
+  --font-body: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
+  --font-mono: var(--font-body); /* 금액은 본문 글꼴 + tabular-nums */
+  --font-code: ui-monospace, SFMono-Regular, Consolas, monospace; /* 코드 · 시크릿 */
 
   /* Layout */
-  --sidebar-w:   240px;
-  --header-h:    60px;
-  --radius:      8px;
-  --radius-lg:   14px;
+  --sidebar-w: 240px;
+  --header-h: 60px;
+  --radius: 8px;
+  --radius-lg: 14px;
   --radius-full: 999px;
 
   /* Shadows — 카드는 옅은 그림자, 떠 있는 것(메뉴 · 모달)은 진하게 */
@@ -70,37 +72,37 @@
 }
 
 /* 다크 모드 — data-theme="dark" 를 html 엘리먼트에 부착 */
-[data-theme="dark"] {
-  --bg-page:        #0D1117;
-  --bg-base:        #161B22;
-  --bg-surface:     #1C2128;
-  --bg-elevated:    #21262D;
-  --bg-hover:       #262D36;
-  --border-hover:   #4D5664;
-  --border:         #30363D;
-  --border-subtle:  #262C34;
-  --accent:         #2BC48A;
-  --accent-dark:    #3DDC9B;
-  --accent-press:   #5BE6AE;
-  --accent-dim:     rgba(43, 196, 138, 0.14);
-  --accent-hover:   rgba(43, 196, 138, 0.20);
-  --accent-glow:    rgba(43, 196, 138, 0.10);
-  --text-primary:   #E6EDF3;
-  --text-secondary: #B1BAC4;
-  --text-muted:     #8B949E;
-  --danger:         #FF7A6E;
-  --danger-dark:    #FF968C;
-  --danger-dim:     rgba(255, 122, 110, 0.12);
-  --warning:        #F5A84A;
-  --warning-dim:    rgba(245, 168, 74, 0.12);
-  --success:        #3DDC9B;
-  --success-dim:    rgba(61, 220, 155, 0.12);
-  --blue:           #6CA4FF;
-  --blue-dim:       rgba(108, 164, 255, 0.14);
-  --amber:          #F5B544;
-  --amber-dim:      rgba(245, 181, 68, 0.14);
-  --on-solid:       #0D1117;
-  --backdrop:       rgba(0, 0, 0, 0.6);
+[data-theme='dark'] {
+  --bg-page: #0d1117;
+  --bg-base: #161b22;
+  --bg-surface: #1c2128;
+  --bg-elevated: #21262d;
+  --bg-hover: #262d36;
+  --border-hover: #4d5664;
+  --border: #30363d;
+  --border-subtle: #262c34;
+  --accent: #2bc48a;
+  --accent-dark: #3ddc9b;
+  --accent-press: #5be6ae;
+  --accent-dim: rgba(43, 196, 138, 0.14);
+  --accent-hover: rgba(43, 196, 138, 0.2);
+  --accent-glow: rgba(43, 196, 138, 0.1);
+  --text-primary: #e6edf3;
+  --text-secondary: #b1bac4;
+  --text-muted: #8b949e;
+  --danger: #ff7a6e;
+  --danger-dark: #ff968c;
+  --danger-dim: rgba(255, 122, 110, 0.12);
+  --warning: #f5a84a;
+  --warning-dim: rgba(245, 168, 74, 0.12);
+  --success: #3ddc9b;
+  --success-dim: rgba(61, 220, 155, 0.12);
+  --blue: #6ca4ff;
+  --blue-dim: rgba(108, 164, 255, 0.14);
+  --amber: #f5b544;
+  --amber-dim: rgba(245, 181, 68, 0.14);
+  --on-solid: #0d1117;
+  --backdrop: rgba(0, 0, 0, 0.6);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.6);
@@ -149,7 +151,11 @@
 }
 
 @layer base {
-  *, *::before, *::after { box-sizing: border-box; }
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
 
   body {
     font-family: var(--font-body);
@@ -160,168 +166,433 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  a { color: inherit; text-decoration: none; }
-  ul, ol { list-style: none; }
-  button { cursor: pointer; border: none; background: none; font: inherit; }
-  input, select, textarea { font: inherit; }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  ul,
+  ol {
+    list-style: none;
+  }
+  button {
+    cursor: pointer;
+    border: none;
+    background: none;
+    font: inherit;
+  }
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
 
   /* 키보드로 옮긴 초점 — 브라우저 기본 검은 테두리 대신 강조색 (입력칸은 .input:focus 가 따로 그린다) */
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
 
 /* 아래 컴포넌트 클래스들을 components 레이어에 둬야 sm:w-45 같은 Tailwind 유틸리티(utilities 레이어)가
    정상적으로 덮어쓸 수 있다 — 레이어 밖(unlayered) 규칙은 명시도와 무관하게 항상 모든 레이어를 이긴다. */
 @layer components {
+  /* ── Page Body ── */
+  .page-body {
+    padding: 32px;
+    width: 100%;
+  }
 
-/* ── Page Body ── */
-.page-body { padding: 32px; width: 100%; }
+  /* ── Form Validation ── */
+  /* Field 에 error 가 있으면 (data-invalid) 안의 입력칸이 빨개진다. Field 밖 입력칸은 aria-invalid 로 */
+  [data-invalid] .input,
+  .input[aria-invalid='true'] {
+    border-color: var(--danger) !important;
+  }
+  [data-invalid] .input:focus,
+  .input[aria-invalid='true']:focus {
+    border-color: var(--danger) !important;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 12%, transparent) !important;
+  }
 
-/* ── Form Validation ── */
-/* Field 에 error 가 있으면 (data-invalid) 안의 입력칸이 빨개진다. Field 밖 입력칸은 aria-invalid 로 */
-[data-invalid] .input, .input[aria-invalid="true"] { border-color: var(--danger) !important; }
-[data-invalid] .input:focus, .input[aria-invalid="true"]:focus { border-color: var(--danger) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 12%, transparent) !important; }
+  /* ── Progress / Budget track ── */
+  .track {
+    height: 6px;
+    background: var(--bg-elevated);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.6s ease;
+  }
+  .fill.green {
+    background: var(--accent);
+  }
+  .fill.warning {
+    background: var(--warning);
+  }
+  .fill.danger {
+    background: var(--danger);
+  }
 
-/* ── Progress / Budget track ── */
-.track { height: 6px; background: var(--bg-elevated); border-radius: 3px; overflow: hidden; }
-.fill  { height: 100%; border-radius: 3px; transition: width 0.6s ease; }
-.fill.green { background: var(--accent); }
-.fill.warning { background: var(--warning); }
-.fill.danger { background: var(--danger); }
+  /* ── Activity dot ── */
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    margin-top: 5px;
+  }
+  .dot.green {
+    background: var(--accent);
+  }
+  .dot.warning {
+    background: var(--warning);
+  }
+  .dot.muted {
+    background: var(--text-muted);
+  }
 
-/* ── Activity dot ── */
-.dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 5px; }
-.dot.green { background: var(--accent); }
-.dot.warning { background: var(--warning); }
-.dot.muted { background: var(--text-muted); }
-
-/* ════════════════════════════════════════
+  /* ════════════════════════════════════════
    공통 — 버튼아이콘 / 인풋 / 테이블 / 모달 / 검색랩
    ════════════════════════════════════════ */
 
-.input {
-  width: 100%; min-width: 0; background: var(--bg-base); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 8px 12px; min-height: 40px; color: var(--text-primary);
-  font-size: 0.875rem; transition: border-color var(--ease), box-shadow var(--ease); outline: none;
-}
-textarea.input { min-height: 72px; }
-.input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
-/* 고르는 칸(날짜 · 선택 · 입력)도 올리면 테두리가 진해진다 — 누를 수 있다는 표시 */
-.input:hover:not(:focus):not(:disabled) { border-color: var(--border-hover); }
-select.input:not(:disabled) { cursor: pointer; }
-/* 금액 · 수량 칸은 오르내림 화살표 없이 (마우스를 올리면 생겨 칸이 흔들려 보인다) */
-.input[type=number] { appearance: textfield; }
-.input[type=number]::-webkit-outer-spin-button,
-.input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.input::placeholder { color: var(--text-muted); }
-/* 좌측 돋보기 아이콘용 패딩 — .input 의 shorthand padding 을 명시도로 덮어쓴다 */
-.input.pl-icon { padding-left: 34px; }
-/* 로그인 폼처럼 큰 입력칸 */
-.input.input-lg { padding: 12px; }
-/* 목록 위 도구 줄의 작은 칸(쪽당 개수) — 옆의 작은 버튼(30px)과 높이를 맞춘다 */
-.input.input-sm { min-height: 30px; padding: 3px 8px; font-size: 0.8125rem; }
-select.input option { background: var(--bg-base); }
-/* iOS Safari는 date/time input에 네이티브 appearance를 적용해 width:100%를 무시하고
+  .input {
+    width: 100%;
+    min-width: 0;
+    background: var(--bg-base);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    min-height: 40px;
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    transition:
+      border-color var(--ease),
+      box-shadow var(--ease);
+    outline: none;
+  }
+  textarea.input {
+    min-height: 72px;
+  }
+  .input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-dim);
+  }
+  /* 고르는 칸(날짜 · 선택 · 입력)도 올리면 테두리가 진해진다 — 누를 수 있다는 표시 */
+  .input:hover:not(:focus):not(:disabled) {
+    border-color: var(--border-hover);
+  }
+  select.input:not(:disabled) {
+    cursor: pointer;
+  }
+  /* 금액 · 수량 칸은 오르내림 화살표 없이 (마우스를 올리면 생겨 칸이 흔들려 보인다) */
+  .input[type='number'] {
+    appearance: textfield;
+  }
+  .input[type='number']::-webkit-outer-spin-button,
+  .input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  .input::placeholder {
+    color: var(--text-muted);
+  }
+  /* 좌측 돋보기 아이콘용 패딩 — .input 의 shorthand padding 을 명시도로 덮어쓴다 */
+  .input.pl-icon {
+    padding-left: 34px;
+  }
+  /* 로그인 폼처럼 큰 입력칸 */
+  .input.input-lg {
+    padding: 12px;
+  }
+  /* 목록 위 도구 줄의 작은 칸(쪽당 개수) — 옆의 작은 버튼(30px)과 높이를 맞춘다 */
+  .input.input-sm {
+    min-height: 30px;
+    padding: 3px 8px;
+    font-size: 0.8125rem;
+  }
+  select.input option {
+    background: var(--bg-base);
+  }
+  /* iOS Safari는 date/time input에 네이티브 appearance를 적용해 width:100%를 무시하고
    내부 콘텐츠 크기만큼 박스를 넓힌다 — appearance 제거로 일반 input과 동일한 박스 모델을 따르게 한다 */
-input[type="date"].input, input[type="time"].input, input[type="datetime-local"].input {
-  -webkit-appearance: none;
-  appearance: none;
-}
+  input[type='date'].input,
+  input[type='time'].input,
+  input[type='datetime-local'].input {
+    -webkit-appearance: none;
+    appearance: none;
+  }
 
-/* 공통 체크박스 — 둥근 네모, 고르면 초록으로 채우고 흰 체크 */
-.checkbox {
-  appearance: none; -webkit-appearance: none; flex-shrink: 0;
-  width: 16px; height: 16px; border: 1.5px solid var(--border); border-radius: 4px;
-  background: var(--bg-base); cursor: pointer; position: relative;
-  transition: background var(--ease), border-color var(--ease);
-}
-.checkbox:hover { border-color: var(--border-hover); }
-.checkbox:checked { background: var(--accent-dark); border-color: var(--accent-dark); }
-.checkbox:checked::after {
-  content: ''; position: absolute; left: 6px; top: 3px; width: 4px; height: 8px;
-  border: solid var(--on-solid); border-width: 0 2px 2px 0; transform: rotate(45deg);
-}
+  /* 공통 체크박스 — 둥근 네모, 고르면 초록으로 채우고 흰 체크 */
+  .checkbox {
+    appearance: none;
+    -webkit-appearance: none;
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg-base);
+    cursor: pointer;
+    position: relative;
+    transition:
+      background var(--ease),
+      border-color var(--ease);
+  }
+  .checkbox:hover {
+    border-color: var(--border-hover);
+  }
+  .checkbox:checked {
+    background: var(--accent-dark);
+    border-color: var(--accent-dark);
+  }
+  .checkbox:checked::after {
+    content: '';
+    position: absolute;
+    left: 6px;
+    top: 3px;
+    width: 4px;
+    height: 8px;
+    border: solid var(--on-solid);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
 
-/* 표 바깥 — 흰 카드 모양. 이미 카드 안에 넣은 표는 flat 으로 테두리 · 그림자를 뺀다 */
-.table-wrap {
-  width: 100%; overflow-x: auto; background: var(--bg-base);
-  border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm);
-}
-.table-wrap.flat { border: none; border-radius: 0; box-shadow: none; background: transparent; }
-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
-/* 표 — 머리 행 38 · 옅은 바탕 + 보조 글자, 줄무늬 없이 행 사이 옅은 선, 행 48 */
-thead th {
-  text-align: center; height: 38px; padding: 0 12px; font-size: 0.75rem; font-weight: 600; background: var(--bg-surface);
-  color: var(--text-muted); border-bottom: 1px solid var(--border); white-space: nowrap;
-}
-thead th.td-right, thead th.th-right { text-align: right; }
-thead th.th-left { text-align: left; }
-tbody tr { border-bottom: 1px solid var(--border-subtle); transition: background var(--ease); }
-tbody tr:last-child { border-bottom: none; }
-tbody tr:hover { background: var(--bg-hover); }
-tbody td { height: 48px; padding: 6px 12px; color: var(--text-primary); vertical-align: middle; }
-.td-muted { color: var(--text-secondary); }
-/* 숫자 · 오른쪽 정렬 칸은 줄바꿈하지 않는다 — 좁은 폭에서 '▲' 와 금액, '미설정' 이 두 줄로 갈라지지 않게 */
-.td-mono  { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.td-right { text-align: right; white-space: nowrap; }
-.td-center { text-align: center; }
-.td-name { font-weight: 500; }
-.td-strong { font-weight: 600; }
+  /* 표 바깥 — 흰 카드 모양. 이미 카드 안에 넣은 표는 flat 으로 테두리 · 그림자를 뺀다 */
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    background: var(--bg-base);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+  }
+  .table-wrap.flat {
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+  }
+  /* 표 — 머리 행 38 · 옅은 바탕 + 보조 글자, 줄무늬 없이 행 사이 옅은 선, 행 48 */
+  thead th {
+    text-align: center;
+    height: 38px;
+    padding: 0 12px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: var(--bg-surface);
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  thead th.td-right,
+  thead th.th-right {
+    text-align: right;
+  }
+  thead th.th-left {
+    text-align: left;
+  }
+  tbody tr {
+    border-bottom: 1px solid var(--border-subtle);
+    transition: background var(--ease);
+  }
+  tbody tr:last-child {
+    border-bottom: none;
+  }
+  tbody tr:hover {
+    background: var(--bg-hover);
+  }
+  tbody td {
+    height: 48px;
+    padding: 6px 12px;
+    color: var(--text-primary);
+    vertical-align: middle;
+  }
+  .td-muted {
+    color: var(--text-secondary);
+  }
+  /* 숫자 · 오른쪽 정렬 칸은 줄바꿈하지 않는다 — 좁은 폭에서 '▲' 와 금액, '미설정' 이 두 줄로 갈라지지 않게 */
+  .td-mono {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .td-right {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .td-center {
+    text-align: center;
+  }
+  .td-name {
+    font-weight: 500;
+  }
+  .td-strong {
+    font-weight: 600;
+  }
 
-@media (max-width: 767px) {
-  .date-range-group { width: 100%; min-width: 0; }
-  .date-range-input { flex: 1; min-width: 0; width: auto !important; }
-}
+  @media (max-width: 767px) {
+    .date-range-group {
+      width: 100%;
+      min-width: 0;
+    }
+    .date-range-input {
+      flex: 1;
+      min-width: 0;
+      width: auto !important;
+    }
+  }
 
-/* ── 공통 애니메이션 ── */
-@keyframes fadeIn  { from { opacity: 0; } to { opacity: 1; } }
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(20px) scale(0.97); }
-  to   { opacity: 1; transform: translateY(0)    scale(1);    }
-}
-@keyframes slideInLeft { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+  /* ── 공통 애니메이션 ── */
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes slideUp {
+    from {
+      opacity: 0;
+      transform: translateY(20px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  @keyframes slideInLeft {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
 
-/* ════════════════════════════════════════
+  /* ════════════════════════════════════════
    가계부 (transactions) 전용
    ════════════════════════════════════════ */
 
-.amount-income  { color: var(--success); font-weight: 600; font-variant-numeric: tabular-nums; }
-.amount-expense { color: var(--danger); font-weight: 600; font-variant-numeric: tabular-nums; }
-.amount-transfer { color: var(--blue); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .amount-income {
+    color: var(--success);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .amount-expense {
+    color: var(--danger);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .amount-transfer {
+    color: var(--blue);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
 
-.cat-chip {
-  display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px;
-  border-radius: var(--radius-full); font-size: .75rem; font-weight: 500;
-  background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border);
-}
-.cat-chip.transfer { background: var(--blue-dim); color: var(--blue); border-color: color-mix(in srgb, var(--blue) 20%, transparent); }
+  .cat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border-radius: var(--radius-full);
+    font-size: 0.75rem;
+    font-weight: 500;
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+  }
+  .cat-chip.transfer {
+    background: var(--blue-dim);
+    color: var(--blue);
+    border-color: color-mix(in srgb, var(--blue) 20%, transparent);
+  }
 
-/* 유형 배지 */
-.type-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--radius-full); font-size: .72rem; font-weight: 600; white-space: nowrap; }
-.type-badge.income  { background: var(--success-dim); color: var(--success); }
-.type-badge.expense { background: var(--danger-dim);  color: var(--danger); }
-.type-badge.transfer { background: var(--blue-dim);   color: var(--blue); }
+  /* 유형 배지 */
+  .type-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .type-badge.income {
+    background: var(--success-dim);
+    color: var(--success);
+  }
+  .type-badge.expense {
+    background: var(--danger-dim);
+    color: var(--danger);
+  }
+  .type-badge.transfer {
+    background: var(--blue-dim);
+    color: var(--blue);
+  }
 
-/* 로딩 셀 */
-@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+  /* 로딩 셀 */
+  @keyframes pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.4;
+    }
+  }
 
-/* 예적금 탭 */
-.savings-type-badge { padding: 3px 10px; border-radius: var(--radius-full); font-size: .72rem; font-weight: 600; }
-.badge-savings { background: var(--blue-dim); color: var(--blue); }
-.badge-deposit { background: var(--success-dim); color: var(--success); }
-.savings-meta-value { color: var(--text-primary); font-weight: 500; }
-.savings-meta-value.accent { color: var(--accent); }
-.savings-meta-value.warning { color: var(--warning); font-weight: 600; }
+  /* 예적금 탭 */
+  .savings-type-badge {
+    padding: 3px 10px;
+    border-radius: var(--radius-full);
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+  .badge-savings {
+    background: var(--blue-dim);
+    color: var(--blue);
+  }
+  .badge-deposit {
+    background: var(--success-dim);
+    color: var(--success);
+  }
+  .savings-meta-value {
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+  .savings-meta-value.accent {
+    color: var(--accent);
+  }
+  .savings-meta-value.warning {
+    color: var(--warning);
+    font-weight: 600;
+  }
 
-/* 추가/수정 모달 — 비밀번호 강도 */
-.input-mono { font-family: var(--font-code); }
+  /* 추가/수정 모달 — 비밀번호 강도 */
+  .input-mono {
+    font-family: var(--font-code);
+  }
 
-@keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 
-/* ════════════════════════════════════════
+  /* ════════════════════════════════════════
    RESPONSIVE (반응형)
    ════════════════════════════════════════ */
-@media (max-width: 768px) {
-  .page-body { padding: 16px; }
-}
-
+  @media (max-width: 768px) {
+    .page-body {
+      padding: 16px;
+    }
+  }
 }

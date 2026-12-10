@@ -31,7 +31,10 @@ export default function Badge({
   ...rest
 }: { tone?: Tone; size?: Size; children: ReactNode } & HTMLAttributes<HTMLSpanElement>) {
   return (
-    <span className={`inline-flex items-center rounded-full whitespace-nowrap ${SIZE[size]} ${TONE[tone]} ${className}`.trim()} {...rest}>
+    <span
+      className={`inline-flex items-center rounded-full whitespace-nowrap ${SIZE[size]} ${TONE[tone]} ${className}`.trim()}
+      {...rest}
+    >
       {children}
     </span>
   );

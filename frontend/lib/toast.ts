@@ -13,8 +13,7 @@ export const notify = {
   deleted: (label = '항목') => toast.success(`${label}${iga(label)} 삭제됐습니다.`),
   saved: (label?: string) => toast.success(label ? `${label}${iga(label)} 저장됐습니다.` : '저장됐습니다.'),
   // 추가/수정 모드 분기
-  upserted: (mode: 'add' | 'edit', label = '항목') =>
-    mode === 'edit' ? notify.updated(label) : notify.added(label),
+  upserted: (mode: 'add' | 'edit', label = '항목') => (mode === 'edit' ? notify.updated(label) : notify.added(label)),
   restored: (label = '항목') => toast.success(`${label}${eulreul(label)} 복구했습니다.`),
   restoredAll: () => toast.success('전체 복구됐습니다.'),
   purged: () => toast.success('영구 삭제됐습니다.'),
@@ -23,9 +22,10 @@ export const notify = {
   downloaded: (what = '파일') => toast.success(`${what}${eulreul(what)} 다운로드했습니다.`),
   excelDownloaded: () => toast.success('엑셀 파일을 다운로드했습니다.'),
   // 0건이면 빈 양식을 올린 경우라 '0건 추가' 대신 채워 달라고 안내한다
-  excelUploaded: (count: number) => (count > 0
-    ? toast.success(`${count}건이 추가됐습니다.`)
-    : toast.warning('추가할 줄이 없습니다. 양식에 내역을 채워서 올려 주세요.')),
+  excelUploaded: (count: number) =>
+    count > 0
+      ? toast.success(`${count}건이 추가됐습니다.`)
+      : toast.warning('추가할 줄이 없습니다. 양식에 내역을 채워서 올려 주세요.'),
   excelPartial: (imported: number, failed: number, detail = '') =>
     toast.warning(`${imported}건 추가 · ${failed}건 실패${detail}`),
 
@@ -45,5 +45,8 @@ export const notify = {
 
 // 텍스트를 클립보드에 복사하고 성공 토스트를 띄운다 (실패는 조용히 무시).
 export function copyToClipboard(text: string) {
-  navigator.clipboard.writeText(text).then(() => notify.copied()).catch(() => {});
+  navigator.clipboard
+    .writeText(text)
+    .then(() => notify.copied())
+    .catch(() => {});
 }

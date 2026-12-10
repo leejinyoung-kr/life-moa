@@ -37,10 +37,23 @@ type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label
   children: ReactNode;
 };
 
-export default function IconButton({ label, variant = 'ghost', size = 'md', href, className = '', type = 'button', children, ...rest }: IconButtonProps) {
+export default function IconButton({
+  label,
+  variant = 'ghost',
+  size = 'md',
+  href,
+  className = '',
+  type = 'button',
+  children,
+  ...rest
+}: IconButtonProps) {
   const cls = `${BASE} ${VARIANT[variant]} ${SIZE[size]} ${className}`.trim();
   if (href !== undefined) {
-    return <Link href={href} aria-label={label} className={cls}>{children}</Link>;
+    return (
+      <Link href={href} aria-label={label} className={cls}>
+        {children}
+      </Link>
+    );
   }
   return (
     <button type={type} aria-label={label} className={cls} {...rest}>

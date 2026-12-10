@@ -30,7 +30,18 @@ interface ModalProps {
 
 const SIZE = { sm: 'max-w-[380px]', md: 'max-w-[520px]', lg: 'max-w-[720px]' } as const;
 
-export default function Modal({ open, title, onClose, children, footer, header, subtitle, headerAction, size = 'md', closeDisabled = false }: ModalProps) {
+export default function Modal({
+  open,
+  title,
+  onClose,
+  children,
+  footer,
+  header,
+  subtitle,
+  headerAction,
+  size = 'md',
+  closeDisabled = false,
+}: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   // onClose 는 부모에서 매 렌더마다 새로 생성되는 인라인 함수일 수 있어 ref 로 최신값만 참조
   // (deps 에 그대로 넣으면 입력창 타이핑마다 effect 가 재실행되어 포커스가 되돌아감)

@@ -4,9 +4,24 @@
  */
 import type { ReactNode } from 'react';
 import {
-  IconGrid, IconWon, IconRepeat, IconPie, IconKey, IconFolder, IconCalendar,
-  IconShield, IconBell, IconLogs, IconTag, IconSettings, IconHome, IconMenu,
-  IconCoins, IconArchive, IconClock, IconSliders,
+  IconGrid,
+  IconWon,
+  IconRepeat,
+  IconPie,
+  IconKey,
+  IconFolder,
+  IconCalendar,
+  IconShield,
+  IconBell,
+  IconLogs,
+  IconTag,
+  IconSettings,
+  IconHome,
+  IconMenu,
+  IconCoins,
+  IconArchive,
+  IconClock,
+  IconSliders,
 } from '@/components/icons';
 
 export interface NavItem {

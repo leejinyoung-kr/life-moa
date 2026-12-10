@@ -9,9 +9,23 @@ import { createPortal } from 'react-dom';
 import { IconMore } from '../icons';
 import IconButton from './IconButton';
 
-export type MoreMenuItem = { label: string; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean };
+export type MoreMenuItem = {
+  label: string;
+  icon?: ReactNode;
+  onSelect: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+};
 
-export default function MoreMenu({ items, label = '더보기', size = 'md' }: { items: MoreMenuItem[]; label?: string; size?: 'md' | 'lg' }) {
+export default function MoreMenu({
+  items,
+  label = '더보기',
+  size = 'md',
+}: {
+  items: MoreMenuItem[];
+  label?: string;
+  size?: 'md' | 'lg';
+}) {
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   const btnRef = useRef<HTMLSpanElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -28,8 +42,12 @@ export default function MoreMenu({ items, label = '더보기', size = 'md' }: { 
   useEffect(() => {
     if (!pos) return;
     const close = () => setPos(null);
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    const onDown = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) close(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    const onDown = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) close();
+    };
     document.addEventListener('keydown', onKey);
     document.addEventListener('mousedown', onDown);
     window.addEventListener('scroll', close, true);
@@ -46,33 +64,44 @@ export default function MoreMenu({ items, label = '더보기', size = 'md' }: { 
   return (
     <>
       <span ref={btnRef} className="inline-flex" onClick={(e) => e.stopPropagation()}>
-        <IconButton label={label} size={size} aria-haspopup="menu" aria-expanded={!!pos} onClick={() => (pos ? setPos(null) : open())}>
+        <IconButton
+          label={label}
+          size={size}
+          aria-haspopup="menu"
+          aria-expanded={!!pos}
+          onClick={() => (pos ? setPos(null) : open())}
+        >
           <IconMore />
         </IconButton>
       </span>
-      {pos && createPortal(
-        <div
-          ref={menuRef}
-          role="menu"
-          className="fixed z-[350] min-w-[150px] py-1 bg-background border border-border rounded-ui shadow-raised"
-          style={{ top: pos.top, right: pos.right }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {items.map((it) => (
-            <button
-              key={it.label}
-              type="button"
-              role="menuitem"
-              disabled={it.disabled}
-              className={`w-full flex items-center gap-2.5 px-3 h-10 text-left text-[0.84rem] transition-colors disabled:opacity-45 [&_svg]:w-4 [&_svg]:h-4 ${it.danger ? 'text-danger hover:bg-danger-dim' : 'text-primary hover:bg-hover'}`}
-              onClick={() => { setPos(null); it.onSelect(); }}
-            >
-              {it.icon}{it.label}
-            </button>
-          ))}
-        </div>,
-        document.body,
-      )}
+      {pos &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            className="fixed z-[350] min-w-[150px] py-1 bg-background border border-border rounded-ui shadow-raised"
+            style={{ top: pos.top, right: pos.right }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {items.map((it) => (
+              <button
+                key={it.label}
+                type="button"
+                role="menuitem"
+                disabled={it.disabled}
+                className={`w-full flex items-center gap-2.5 px-3 h-10 text-left text-[0.84rem] transition-colors disabled:opacity-45 [&_svg]:w-4 [&_svg]:h-4 ${it.danger ? 'text-danger hover:bg-danger-dim' : 'text-primary hover:bg-hover'}`}
+                onClick={() => {
+                  setPos(null);
+                  it.onSelect();
+                }}
+              >
+                {it.icon}
+                {it.label}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

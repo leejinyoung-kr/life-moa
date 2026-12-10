@@ -2,7 +2,9 @@
 export default function TableEmptyRow({ colSpan, message }: { colSpan: number; message: string }) {
   return (
     <tr>
-      <td colSpan={colSpan} className="td-center td-muted">{message}</td>
+      <td colSpan={colSpan} className="td-center td-muted">
+        {message}
+      </td>
     </tr>
   );
 }

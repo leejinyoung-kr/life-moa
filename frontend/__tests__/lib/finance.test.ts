@@ -1,12 +1,33 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  won, signedWon, dotDate, daysUntil, currentMonth, shiftMonth, monthGroups, monthLabel, kstMonth, recurringRuleSummary, activeWith, categoryOptions, enumOptions, enumLabel,
-  type RecurringRule, type Category,
+  won,
+  signedWon,
+  dotDate,
+  daysUntil,
+  currentMonth,
+  shiftMonth,
+  monthGroups,
+  monthLabel,
+  kstMonth,
+  recurringRuleSummary,
+  activeWith,
+  categoryOptions,
+  enumOptions,
+  enumLabel,
+  type RecurringRule,
+  type Category,
 } from '../../lib/finance';
 
 // 테스트용 카테고리 행
-const cat = (code: string, isActive: boolean, parentCode: string | null = null): Category =>
-  ({ id: 0, domain: 'transaction', code, label: code, parentCode, sortOrder: 0, isActive });
+const cat = (code: string, isActive: boolean, parentCode: string | null = null): Category => ({
+  id: 0,
+  domain: 'transaction',
+  code,
+  label: code,
+  parentCode,
+  sortOrder: 0,
+  isActive,
+});
 
 describe('activeWith', () => {
   const all = [cat('off', false), cat('a', true), cat('b', true)];
@@ -20,7 +41,10 @@ describe('enumOptions · enumLabel', () => {
   // 코드 관리: b 를 앞에 두고 라벨 변경, a 는 숨김, c 는 없음, x 는 백엔드가 모르는 새 코드
   const all = [{ ...cat('b', true), label: '바뀐B' }, cat('a', false), cat('x', true)];
   it('라벨 · 순서 · 숨김은 코드 관리, 없는 고정 값은 뒤에, 모르는 코드는 뺀다', () =>
-    expect(enumOptions(fixed, all)).toEqual([{ value: 'b', label: '바뀐B' }, { value: 'c', label: '고정C' }]));
+    expect(enumOptions(fixed, all)).toEqual([
+      { value: 'b', label: '바뀐B' },
+      { value: 'c', label: '고정C' },
+    ]));
   it('기존 값은 숨김이어도 남긴다', () =>
     expect(enumOptions(fixed, all, 'a').map((o) => o.value)).toEqual(['b', 'a', 'c']));
   it('라벨은 코드 관리(숨김 포함), 없으면 고정 라벨', () => {
@@ -123,7 +147,13 @@ describe('shiftMonth · monthGroups', () => {
   it('지출이 있는 달만 연도별로, 최근 순', () => {
     expect(monthGroups(['2026-12', '2026-03', '2025-11'], '2027-01', '2027-01')).toEqual([
       { label: '2027년', options: [{ value: '2027-01', label: '1월 (지난달)', display: '2027년 1월 (지난달)' }] },
-      { label: '2026년', options: [{ value: '2026-12', label: '12월', display: '2026년 12월' }, { value: '2026-03', label: '3월', display: '2026년 3월' }] },
+      {
+        label: '2026년',
+        options: [
+          { value: '2026-12', label: '12월', display: '2026년 12월' },
+          { value: '2026-03', label: '3월', display: '2026년 3월' },
+        ],
+      },
       { label: '2025년', options: [{ value: '2025-11', label: '11월', display: '2025년 11월' }] },
     ]);
   });
@@ -135,7 +165,12 @@ describe('shiftMonth · monthGroups', () => {
     expect(monthLabel('2026-01')).toBe('2026년 1월');
   });
   it('지출이 없어도 지난달은 있고, 목록에서 빠진 고른 달은 남긴다', () => {
-    expect(monthGroups([], '2026-11', '2026-11')).toEqual([{ label: '2026년', options: [{ value: '2026-11', label: '11월 (지난달)', display: '2026년 11월 (지난달)' }] }]);
-    expect(monthGroups(['2026-11'], '2026-11', '2026-04').flatMap((g) => g.options.map((o) => o.value))).toEqual(['2026-11', '2026-04']);
+    expect(monthGroups([], '2026-11', '2026-11')).toEqual([
+      { label: '2026년', options: [{ value: '2026-11', label: '11월 (지난달)', display: '2026년 11월 (지난달)' }] },
+    ]);
+    expect(monthGroups(['2026-11'], '2026-11', '2026-04').flatMap((g) => g.options.map((o) => o.value))).toEqual([
+      '2026-11',
+      '2026-04',
+    ]);
   });
 });

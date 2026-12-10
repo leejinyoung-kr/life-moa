@@ -21,10 +21,14 @@ export const AMT_COLOR: Record<TransactionType, string> = {
   transfer: 'text-blue',
 };
 
-export function toDay(): string { return localDate(); }
+export function toDay(): string {
+  return localDate();
+}
 
 export function monthsAgo(n: number): string {
-  const d = new Date(); d.setMonth(d.getMonth() - n); return localDate(d);
+  const d = new Date();
+  d.setMonth(d.getMonth() - n);
+  return localDate(d);
 }
 
 // 반복 주기 · 시작일에 맞는 기준일과 달 — 매주는 요일(0=일 ~ 6=토), 매월 · 매년은 날짜. 주기를 바꿀 때 범위를 벗어나지 않게 다시 맞춘다

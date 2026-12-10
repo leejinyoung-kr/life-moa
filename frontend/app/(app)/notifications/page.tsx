@@ -24,7 +24,15 @@ import { Card } from '@/components/ui/Card';
 import { useConfirm } from '@/components/ConfirmModal';
 import { IconCheck, IconChevronRight, IconClose } from '@/components/icons';
 import { api } from '@/lib/api';
-import { NOTI_TABS, SOURCE_ICON, SOURCE_LINK, FALLBACK_SOURCE_ICON, relativeTime, type Noti, type NotiTone } from '@/lib/notification';
+import {
+  NOTI_TABS,
+  SOURCE_ICON,
+  SOURCE_LINK,
+  FALLBACK_SOURCE_ICON,
+  relativeTime,
+  type Noti,
+  type NotiTone,
+} from '@/lib/notification';
 import { usePagination } from '@/lib/usePagination';
 import { useRowSelection } from '@/lib/useRowSelection';
 import { useLastValue } from '@/lib/useLastValue';
@@ -50,8 +58,12 @@ function SourceIcon({ source, size }: { source: string; size: number }) {
 }
 
 export default function NotificationsPage() {
-  const [tab, setTab] = useState<typeof NOTI_TABS[number]['kind']>('all');
-  const handleChangeTab = (t: typeof tab) => { setTab(t); setPage(1); clear(); };
+  const [tab, setTab] = useState<(typeof NOTI_TABS)[number]['kind']>('all');
+  const handleChangeTab = (t: typeof tab) => {
+    setTab(t);
+    setPage(1);
+    clear();
+  };
   const [detail, setDetail] = useState<Noti | null>(null);
   // 닫혀도(detail → null) 흐려지는 동안 마지막 알림을 그린다
   const shownDetail = useLastValue(detail);
@@ -67,7 +79,10 @@ export default function NotificationsPage() {
     params.set('limit', String(limit));
     return params.toString();
   }, [tab, page, limit]);
-  const itemsQuery = useApiQuery<Paginated<Noti>>(qk.notifications.list({ tab, page, limit }), `/notifications?${listQs}`);
+  const itemsQuery = useApiQuery<Paginated<Noti>>(
+    qk.notifications.list({ tab, page, limit }),
+    `/notifications?${listQs}`,
+  );
   const unreadQuery = useApiQuery<{ count: number }>(qk.notifications.unread(), '/notifications/unread-count');
   const items = useMemo(() => itemsQuery.data?.items ?? [], [itemsQuery.data]);
   const total = itemsQuery.data?.total ?? 0;
@@ -90,7 +105,7 @@ export default function NotificationsPage() {
   // 선택삭제
   async function handleRemoveSelected() {
     if (!selected.size) return;
-    if (!await confirm(`선택한 알림 ${selected.size}건을 삭제할까요?`, 'danger')) return;
+    if (!(await confirm(`선택한 알림 ${selected.size}건을 삭제할까요?`, 'danger'))) return;
     try {
       await api.del('/notifications/bulk', { ids: [...selected] });
       notify.deleted(`알림 ${selected.size}건`);
@@ -104,7 +119,7 @@ export default function NotificationsPage() {
   // 전체삭제
   async function handleRemoveAll() {
     if (!total) return;
-    if (!await confirm('모든 알림을 삭제할까요?', 'danger')) return;
+    if (!(await confirm('모든 알림을 삭제할까요?', 'danger'))) return;
     try {
       await api.del('/notifications');
       notify.deleted('모든 알림');
@@ -137,7 +152,12 @@ export default function NotificationsPage() {
       <PageHeader
         title="알림"
         description={unreadCount > 0 ? `읽지 않은 알림 ${unreadCount}개가 있습니다.` : '모든 알림을 읽었습니다.'}
-        actions={<Button variant="ghost" onClick={handleMarkAllRead}><IconCheck />모두 읽음</Button>}
+        actions={
+          <Button variant="ghost" onClick={handleMarkAllRead}>
+            <IconCheck />
+            모두 읽음
+          </Button>
+        }
       />
 
       <ErrorBanner message={error} />
@@ -151,8 +171,12 @@ export default function NotificationsPage() {
         items={NOTI_TABS.map((t) => ({ value: t.kind, label: t.label }))}
       />
       <ListToolbar total={total}>
-        <Button variant="danger" size="sm" disabled={selected.size === 0} onClick={handleRemoveSelected}>선택삭제</Button>
-        <Button variant="danger" size="sm" onClick={handleRemoveAll}>전체삭제</Button>
+        <Button variant="danger" size="sm" disabled={selected.size === 0} onClick={handleRemoveSelected}>
+          선택삭제
+        </Button>
+        <Button variant="danger" size="sm" onClick={handleRemoveAll}>
+          전체삭제
+        </Button>
         <LimitSelect limit={limit} onLimitChange={changeLimit} />
       </ListToolbar>
 
@@ -175,14 +199,23 @@ export default function NotificationsPage() {
                 onClick={(e) => e.stopPropagation()}
                 aria-label="선택"
               />
-              <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-2.25 ${n.read ? 'bg-transparent' : 'bg-accent'}`} aria-label={n.read ? undefined : '읽지 않음'} />
-              <span className={`w-7.5 h-7.5 shrink-0 border border-border rounded-ui flex items-center justify-center ${ICON_TONE[n.tone]}`}>
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 mt-2.25 ${n.read ? 'bg-transparent' : 'bg-accent'}`}
+                aria-label={n.read ? undefined : '읽지 않음'}
+              />
+              <span
+                className={`w-7.5 h-7.5 shrink-0 border border-border rounded-ui flex items-center justify-center ${ICON_TONE[n.tone]}`}
+              >
                 <SourceIcon source={n.source} size={15} />
               </span>
               <div className="flex-1 min-w-0 flex flex-col leading-[1.45]">
-                <span className={`text-[0.875rem] ${n.read ? 'text-secondary' : 'text-primary font-semibold'}`}>{n.title}</span>
+                <span className={`text-[0.875rem] ${n.read ? 'text-secondary' : 'text-primary font-semibold'}`}>
+                  {n.title}
+                </span>
                 <span className="text-[0.8125rem] text-muted truncate">{n.desc}</span>
-                <span className="text-[0.72rem] text-muted">{relativeTime(n.occurredAt)} · {n.source}</span>
+                <span className="text-[0.72rem] text-muted">
+                  {relativeTime(n.occurredAt)} · {n.source}
+                </span>
               </div>
             </div>
           );
@@ -197,26 +230,39 @@ export default function NotificationsPage() {
           size="sm"
           title="알림 상세"
           onClose={() => setDetail(null)}
-          header={(
+          header={
             <div className="flex items-start gap-3 px-5 py-4 border-b border-border-subtle">
-              <span className={`w-9 h-9 shrink-0 border border-border rounded-ui flex items-center justify-center ${ICON_TONE[shownDetail.tone]}`}>
+              <span
+                className={`w-9 h-9 shrink-0 border border-border rounded-ui flex items-center justify-center ${ICON_TONE[shownDetail.tone]}`}
+              >
                 <SourceIcon source={shownDetail.source} size={18} />
               </span>
               <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-                <span className="text-[1.25rem] font-bold leading-tight text-primary break-keep">{shownDetail.title}</span>
-                <span className="text-[0.78rem] text-muted">{relativeTime(shownDetail.occurredAt)} · {shownDetail.source}</span>
+                <span className="text-[1.25rem] font-bold leading-tight text-primary break-keep">
+                  {shownDetail.title}
+                </span>
+                <span className="text-[0.78rem] text-muted">
+                  {relativeTime(shownDetail.occurredAt)} · {shownDetail.source}
+                </span>
               </div>
               <IconButton label="닫기" variant="bordered" size="lg" onClick={() => setDetail(null)}>
                 <IconClose />
               </IconButton>
             </div>
-          )}
-          footer={(
+          }
+          footer={
             <>
-              <Button variant="ghost" onClick={() => setDetail(null)}>닫기</Button>
-              {detailLink && <Button href={detailLink.href}>{detailLink.label}로 이동<IconChevronRight /></Button>}
+              <Button variant="ghost" onClick={() => setDetail(null)}>
+                닫기
+              </Button>
+              {detailLink && (
+                <Button href={detailLink.href}>
+                  {detailLink.label}로 이동
+                  <IconChevronRight />
+                </Button>
+              )}
             </>
-          )}
+          }
         >
           <p className="text-[0.875rem] leading-[1.65] text-primary break-keep">{shownDetail.desc}</p>
           <dl className="grid grid-cols-[64px_1fr] gap-x-3 gap-y-1.5 text-[0.78rem]">

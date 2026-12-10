@@ -23,11 +23,23 @@ import SearchInput from '@/components/ui/SearchInput';
 import Segmented from '@/components/ui/Segmented';
 import { Field, ModalFooter } from '@/components/ui/Field';
 import {
-  IconFolderPlus, IconUpload, IconFolder, IconTrash, IconArchive, IconDoc, IconTiles, IconList,
+  IconFolderPlus,
+  IconUpload,
+  IconFolder,
+  IconTrash,
+  IconArchive,
+  IconDoc,
+  IconTiles,
+  IconList,
 } from '@/components/icons';
 import {
   formatBytes,
-  type FileItem, type FolderItem, type ListResponse, type SearchResponse, type ShownFile, type ShownFolder,
+  type FileItem,
+  type FolderItem,
+  type ListResponse,
+  type SearchResponse,
+  type ShownFile,
+  type ShownFolder,
 } from './shared';
 import { FileCard, FileEmpty, FileList, FolderCard, FolderTrail } from './FileParts';
 import ViewerModal from './ViewerModal';
@@ -73,7 +85,13 @@ export default function FilesPage() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   // 업로드 진행 — 몇 번째 파일인지 · 실패 수 · 지금 파일 이름과 진행률
-  const [upload, setUpload] = useState<{ done: number; total: number; failed: number; current: string; percent: number } | null>(null);
+  const [upload, setUpload] = useState<{
+    done: number;
+    total: number;
+    failed: number;
+    current: string;
+    percent: number;
+  } | null>(null);
   const [viewer, setViewer] = useState<FileItem | null>(null);
   const [pendingSearch, setPendingSearch] = useState('');
   const [search, setSearch] = useState('');
@@ -145,10 +163,13 @@ export default function FilesPage() {
       const bytes = ok.reduce((sum, it) => sum + it.file.size, 0);
       const big = tooBig.length ? ` 50MB 를 넘는 ${tooBig.length}개는 빠집니다.` : '';
       const msg = `폴더 ${folders}개 · 파일 ${ok.length}개(${formatBytes(bytes)})를 ${where ? `"${where}" 폴더` : '맨 위(루트)'}에 올릴까요? 같은 이름 폴더가 있으면 그 안에 합쳐집니다.${big}`;
-      if (!await confirm(msg, 'primary', '올리기')) return;
+      if (!(await confirm(msg, 'primary', '올리기'))) return;
     }
 
-    const failures: { name: string; reason: string }[] = tooBig.map((it) => ({ name: it.file.name, reason: '50MB 초과' }));
+    const failures: { name: string; reason: string }[] = tooBig.map((it) => ({
+      name: it.file.name,
+      reason: '50MB 초과',
+    }));
     setUploading(true);
     try {
       for (let i = 0; i < ok.length; i++) {
@@ -159,7 +180,9 @@ export default function FilesPage() {
         if (currentFolderId !== undefined) params.set('folderId', String(currentFolderId));
         if (dir) params.set('path', dir);
         try {
-          await apiUploadProgress(`/files/upload?${params}`, file, (percent) => setUpload((u) => (u ? { ...u, percent } : u)));
+          await apiUploadProgress(`/files/upload?${params}`, file, (percent) =>
+            setUpload((u) => (u ? { ...u, percent } : u)),
+          );
         } catch (e) {
           failures.push({ name: label, reason: (e as Error).message || '업로드 실패' });
         }
@@ -173,7 +196,10 @@ export default function FilesPage() {
     const uploaded = ok.length - (failures.length - tooBig.length);
     if (failures.length === 0) notify.success(`${uploaded}개 업로드 완료`);
     else {
-      const sample = failures.slice(0, 3).map((f) => `${f.name}(${f.reason})`).join(', ');
+      const sample = failures
+        .slice(0, 3)
+        .map((f) => `${f.name}(${f.reason})`)
+        .join(', ');
       notify.error(`${uploaded}개 올림 · ${failures.length}개 실패 — ${sample}${failures.length > 3 ? ' 외' : ''}`);
     }
   }
@@ -188,7 +214,9 @@ export default function FilesPage() {
       .map((it) => it.webkitGetAsEntry?.() ?? null)
       .filter((en): en is FileSystemEntry => en !== null);
     if (entries.some((en) => en.isDirectory)) {
-      fromDroppedEntries(entries).then(handleUpload).catch(() => notify.error('폴더를 읽지 못했습니다.'));
+      fromDroppedEntries(entries)
+        .then(handleUpload)
+        .catch(() => notify.error('폴더를 읽지 못했습니다.'));
     } else {
       handleUpload(fromFileList(e.dataTransfer.files));
     }
@@ -248,11 +276,22 @@ export default function FilesPage() {
         return;
       }
       if (s.totalBytes > s.maxBytes) {
-        notify.error(`한 번에 받을 수 있는 용량(${formatBytes(s.maxBytes)})을 넘습니다 — ${formatBytes(s.totalBytes)}. 하위 폴더별로 나눠 받으세요.`);
+        notify.error(
+          `한 번에 받을 수 있는 용량(${formatBytes(s.maxBytes)})을 넘습니다 — ${formatBytes(s.totalBytes)}. 하위 폴더별로 나눠 받으세요.`,
+        );
         return;
       }
-      if (!await confirm(`${where ? `"${where}" 폴더` : '보관함 전체'}의 파일 ${s.fileCount}개(${formatBytes(s.totalBytes)})를 ZIP 으로 받을까요?`, 'primary', '받기')) return;
-      await api.download(`/files/zip${qs}`, `${where ?? '파일보관함'}_${localDate()}.zip`, (received) => setZipProgress({ received, total: s.totalBytes }));
+      if (
+        !(await confirm(
+          `${where ? `"${where}" 폴더` : '보관함 전체'}의 파일 ${s.fileCount}개(${formatBytes(s.totalBytes)})를 ZIP 으로 받을까요?`,
+          'primary',
+          '받기',
+        ))
+      )
+        return;
+      await api.download(`/files/zip${qs}`, `${where ?? '파일보관함'}_${localDate()}.zip`, (received) =>
+        setZipProgress({ received, total: s.totalBytes }),
+      );
       notify.success('ZIP 을 받았습니다.');
     } catch (e) {
       notify.error((e as Error).message || 'ZIP 다운로드에 실패했습니다.');
@@ -302,7 +341,7 @@ export default function FilesPage() {
 
   // 파일 삭제 — 지웠으면 true (보기 창에서 부를 때 닫을지 정하는 데 쓴다)
   async function handleDeleteFile(file: FileItem): Promise<boolean> {
-    if (!await confirm(`"${file.name}" 파일을 삭제할까요?`, 'danger')) return false;
+    if (!(await confirm(`"${file.name}" 파일을 삭제할까요?`, 'danger'))) return false;
     try {
       await api.del(`/files/${file.id}`);
       notify.success('삭제되었습니다.');
@@ -316,7 +355,7 @@ export default function FilesPage() {
 
   // 폴더 삭제
   async function handleDeleteFolder(folder: FolderItem) {
-    if (!await confirm(`"${folder.name}" 폴더를 삭제할까요?`, 'danger')) return;
+    if (!(await confirm(`"${folder.name}" 폴더를 삭제할까요?`, 'danger'))) return;
     try {
       await api.del(`/files/folders/${folder.id}`);
       notify.success('폴더가 삭제되었습니다.');
@@ -353,15 +392,37 @@ export default function FilesPage() {
         description="폴더를 생성하여 파일을 정리하거나, 바로 업로드할 수 있습니다."
         actions={
           <>
-            <Button variant="ghost" onClick={openFolderModal}><IconFolderPlus />폴더 생성</Button>
+            <Button variant="ghost" onClick={openFolderModal}>
+              <IconFolderPlus />
+              폴더 생성
+            </Button>
             {/* 휴대폰 브라우저는 폴더를 고를 수 없어 숨긴다 — 제목 줄에 폴더 생성 · 업로드 둘만 남는다 */}
-            <label className={buttonClasses('ghost', 'md', 'max-md:hidden') + (uploading ? ' opacity-60 pointer-events-none' : '')}>
-              <IconFolder />폴더 업로드
+            <label
+              className={
+                buttonClasses('ghost', 'md', 'max-md:hidden') + (uploading ? ' opacity-60 pointer-events-none' : '')
+              }
+            >
+              <IconFolder />
+              폴더 업로드
               {/* webkitdirectory 는 React 타입에 없어 ref 로 붙인다 — 폴더를 고르면 안의 파일이 상대 경로와 함께 들어온다 */}
-              <input ref={(el) => el?.setAttribute('webkitdirectory', '')} type="file" multiple hidden onChange={handlePicked} />
+              <input
+                ref={(el) => el?.setAttribute('webkitdirectory', '')}
+                type="file"
+                multiple
+                hidden
+                onChange={handlePicked}
+              />
             </label>
             <label className={buttonClasses('primary') + (uploading ? ' opacity-60 pointer-events-none' : '')}>
-              <IconUpload />{uploading ? '업로드 중…' : <><span className="max-md:hidden">파일 업로드</span><span className="md:hidden">업로드</span></>}
+              <IconUpload />
+              {uploading ? (
+                '업로드 중…'
+              ) : (
+                <>
+                  <span className="max-md:hidden">파일 업로드</span>
+                  <span className="md:hidden">업로드</span>
+                </>
+              )}
               <input ref={fileInputRef} type="file" multiple hidden onChange={handlePicked} />
             </label>
           </>
@@ -386,14 +447,24 @@ export default function FilesPage() {
         aria-label="파일 업로드 — 드래그하거나 클릭"
         className={`border-[1.5px] border-dashed rounded-panel px-4 py-7 flex flex-col items-center gap-1.5 text-center cursor-pointer transition-colors mb-4 [&>svg]:text-muted ${dragOver ? 'border-accent bg-accent-dim' : 'border-border bg-background hover:border-border-hover hover:bg-hover'}`}
         onClick={() => fileInputRef.current?.click()}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInputRef.current?.click(); } }}
-        onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            fileInputRef.current?.click();
+          }
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
       >
         <IconUpload width={24} height={24} />
         <span className="text-[0.875rem] text-primary">파일이나 폴더를 끌어다 놓거나 눌러서 업로드</span>
-        <span className="text-[0.78rem] text-muted">이미지 · 동영상 · 오디오 · 문서(PDF/Word/Excel/PPT/TXT) · 최대 50MB/파일</span>
+        <span className="text-[0.78rem] text-muted">
+          이미지 · 동영상 · 오디오 · 문서(PDF/Word/Excel/PPT/TXT) · 최대 50MB/파일
+        </span>
       </div>
 
       {/* 업로드 진행률 */}
@@ -402,11 +473,15 @@ export default function FilesPage() {
           <div className="flex justify-between text-[0.78rem] text-secondary mb-1">
             <span className="truncate">{upload.current}</span>
             <span className="text-muted shrink-0 ml-2 tabular-nums">
-              {upload.done + 1} / {upload.total}{upload.failed ? ` · 실패 ${upload.failed}` : ''} · {upload.percent}%
+              {upload.done + 1} / {upload.total}
+              {upload.failed ? ` · 실패 ${upload.failed}` : ''} · {upload.percent}%
             </span>
           </div>
           <div className="h-1 bg-elevated overflow-hidden">
-            <div className="h-full bg-accent transition-[width]" style={{ width: `${((upload.done + upload.percent / 100) / upload.total) * 100}%` }} />
+            <div
+              className="h-full bg-accent transition-[width]"
+              style={{ width: `${((upload.done + upload.percent / 100) / upload.total) * 100}%` }}
+            />
           </div>
         </div>
       )}
@@ -418,11 +493,31 @@ export default function FilesPage() {
           {currentFolderId === undefined && <span className="text-muted text-[0.875rem]">/ 루트</span>}
         </div>
         <div className="flex gap-1">
-          <Button variant="ghost" size="sm" disabled={folderEmpty} loading={zipping} loadingLabel={zipProgress ? `ZIP 받는 중 ${formatBytes(zipProgress.received)} / 약 ${formatBytes(zipProgress.total)}` : 'ZIP 준비 중…'} onClick={handleDownloadZip}>
-            <IconArchive />{currentFolderId === undefined ? 'ZIP 받기' : '이 폴더 ZIP 받기'}
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={folderEmpty}
+            loading={zipping}
+            loadingLabel={
+              zipProgress
+                ? `ZIP 받는 중 ${formatBytes(zipProgress.received)} / 약 ${formatBytes(zipProgress.total)}`
+                : 'ZIP 준비 중…'
+            }
+            onClick={handleDownloadZip}
+          >
+            <IconArchive />
+            {currentFolderId === undefined ? 'ZIP 받기' : '이 폴더 ZIP 받기'}
           </Button>
-          <Button variant="danger" size="sm" disabled={folderEmpty} loading={clearing && !clearPlan} loadingLabel="확인 중…" onClick={handleClearAsk}>
-            <IconTrash />{currentFolderId === undefined ? '비우기' : '이 폴더 비우기'}
+          <Button
+            variant="danger"
+            size="sm"
+            disabled={folderEmpty}
+            loading={clearing && !clearPlan}
+            loadingLabel="확인 중…"
+            onClick={handleClearAsk}
+          >
+            <IconTrash />
+            {currentFolderId === undefined ? '비우기' : '이 폴더 비우기'}
           </Button>
         </div>
       </div>
@@ -433,7 +528,10 @@ export default function FilesPage() {
           <Segmented
             label="검색 범위"
             variant="joined"
-            items={[{ value: 'all', label: '전체' }, { value: 'here', label: '현재 폴더' }]}
+            items={[
+              { value: 'all', label: '전체' },
+              { value: 'here', label: '현재 폴더' },
+            ]}
             value={scope}
             onChange={setScope}
           />
@@ -446,13 +544,33 @@ export default function FilesPage() {
             onEnter={handleSearch}
           />
           <Button onClick={handleSearch}>조회</Button>
-          {search && <Button variant="ghost" onClick={handleClearSearch}>지우기</Button>}
+          {search && (
+            <Button variant="ghost" onClick={handleClearSearch}>
+              지우기
+            </Button>
+          )}
           <Segmented
             label="보기 방식"
             variant="joined"
             items={[
-              { value: 'grid', label: <span title="격자 보기"><IconTiles /><span className="sr-only">격자 보기</span></span> },
-              { value: 'list', label: <span title="목록 보기"><IconList /><span className="sr-only">목록 보기</span></span> },
+              {
+                value: 'grid',
+                label: (
+                  <span title="격자 보기">
+                    <IconTiles />
+                    <span className="sr-only">격자 보기</span>
+                  </span>
+                ),
+              },
+              {
+                value: 'list',
+                label: (
+                  <span title="목록 보기">
+                    <IconList />
+                    <span className="sr-only">목록 보기</span>
+                  </span>
+                ),
+              },
             ]}
             value={view}
             onChange={setView}
@@ -471,7 +589,16 @@ export default function FilesPage() {
       >
         <>
           <div className="flex justify-between items-center pb-2 text-[0.8125rem]">
-            <span className={SECTION}>{view === 'grid' ? <><IconFolder width={15} height={15} />폴더</> : '폴더 · 파일'}</span>
+            <span className={SECTION}>
+              {view === 'grid' ? (
+                <>
+                  <IconFolder width={15} height={15} />
+                  폴더
+                </>
+              ) : (
+                '폴더 · 파일'
+              )}
+            </span>
             <span className="text-muted">
               폴더 {shownFolders.length} · 파일 {shownFiles.length}
               {searchingAll && searchQuery.data?.truncated ? ' (앞쪽 일부만 표시)' : ''}
@@ -479,20 +606,20 @@ export default function FilesPage() {
           </div>
 
           {view === 'list' ? (
-            shownFolders.length === 0 && shownFiles.length === 0
-              ? <FileEmpty title={emptyTitle} hint={emptyHint} />
-              : (
-                <FileList
-                  folders={shownFolders}
-                  files={shownFiles}
-                  onOpenFolder={handleEnterFolder}
-                  onView={setViewer}
-                  onDownload={handleDownloadFile}
-                  onDeleteFile={handleDeleteFile}
-                  onDeleteFolder={handleDeleteFolder}
-                  onNavigate={handleNavigateTo}
-                />
-              )
+            shownFolders.length === 0 && shownFiles.length === 0 ? (
+              <FileEmpty title={emptyTitle} hint={emptyHint} />
+            ) : (
+              <FileList
+                folders={shownFolders}
+                files={shownFiles}
+                onOpenFolder={handleEnterFolder}
+                onView={setViewer}
+                onDownload={handleDownloadFile}
+                onDeleteFile={handleDeleteFile}
+                onDeleteFolder={handleDeleteFolder}
+                onNavigate={handleNavigateTo}
+              />
+            )
           ) : (
             <>
               {/* 폴더 — 검색 중에는 새 폴더 타일을 숨긴다 */}
@@ -514,15 +641,17 @@ export default function FilesPage() {
                       className="flex flex-col items-center justify-center gap-1.5 min-h-14 border border-dashed border-border rounded-ui bg-background text-muted text-[0.8125rem] cursor-pointer transition-colors hover:border-border-hover hover:bg-hover hover:text-primary"
                       onClick={openFolderModal}
                     >
-                      <IconFolderPlus width={20} height={20} />
-                      새 폴더
+                      <IconFolderPlus width={20} height={20} />새 폴더
                     </div>
                   )}
                 </div>
               )}
 
               {/* 파일 */}
-              <div className={`${SECTION} pb-2`}><IconDoc width={15} height={15} />파일</div>
+              <div className={`${SECTION} pb-2`}>
+                <IconDoc width={15} height={15} />
+                파일
+              </div>
               {shownFiles.length === 0 ? (
                 <FileEmpty title={emptyTitle} hint={emptyHint} />
               ) : (
@@ -569,11 +698,7 @@ export default function FilesPage() {
             autoFocus
           />
         </Field>
-        {currentFolderId !== undefined && (
-          <p className="text-[0.78rem] text-muted mt-2">
-            현재 폴더 안에 생성됩니다.
-          </p>
-        )}
+        {currentFolderId !== undefined && <p className="text-[0.78rem] text-muted mt-2">현재 폴더 안에 생성됩니다.</p>}
       </Modal>
 
       {/* 파일 보기 창 */}
@@ -581,14 +706,24 @@ export default function FilesPage() {
         file={viewer}
         onClose={() => setViewer(null)}
         onDownload={handleDownloadFile}
-        onDelete={async (f) => { if (await handleDeleteFile(f)) setViewer(null); }}
+        onDelete={async (f) => {
+          if (await handleDeleteFile(f)) setViewer(null);
+        }}
       />
 
       {confirmElement}
       <ConfirmModal
         open={clearPlan !== null}
-        title={!clearPlan || clearPlan.folderId === undefined ? '보관함 전체 비우기' : `"${clearPlan.folderName}" 폴더 비우기`}
-        message={clearPlan ? `폴더 ${clearPlan.folderCount}개 · 파일 ${clearPlan.fileCount}개(${formatBytes(clearPlan.totalBytes)})를 지웁니다. 되돌릴 수 없어요. 계속하려면 "${CLEAR_WORD}"를 입력하세요.` : ''}
+        title={
+          !clearPlan || clearPlan.folderId === undefined
+            ? '보관함 전체 비우기'
+            : `"${clearPlan.folderName}" 폴더 비우기`
+        }
+        message={
+          clearPlan
+            ? `폴더 ${clearPlan.folderCount}개 · 파일 ${clearPlan.fileCount}개(${formatBytes(clearPlan.totalBytes)})를 지웁니다. 되돌릴 수 없어요. 계속하려면 "${CLEAR_WORD}"를 입력하세요.`
+            : ''
+        }
         confirmLabel="비우기"
         confirmDisabled={clearWord.trim() !== CLEAR_WORD}
         loading={clearing}
@@ -603,7 +738,9 @@ export default function FilesPage() {
           placeholder={CLEAR_WORD}
           aria-label="확인 낱말"
           onChange={(e) => setClearWord(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && clearWord.trim() === CLEAR_WORD) handleClear(); }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && clearWord.trim() === CLEAR_WORD) handleClear();
+          }}
         />
       </ConfirmModal>
     </AppShell>

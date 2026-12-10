@@ -25,10 +25,7 @@ function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
 // 브라우저가 푸시를 지원하는지 (SW + PushManager + Notification)
 export function isPushSupported(): boolean {
   return (
-    typeof window !== 'undefined' &&
-    'serviceWorker' in navigator &&
-    'PushManager' in window &&
-    'Notification' in window
+    typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
   );
 }
 

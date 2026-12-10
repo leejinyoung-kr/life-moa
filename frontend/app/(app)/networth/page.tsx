@@ -11,9 +11,14 @@ import { useApiQuery } from '@/lib/query';
 import { qk } from '@/lib/queryKeys';
 import { won, manwon } from '@/lib/finance';
 import {
-  ASSET_TYPE_COLOR, BY_TYPE_NAME, ASSET_TYPE_ORDER,
+  ASSET_TYPE_COLOR,
+  BY_TYPE_NAME,
+  ASSET_TYPE_ORDER,
   investmentSubText,
-  type AssetType, type NetWorthSummary, type TrendPoint, type ByTypeItem,
+  type AssetType,
+  type NetWorthSummary,
+  type TrendPoint,
+  type ByTypeItem,
 } from '@/lib/networth';
 
 // 자산 구성 줄을 누르면 열 가계부 탭 — 현금성 자산은 수입/지출 내역에서 나온다. 투자는 주식모아에서 받은 값이라 열 탭이 없다
@@ -41,13 +46,18 @@ export default function NetworthPage() {
   const up = (change ?? 0) >= 0;
 
   // 자산 구성 — 현금 · 예적금 · 투자 순서 고정
-  const rows = ASSET_TYPE_ORDER
-    .map((type) => ({ a: summary?.allocation.find((x) => x.type === type), b: summary?.byType.find((x) => x.type === type), type }))
-    .filter((r) => r.a);
+  const rows = ASSET_TYPE_ORDER.map((type) => ({
+    a: summary?.allocation.find((x) => x.type === type),
+    b: summary?.byType.find((x) => x.type === type),
+    type,
+  })).filter((r) => r.a);
 
   return (
     <AppShell activePath="/networth">
-      <PageHeader title="자산 종합" description="현금·예적금·투자를 합산해 순자산을 추적합니다. 투자는 주식모아에서 하루 한 번 받습니다." />
+      <PageHeader
+        title="자산 종합"
+        description="현금·예적금·투자를 합산해 순자산을 추적합니다. 투자는 주식모아에서 하루 한 번 받습니다."
+      />
 
       <ErrorBanner message={error} />
 
@@ -58,7 +68,9 @@ export default function NetworthPage() {
             <span className="text-[0.8125rem] text-muted">총 순자산</span>
             {summary && (
               <>
-                <span className="text-[2rem] md:text-[2.5rem] font-bold tabular-nums tracking-[-0.02em] leading-tight">{won(summary.netWorth)}</span>
+                <span className="text-[2rem] md:text-[2.5rem] font-bold tabular-nums tracking-[-0.02em] leading-tight">
+                  {won(summary.netWorth)}
+                </span>
                 {change !== null && (
                   <span className={`text-[0.84rem] tabular-nums ${up ? 'text-success' : 'text-danger'}`}>
                     {up ? '▲' : '▼'} {won(Math.abs(change))} ({Math.abs(summary.changeRate ?? 0)}%) 지난달 대비
@@ -78,8 +90,20 @@ export default function NetworthPage() {
             items={trend.map((t, i) => {
               // 막대 아래 전월 대비 — 늘어난 달 ▲ 수입 색, 줄어든 달 ▼ 지출 색
               const d = i === 0 ? null : t.netWorth - trend[i - 1].netWorth;
-              const delta = d === null ? undefined : <span className={d >= 0 ? 'text-success' : 'text-danger'}>{`${d >= 0 ? '▲' : '▼'} ${manwon(Math.abs(d))}`}</span>;
-              return { key: t.month, label: t.label, value: t.netWorth, valueLabel: manwon(t.netWorth), current: t.current, delta };
+              const delta =
+                d === null ? undefined : (
+                  <span
+                    className={d >= 0 ? 'text-success' : 'text-danger'}
+                  >{`${d >= 0 ? '▲' : '▼'} ${manwon(Math.abs(d))}`}</span>
+                );
+              return {
+                key: t.month,
+                label: t.label,
+                value: t.netWorth,
+                valueLabel: manwon(t.netWorth),
+                current: t.current,
+                delta,
+              };
             })}
           />
         </div>
@@ -87,7 +111,9 @@ export default function NetworthPage() {
 
       {summary && rows.length > 0 && (
         <Card>
-          <CardHeader><CardTitle>자산 구성</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle>자산 구성</CardTitle>
+          </CardHeader>
           {/* 비중 띠 */}
           <div className="px-5 pt-4 pb-2">
             <div className="flex h-3 gap-0.5 rounded-full overflow-hidden" role="img" aria-label="자산 구성 비중">
@@ -101,18 +127,27 @@ export default function NetworthPage() {
               const tab = ASSET_TYPE_TAB[r.type];
               const body = (
                 <>
-                  <span className="w-2.5 h-2.5 shrink-0 rounded-full" style={{ background: ASSET_TYPE_COLOR[r.type] }} />
+                  <span
+                    className="w-2.5 h-2.5 shrink-0 rounded-full"
+                    style={{ background: ASSET_TYPE_COLOR[r.type] }}
+                  />
                   <span className="flex-1 min-w-0 flex flex-col leading-snug">
                     <span className="font-medium">{BY_TYPE_NAME[r.type]}</span>
                     <span className="text-[0.75rem] text-muted">{typeSubText(r.b, summary)}</span>
                   </span>
                   <span className="w-11 text-right text-[0.8125rem] text-muted tabular-nums">{r.a?.percent}%</span>
-                  <span className="w-32 max-md:w-auto text-right font-semibold tabular-nums">{won(r.a?.amount ?? 0)}</span>
+                  <span className="w-32 max-md:w-auto text-right font-semibold tabular-nums">
+                    {won(r.a?.amount ?? 0)}
+                  </span>
                 </>
               );
               // 투자 줄은 누를 곳이 없다 — 화살표 자리만 비워 금액 열을 맞춘다
               return tab ? (
-                <Link key={r.type} href={`/transactions?tab=${tab}`} className={`${ROW_CLASS} transition-colors hover:bg-hover`}>
+                <Link
+                  key={r.type}
+                  href={`/transactions?tab=${tab}`}
+                  className={`${ROW_CLASS} transition-colors hover:bg-hover`}
+                >
                   {body}
                   <IconChevronRight className="text-muted" width={16} height={16} />
                 </Link>

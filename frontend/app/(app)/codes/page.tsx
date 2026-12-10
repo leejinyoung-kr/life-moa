@@ -9,20 +9,8 @@
 import { Fragment, useRef, useState, type CSSProperties } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '@/components/ConfirmModal';
-import {
-  DndContext,
-  closestCenter,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  useSortable,
-  verticalListSortingStrategy,
-  arrayMove,
-} from '@dnd-kit/sortable';
+import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { notify } from '@/lib/toast';
 import AppShell from '@/components/AppShell';
@@ -40,23 +28,17 @@ import { api } from '@/lib/api';
 import { useApiQuery } from '@/lib/query';
 import { PageLoading } from '@/components/QueryState';
 
-type Domain =
-  | 'transaction'
-  | 'pay_method'
-  | 'subscription'
-  | 'saving'
-  | 'bank'
-  | 'credential_cat';
+type Domain = 'transaction' | 'pay_method' | 'subscription' | 'saving' | 'bank' | 'credential_cat';
 
 // 자산 유형(asset)은 순자산 계산에 고정돼 어느 화면도 읽지 않아 탭에서 뺐다 — DB 행 · enum 은 남아 있다 (2026-10-20)
 // 예적금 유형은 값이 백엔드 enum 이라 이름 · 순서 · 숨김만 반영된다. 투자 유형은 2026-11 투자 기능을 주식모아로 옮기며 뺐다 (ADR 0011)
 const DOMAINS: { key: Domain; label: string; desc: string }[] = [
-  { key: 'transaction',    label: '가계부 카테고리', desc: '수입/지출 내역의 카테고리' },
-  { key: 'pay_method',     label: '결제수단',        desc: '카드·계좌·간편결제 등 — 가계부 · 구독' },
-  { key: 'subscription',   label: '구독 카테고리',   desc: 'OTT·음악·클라우드 등' },
-  { key: 'saving',         label: '예적금 유형',      desc: '적금·예금·청약 등 — 새 유형 추가는 반영 안 됨' },
-  { key: 'bank',           label: '은행/기관',        desc: '예적금·계좌의 은행/금융기관' },
-  { key: 'credential_cat', label: '계정 카테고리',    desc: '개발·금융·소셜 등' },
+  { key: 'transaction', label: '가계부 카테고리', desc: '수입/지출 내역의 카테고리' },
+  { key: 'pay_method', label: '결제수단', desc: '카드·계좌·간편결제 등 — 가계부 · 구독' },
+  { key: 'subscription', label: '구독 카테고리', desc: 'OTT·음악·클라우드 등' },
+  { key: 'saving', label: '예적금 유형', desc: '적금·예금·청약 등 — 새 유형 추가는 반영 안 됨' },
+  { key: 'bank', label: '은행/기관', desc: '예적금·계좌의 은행/금융기관' },
+  { key: 'credential_cat', label: '계정 카테고리', desc: '개발·금융·소셜 등' },
 ];
 
 interface CodeItem {
@@ -87,9 +69,7 @@ export default function CodesPage() {
   const [editLabel, setEditLabel] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-  );
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const { confirm, confirmElement } = useConfirm();
 
   // 지금 종류 목록을 서버에서 다시 읽는다 (읽는 동안은 지금 목록을 그대로 보여 준다)
@@ -124,7 +104,9 @@ export default function CodesPage() {
     const run = saveChainRef.current.then(async () => {
       try {
         // 하나가 먼저 실패해도 묶음의 나머지 요청이 다 끝난 뒤에 다음 저장으로 넘어간다 — 늦은 요청이 새 순서를 덮지 않게
-        const results = await Promise.allSettled(updates.map((it) => api.patch(`/categories/${it.id}`, { sortOrder: it.sortOrder })));
+        const results = await Promise.allSettled(
+          updates.map((it) => api.patch(`/categories/${it.id}`, { sortOrder: it.sortOrder })),
+        );
         if (results.some((r) => r.status === 'rejected')) notify.error('순서 저장에 실패했습니다.');
         else notify.success('순서가 변경됐습니다.');
       } finally {
@@ -159,7 +141,10 @@ export default function CodesPage() {
       const from = sibs.findIndex((s) => s.id === a.id);
       const to = sibs.findIndex((s) => s.id === o.id);
       const ns = arrayMove(sibs, from, to);
-      newItems = ps.flatMap((p) => [p, ...(p.code === a.parentCode ? ns : items.filter((i) => i.parentCode === p.code))]);
+      newItems = ps.flatMap((p) => [
+        p,
+        ...(p.code === a.parentCode ? ns : items.filter((i) => i.parentCode === p.code)),
+      ]);
     } else {
       return; // 부모 넘나들기·타입 불일치 차단
     }
@@ -188,7 +173,8 @@ export default function CodesPage() {
         parentCode,
       });
       notify.added('항목');
-      setNewCode(''); setNewLabel('');
+      setNewCode('');
+      setNewLabel('');
       load();
     } catch (e) {
       notify.error((e as Error).message.includes('이미') ? '이미 존재하는 코드입니다.' : '추가에 실패했습니다.');
@@ -223,7 +209,7 @@ export default function CodesPage() {
 
   // 삭제
   async function remove(id: number) {
-    if (!await confirm('이 항목을 삭제할까요?', 'danger')) return;
+    if (!(await confirm('이 항목을 삭제할까요?', 'danger'))) return;
     try {
       await api.del(`/categories/${id}`);
       notify.success('삭제됐습니다.');
@@ -235,7 +221,7 @@ export default function CodesPage() {
 
   // 기본값 복원
   async function handleSeed() {
-    if (!await confirm('기본 항목으로 복원할까요? 기존 항목은 유지됩니다.', 'primary', '복원')) return;
+    if (!(await confirm('기본 항목으로 복원할까요? 기존 항목은 유지됩니다.', 'primary', '복원'))) return;
     try {
       await api.post(`/categories/seed?domain=${domain}`, {});
       notify.success('기본값이 복원됐습니다.');
@@ -270,18 +256,22 @@ export default function CodesPage() {
         <CardHeader>
           <div className="flex flex-col min-w-0">
             <CardTitle>{currentDomain.label}</CardTitle>
-            <span className="text-xs text-muted">{currentDomain.desc}{hierDomain ? ' · 대분류 › 소분류' : ''}</span>
+            <span className="text-xs text-muted">
+              {currentDomain.desc}
+              {hierDomain ? ' · 대분류 › 소분류' : ''}
+            </span>
           </div>
-          <Button variant="ghost" size="sm" onClick={handleSeed}><IconRefresh />기본값 복원</Button>
+          <Button variant="ghost" size="sm" onClick={handleSeed}>
+            <IconRefresh />
+            기본값 복원
+          </Button>
         </CardHeader>
 
         {/* 항목 목록 (드래그 가능) */}
         <div>
           {loading && <PageLoading size="sm" />}
 
-          {!loading && items.length === 0 && (
-            <EmptyState message="항목이 없습니다. 추가하거나 기본값을 복원하세요." />
-          )}
+          {!loading && items.length === 0 && <EmptyState message="항목이 없습니다. 추가하거나 기본값을 복원하세요." />}
 
           <div className="max-h-64.5 md:max-h-118.25 overflow-y-auto">
             {/* 가계부: 대분류 → 소분류 그룹(드래그 없음). 그 외 도메인: 드래그 정렬 평면 목록 */}
@@ -293,21 +283,41 @@ export default function CodesPage() {
                     {parentItems.map((p) => (
                       <Fragment key={p.id}>
                         <SortableRow
-                          item={p} level="parent"
-                          editingId={editingId} editLabel={editLabel} onEditLabelChange={setEditLabel}
-                          onEdit={(it) => { setEditingId(it.id); setEditLabel(it.label); }}
-                          onEditSave={() => saveEdit(p.id)} onEditCancel={() => setEditingId(null)}
-                          onToggle={toggleActive} onDelete={remove}
+                          item={p}
+                          level="parent"
+                          editingId={editingId}
+                          editLabel={editLabel}
+                          onEditLabelChange={setEditLabel}
+                          onEdit={(it) => {
+                            setEditingId(it.id);
+                            setEditLabel(it.label);
+                          }}
+                          onEditSave={() => saveEdit(p.id)}
+                          onEditCancel={() => setEditingId(null)}
+                          onToggle={toggleActive}
+                          onDelete={remove}
                         />
                         {/* 같은 대분류 안 소분류끼리 정렬 */}
-                        <SortableContext items={childrenOf(p.code).map((c) => c.id)} strategy={verticalListSortingStrategy}>
+                        <SortableContext
+                          items={childrenOf(p.code).map((c) => c.id)}
+                          strategy={verticalListSortingStrategy}
+                        >
                           {childrenOf(p.code).map((c) => (
                             <SortableRow
-                              key={c.id} item={c} level="child"
-                              editingId={editingId} editLabel={editLabel} onEditLabelChange={setEditLabel}
-                              onEdit={(it) => { setEditingId(it.id); setEditLabel(it.label); }}
-                              onEditSave={() => saveEdit(c.id)} onEditCancel={() => setEditingId(null)}
-                              onToggle={toggleActive} onDelete={remove}
+                              key={c.id}
+                              item={c}
+                              level="child"
+                              editingId={editingId}
+                              editLabel={editLabel}
+                              onEditLabelChange={setEditLabel}
+                              onEdit={(it) => {
+                                setEditingId(it.id);
+                                setEditLabel(it.label);
+                              }}
+                              onEditSave={() => saveEdit(c.id)}
+                              onEditCancel={() => setEditingId(null)}
+                              onToggle={toggleActive}
+                              onDelete={remove}
                             />
                           ))}
                         </SortableContext>
@@ -317,15 +327,8 @@ export default function CodesPage() {
                 </DndContext>
               )
             ) : (
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragEnd={handleDragEnd}
-              >
-                <SortableContext
-                  items={items.map((i) => i.id)}
-                  strategy={verticalListSortingStrategy}
-                >
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
                   {items.map((item) => (
                     <SortableRow
                       key={item.id}
@@ -334,7 +337,10 @@ export default function CodesPage() {
                       editingId={editingId}
                       editLabel={editLabel}
                       onEditLabelChange={setEditLabel}
-                      onEdit={(it) => { setEditingId(it.id); setEditLabel(it.label); }}
+                      onEdit={(it) => {
+                        setEditingId(it.id);
+                        setEditLabel(it.label);
+                      }}
                       onEditSave={() => saveEdit(item.id)}
                       onEditCancel={() => setEditingId(null)}
                       onToggle={toggleActive}
@@ -357,7 +363,11 @@ export default function CodesPage() {
               aria-label="대분류"
             >
               <option value={NEW_PARENT}>+ 새 대분류</option>
-              {parentItems.map((p) => <option key={p.code} value={p.code}>{p.label}</option>)}
+              {parentItems.map((p) => (
+                <option key={p.code} value={p.code}>
+                  {p.label}
+                </option>
+              ))}
             </select>
           )}
           <input
@@ -377,7 +387,10 @@ export default function CodesPage() {
             onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
             aria-label="표시명"
           />
-          <Button className="max-md:w-full" onClick={handleAdd} disabled={saving}><IconPlus />추가</Button>
+          <Button className="max-md:w-full" onClick={handleAdd} disabled={saving}>
+            <IconPlus />
+            추가
+          </Button>
         </div>
         <p className="px-4.5 pb-3 text-xs text-muted">코드는 영문 소문자·숫자·언더바만 사용 (예: public_transport)</p>
       </Card>
@@ -403,13 +416,18 @@ interface SortableRowProps {
 
 // 정렬 가능한 코드 한 줄 — 표시명이 주인공, 코드는 흐리게, 관리는 더보기 메뉴
 function SortableRow({
-  item, level,
-  editingId, editLabel, onEditLabelChange,
-  onEdit, onEditSave, onEditCancel,
-  onToggle, onDelete,
+  item,
+  level,
+  editingId,
+  editLabel,
+  onEditLabelChange,
+  onEdit,
+  onEditSave,
+  onEditCancel,
+  onToggle,
+  onDelete,
 }: SortableRowProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: item.id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
 
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -419,7 +437,11 @@ function SortableRow({
   };
 
   return (
-    <div ref={setNodeRef} style={style} className={`flex items-center gap-2.5 min-h-11 pr-2 border-b border-border-subtle last:border-b-0 bg-background transition-colors hover:bg-hover ${level === 'child' ? 'pl-8' : 'pl-2'}`}>
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`flex items-center gap-2.5 min-h-11 pr-2 border-b border-border-subtle last:border-b-0 bg-background transition-colors hover:bg-hover ${level === 'child' ? 'pl-8' : 'pl-2'}`}
+    >
       <IconButton label="순서 변경" variant="handle" {...attributes} {...listeners}>
         <IconDrag width={14} height={14} />
       </IconButton>
@@ -438,14 +460,26 @@ function SortableRow({
             }}
             autoFocus
           />
-          <Button variant="ghost" size="sm" onClick={onEditSave}>저장</Button>
-          <Button variant="ghost" size="sm" onClick={onEditCancel}>취소</Button>
+          <Button variant="ghost" size="sm" onClick={onEditSave}>
+            저장
+          </Button>
+          <Button variant="ghost" size="sm" onClick={onEditCancel}>
+            취소
+          </Button>
         </div>
       ) : (
         <>
-          <span className={`min-w-0 truncate ${level === 'parent' ? 'font-semibold' : ''} ${item.isActive ? 'text-primary' : 'text-muted line-through'}`}>{item.label}</span>
+          <span
+            className={`min-w-0 truncate ${level === 'parent' ? 'font-semibold' : ''} ${item.isActive ? 'text-primary' : 'text-muted line-through'}`}
+          >
+            {item.label}
+          </span>
           <span className="text-[0.72rem] text-muted truncate shrink-0 max-w-[40%]">{item.code}</span>
-          {!item.isActive && <Badge tone="warning" size="sm">비활성</Badge>}
+          {!item.isActive && (
+            <Badge tone="warning" size="sm">
+              비활성
+            </Badge>
+          )}
           <span className="flex-1" />
           <MoreMenu
             size="lg"

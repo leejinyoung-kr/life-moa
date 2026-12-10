@@ -23,10 +23,7 @@ const TYPE_OPTIONS = ['수입', '지출', '자산이동'];
 const VALIDATION_ROWS = 1000;
 
 // 빈 가계부 양식 xlsx 를 만들어 브라우저 다운로드를 트리거한다.
-export async function downloadTransactionTemplate(
-  categoryLabels: string[],
-  payMethodLabels: string[],
-): Promise<void> {
+export async function downloadTransactionTemplate(categoryLabels: string[], payMethodLabels: string[]): Promise<void> {
   // exceljs(~1.5MB)는 양식 다운로드 시점에만 필요 → 동적 import 로 초기 번들에서 제외
   const { default: ExcelJSRuntime } = await import('exceljs');
   const wb = new ExcelJSRuntime.Workbook();

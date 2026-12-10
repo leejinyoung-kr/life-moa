@@ -32,18 +32,33 @@ import Badge from '@/components/ui/Badge';
 import Toggle from '@/components/ui/Toggle';
 import { Card, CardTitle } from '@/components/ui/Card';
 import { Field, FieldGroup, FormGroup, ModalFooter } from '@/components/ui/Field';
-import { IconRepeat, IconAlertTriangle, IconPlus, IconEdit, IconTrash, IconCalendar, IconCube, IconClock } from '@/components/icons';
+import {
+  IconRepeat,
+  IconAlertTriangle,
+  IconPlus,
+  IconEdit,
+  IconTrash,
+  IconCalendar,
+  IconCube,
+  IconClock,
+} from '@/components/icons';
 import { api } from '@/lib/api';
 import { won, usd, dotDate, daysUntil, localDate, activeWith, type Category } from '@/lib/finance';
 import {
-  CYCLE_LABEL, STATUS_LABEL, SUB_CURRENCY_LABEL,
-  type Subscription, type SubscriptionSummary,
-  type SubscriptionCycle, type SubscriptionStatus,
+  CYCLE_LABEL,
+  STATUS_LABEL,
+  SUB_CURRENCY_LABEL,
+  type Subscription,
+  type SubscriptionSummary,
+  type SubscriptionCycle,
+  type SubscriptionStatus,
 } from '@/lib/subscription';
 
 // 상태 → Badge tone
 const STATUS_TONE: Record<SubscriptionStatus, 'success' | 'warning' | 'neutral'> = {
-  active: 'success', trial: 'warning', paused: 'neutral',
+  active: 'success',
+  trial: 'warning',
+  paused: 'neutral',
 };
 
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
@@ -67,7 +82,10 @@ function daysAgo(lastUsedAt: string | null): number | null {
 
 export default function SubscriptionsPage() {
   // 구독 추가/수정 모달 상태 (편집 대상 포함)
-  const [modal, setModal] = useState<{ open: boolean; mode: 'add' | 'edit'; editing?: Subscription }>({ open: false, mode: 'add' });
+  const [modal, setModal] = useState<{ open: boolean; mode: 'add' | 'edit'; editing?: Subscription }>({
+    open: false,
+    mode: 'add',
+  });
   const [pendingSearch, setPendingSearch] = useState('');
   const [search, setSearch] = useState('');
   const { page, setPage, limit, changeLimit } = usePagination();
@@ -105,7 +123,10 @@ export default function SubscriptionsPage() {
     params.set('limit', String(limit));
     return params.toString();
   }, [search, page, limit]);
-  const subsQuery = useApiQuery<Paginated<Subscription>>(qk.subscriptions.list({ q: search.trim(), page, limit }), `/subscriptions?${listQs}`);
+  const subsQuery = useApiQuery<Paginated<Subscription>>(
+    qk.subscriptions.list({ q: search.trim(), page, limit }),
+    `/subscriptions?${listQs}`,
+  );
   const summaryQuery = useApiQuery<SubscriptionSummary>(['subscriptions', 'summary'], '/subscriptions/summary');
   // 결제 순서 띠 · 안 쓴 구독 수는 페이지와 무관하게 전체가 필요하다 (page 를 안 주면 전체 배열)
   const allQuery = useApiQuery<Subscription[]>(qk.subscriptions.list({ all: true }), '/subscriptions');
@@ -117,7 +138,7 @@ export default function SubscriptionsPage() {
 
   // 구독 해지 = 소프트 삭제 (목록에서 사라진다)
   async function handleCancel(id: number) {
-    if (!await confirm('이 구독을 해지할까요? 목록에서 사라집니다.', 'danger', '해지')) return;
+    if (!(await confirm('이 구독을 해지할까요? 목록에서 사라집니다.', 'danger', '해지'))) return;
     try {
       await api.del(`/subscriptions/${id}`);
       notify.success('구독이 해지됐습니다.');
@@ -148,7 +169,12 @@ export default function SubscriptionsPage() {
       <PageHeader
         title="구독 관리"
         description="정기 결제를 한눈에 — 결제 예정일 · 연 환산을 추적합니다."
-        actions={<Button onClick={() => setModal({ open: true, mode: 'add' })}><IconPlus />구독 추가</Button>}
+        actions={
+          <Button onClick={() => setModal({ open: true, mode: 'add' })}>
+            <IconPlus />
+            구독 추가
+          </Button>
+        }
       />
 
       <ErrorBanner message={error} />
@@ -156,10 +182,38 @@ export default function SubscriptionsPage() {
       {/* 상단 요약 통계 */}
       {summary && (
         <StatStrip>
-          <StatCard icon={<IconRepeat />} tone="red" value={won(summary.monthlyTotal)} valueTone="out" label="월 구독료" change="월 환산 기준" />
-          <StatCard icon={<IconCalendar />} tone="red" value={won(summary.yearlyTotal)} valueTone="out" label="연 환산" change="12개월 기준" />
-          <StatCard icon={<IconCube />} tone="blue" value={`${summary.activeCount}건`} label="활성 구독" change={`체험 ${trialCount}건 포함 · 전체 ${allSubs.length}건`} />
-          <StatCard icon={<IconClock />} tone="green" value={!summary.nextPayment ? '-' : summary.nextPayment.days === 0 ? '오늘' : `${summary.nextPayment.days}일`} label="다음 결제까지" change={summary.nextPayment?.name ?? '예정 없음'} />
+          <StatCard
+            icon={<IconRepeat />}
+            tone="red"
+            value={won(summary.monthlyTotal)}
+            valueTone="out"
+            label="월 구독료"
+            change="월 환산 기준"
+          />
+          <StatCard
+            icon={<IconCalendar />}
+            tone="red"
+            value={won(summary.yearlyTotal)}
+            valueTone="out"
+            label="연 환산"
+            change="12개월 기준"
+          />
+          <StatCard
+            icon={<IconCube />}
+            tone="blue"
+            value={`${summary.activeCount}건`}
+            label="활성 구독"
+            change={`체험 ${trialCount}건 포함 · 전체 ${allSubs.length}건`}
+          />
+          <StatCard
+            icon={<IconClock />}
+            tone="green"
+            value={
+              !summary.nextPayment ? '-' : summary.nextPayment.days === 0 ? '오늘' : `${summary.nextPayment.days}일`
+            }
+            label="다음 결제까지"
+            change={summary.nextPayment?.name ?? '예정 없음'}
+          />
         </StatStrip>
       )}
 
@@ -171,10 +225,15 @@ export default function SubscriptionsPage() {
             <div className="font-semibold text-primary">무료 체험 종료 임박 — {trial.name}</div>
             <div className="text-muted">
               {dotDate(trial.nextPaymentDate)} 부터 {CYCLE_LABEL[trial.cycle]} {won(trial.amount)} 자동 결제됩니다.
-              {(() => { const dd = daysUntil(trial.nextPaymentDate); return dd !== null && dd >= 0 ? ` 해지하려면 ${dd}일 남았습니다.` : ''; })()}
+              {(() => {
+                const dd = daysUntil(trial.nextPaymentDate);
+                return dd !== null && dd >= 0 ? ` 해지하려면 ${dd}일 남았습니다.` : '';
+              })()}
             </div>
           </div>
-          <Button variant="ghost" size="sm" onClick={() => handleCancel(trial.id)}>지금 해지</Button>
+          <Button variant="ghost" size="sm" onClick={() => handleCancel(trial.id)}>
+            지금 해지
+          </Button>
         </div>
       )}
 
@@ -182,7 +241,9 @@ export default function SubscriptionsPage() {
       <section className="flex flex-col gap-2.5 mb-7">
         <div className="flex items-baseline justify-between gap-3">
           <CardTitle>{Number(today.slice(5, 7))}월 결제 순서</CardTitle>
-          <span className="text-[0.75rem] text-muted">오늘 {Number(today.slice(5, 7))}.{Number(today.slice(8, 10))} 이후</span>
+          <span className="text-[0.75rem] text-muted">
+            오늘 {Number(today.slice(5, 7))}.{Number(today.slice(8, 10))} 이후
+          </span>
         </div>
         {payStrip.length === 0 ? (
           <EmptyState size="sm" message="이번 달 남은 결제가 없습니다." />
@@ -192,10 +253,15 @@ export default function SubscriptionsPage() {
               const dd = daysUntil(s.nextPaymentDate);
               const soon = s.status === 'trial' || (dd !== null && dd <= SOON_DAYS);
               return (
-                <div key={s.id} className="flex-[1_0_108px] flex flex-col gap-0.5 px-3.5 py-3 border-l border-border-subtle first:border-l-0">
+                <div
+                  key={s.id}
+                  className="flex-[1_0_108px] flex flex-col gap-0.5 px-3.5 py-3 border-l border-border-subtle first:border-l-0"
+                >
                   <span className="text-[1.25rem] font-bold leading-tight tabular-nums">
                     {Number(s.nextPaymentDate.slice(8, 10))}
-                    <span className="text-[0.72rem] font-normal text-muted ml-1">{WEEKDAY[new Date(`${s.nextPaymentDate}T00:00:00`).getDay()]}</span>
+                    <span className="text-[0.72rem] font-normal text-muted ml-1">
+                      {WEEKDAY[new Date(`${s.nextPaymentDate}T00:00:00`).getDay()]}
+                    </span>
                   </span>
                   <span className="text-[0.8125rem] truncate">{s.name}</span>
                   <span className="text-[0.78rem] tabular-nums text-danger">−{amountText(s)}</span>
@@ -213,16 +279,32 @@ export default function SubscriptionsPage() {
       <FilterPanel className="mb-2">
         <div className="flex flex-col gap-2 md:flex-row md:items-center">
           <div className="flex gap-2 flex-1">
-            <SearchInput label="구독 검색" className="flex-1 min-w-0" placeholder="서비스명, 카테고리 검색" value={pendingSearch} onChange={(e) => setPendingSearch(e.target.value)} onEnter={handleSearch} />
+            <SearchInput
+              label="구독 검색"
+              className="flex-1 min-w-0"
+              placeholder="서비스명, 카테고리 검색"
+              value={pendingSearch}
+              onChange={(e) => setPendingSearch(e.target.value)}
+              onEnter={handleSearch}
+            />
             <Button onClick={handleSearch}>조회</Button>
           </div>
-          <Button variant="ghost" className="w-full md:w-auto" onClick={handleReset}>초기화</Button>
+          <Button variant="ghost" className="w-full md:w-auto" onClick={handleReset}>
+            초기화
+          </Button>
         </div>
       </FilterPanel>
       {/* 총건 + 안 쓴 구독 + 페이지 크기 */}
       <ListToolbar
         total={total}
-        summary={staleCount > 0 && <span className="text-warning flex items-center gap-1.5"><IconClock width={13} height={13} />{STALE_DAYS}일 넘게 안 쓴 구독 {staleCount}건</span>}
+        summary={
+          staleCount > 0 && (
+            <span className="text-warning flex items-center gap-1.5">
+              <IconClock width={13} height={13} />
+              {STALE_DAYS}일 넘게 안 쓴 구독 {staleCount}건
+            </span>
+          )
+        }
       >
         <LimitSelect limit={limit} onLimitChange={changeLimit} />
       </ListToolbar>
@@ -250,25 +332,42 @@ export default function SubscriptionsPage() {
                 const ago = daysAgo(sub.lastUsedAt);
                 const stale = ago !== null && ago > STALE_DAYS;
                 return (
-                  <tr key={sub.id} className="cursor-pointer" onClick={() => setModal({ open: true, mode: 'edit', editing: sub })}>
+                  <tr
+                    key={sub.id}
+                    className="cursor-pointer"
+                    onClick={() => setModal({ open: true, mode: 'edit', editing: sub })}
+                  >
                     <td>
                       <div className="flex flex-col leading-snug">
                         <span>{sub.name}</span>
                         <span className="text-[0.75rem] text-muted">
                           {catLabel[sub.category] ?? sub.category}
-                          {sub.payMethod && <span className="xl:hidden"> · {payLabel[sub.payMethod] ?? sub.payMethod}</span>}
+                          {sub.payMethod && (
+                            <span className="xl:hidden"> · {payLabel[sub.payMethod] ?? sub.payMethod}</span>
+                          )}
                         </span>
                       </div>
                     </td>
-                    <td className="whitespace-nowrap"><Badge tone={STATUS_TONE[sub.status]}>{STATUS_LABEL[sub.status]}</Badge></td>
-                    <td className="td-mono td-right">{amountText(sub)}<span className="text-[0.72rem] text-muted">/{CYCLE_LABEL[sub.cycle]}</span></td>
+                    <td className="whitespace-nowrap">
+                      <Badge tone={STATUS_TONE[sub.status]}>{STATUS_LABEL[sub.status]}</Badge>
+                    </td>
+                    <td className="td-mono td-right">
+                      {amountText(sub)}
+                      <span className="text-[0.72rem] text-muted">/{CYCLE_LABEL[sub.cycle]}</span>
+                    </td>
                     <td className="td-mono">
                       {dotDate(sub.nextPaymentDate)}
-                      {dd !== null && dd >= 0 && <span className={`text-[0.75rem] ml-1 ${dd <= SOON_DAYS ? 'text-warning' : 'text-muted'}`}>D-{dd}</span>}
+                      {dd !== null && dd >= 0 && (
+                        <span className={`text-[0.75rem] ml-1 ${dd <= SOON_DAYS ? 'text-warning' : 'text-muted'}`}>
+                          D-{dd}
+                        </span>
+                      )}
                     </td>
                     <td className="td-muted max-xl:hidden">{payLabel[sub.payMethod] ?? sub.payMethod}</td>
                     <td className={`td-mono ${stale ? 'text-warning' : 'td-muted'}`}>
-                      {ago === null ? '-' : (
+                      {ago === null ? (
+                        '-'
+                      ) : (
                         <span className="flex items-center gap-1.5">
                           {stale && <IconClock width={13} height={13} />}
                           {ago === 0 ? '오늘' : ago > STALE_DAYS ? `${ago}일 전` : dotDate(sub.lastUsedAt ?? '')}
@@ -277,8 +376,25 @@ export default function SubscriptionsPage() {
                     </td>
                     <td>
                       <div className="flex justify-end gap-0.5">
-                        <IconButton label="수정" onClick={(e) => { e.stopPropagation(); setModal({ open: true, mode: 'edit', editing: sub }); }}><IconEdit /></IconButton>
-                        <IconButton label="해지" variant="danger" onClick={(e) => { e.stopPropagation(); handleCancel(sub.id); }}><IconTrash /></IconButton>
+                        <IconButton
+                          label="수정"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setModal({ open: true, mode: 'edit', editing: sub });
+                          }}
+                        >
+                          <IconEdit />
+                        </IconButton>
+                        <IconButton
+                          label="해지"
+                          variant="danger"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCancel(sub.id);
+                          }}
+                        >
+                          <IconTrash />
+                        </IconButton>
                       </div>
                     </td>
                   </tr>
@@ -287,7 +403,6 @@ export default function SubscriptionsPage() {
             </tbody>
           </table>
         </div>
-
       </Card>
       {/* 휴대폰: 카드 */}
       <MobileCardList empty={subs.length === 0 && '등록된 구독이 없습니다.'}>
@@ -300,19 +415,32 @@ export default function SubscriptionsPage() {
               key={sub.id}
               title={sub.name}
               sub={catLabel[sub.category] ?? sub.category}
-              aside={<>
-                <span className="text-[0.95rem] font-semibold tabular-nums">{amountText(sub)}<span className="text-[0.72rem] font-normal text-muted">/{CYCLE_LABEL[sub.cycle]}</span></span>
-                <Badge tone={STATUS_TONE[sub.status]}>{STATUS_LABEL[sub.status]}</Badge>
-              </>}
+              aside={
+                <>
+                  <span className="text-[0.95rem] font-semibold tabular-nums">
+                    {amountText(sub)}
+                    <span className="text-[0.72rem] font-normal text-muted">/{CYCLE_LABEL[sub.cycle]}</span>
+                  </span>
+                  <Badge tone={STATUS_TONE[sub.status]}>{STATUS_LABEL[sub.status]}</Badge>
+                </>
+              }
               fields={[
                 {
                   label: '다음 결제',
-                  value: <>{dotDate(sub.nextPaymentDate)}{dd !== null && dd >= 0 && <span className={`ml-1.5 ${dd <= SOON_DAYS ? 'text-warning' : 'text-muted'}`}>D-{dd}</span>}</>,
+                  value: (
+                    <>
+                      {dotDate(sub.nextPaymentDate)}
+                      {dd !== null && dd >= 0 && (
+                        <span className={`ml-1.5 ${dd <= SOON_DAYS ? 'text-warning' : 'text-muted'}`}>D-{dd}</span>
+                      )}
+                    </>
+                  ),
                 },
                 { label: '결제수단', value: payLabel[sub.payMethod] ?? sub.payMethod },
                 {
                   label: '마지막 사용',
-                  value: ago === null ? null : ago === 0 ? '오늘' : stale ? `${ago}일 전` : dotDate(sub.lastUsedAt ?? ''),
+                  value:
+                    ago === null ? null : ago === 0 ? '오늘' : stale ? `${ago}일 전` : dotDate(sub.lastUsedAt ?? ''),
                   tone: stale ? 'warning' : undefined,
                 },
               ]}
@@ -334,14 +462,29 @@ export default function SubscriptionsPage() {
         subCats={subCats}
         payCats={payCats}
         onClose={() => setModal((s) => ({ ...s, open: false }))}
-        onSaved={() => { setModal((s) => ({ ...s, open: false })); bump(); }}
+        onSaved={() => {
+          setModal((s) => ({ ...s, open: false }));
+          bump();
+        }}
       />
     </AppShell>
   );
 }
 
 // 구독 추가·수정 모달
-function SubscriptionModal({ state, subCats, payCats, onClose, onSaved }: { state: { open: boolean; mode: 'add' | 'edit'; editing?: Subscription }; subCats: Category[]; payCats: Category[]; onClose: () => void; onSaved: () => void }) {
+function SubscriptionModal({
+  state,
+  subCats,
+  payCats,
+  onClose,
+  onSaved,
+}: {
+  state: { open: boolean; mode: 'add' | 'edit'; editing?: Subscription };
+  subCats: Category[];
+  payCats: Category[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const e = state.editing;
   // 카테고리 · 결제수단 선택지 — 사용 중인 것 + 기존 값(비활성이어도)
   const catOptions = useMemo(() => activeWith(subCats, e?.category), [subCats, e]);
@@ -396,10 +539,18 @@ function SubscriptionModal({ state, subCats, payCats, onClose, onSaved }: { stat
     setSaving(true);
     try {
       const payload = {
-        name, category: chosenCategory, amount: Number(amount), currency, cycle, status,
-        nextPaymentDate, payMethod: chosenPay, autoLedger,
+        name,
+        category: chosenCategory,
+        amount: Number(amount),
+        currency,
+        cycle,
+        status,
+        nextPaymentDate,
+        payMethod: chosenPay,
+        autoLedger,
         // 비운 날짜는 null 로 보내야 서버가 지운다(undefined 는 「그대로」)
-        lastUsedAt: lastUsedAt || null, memo: state.mode === 'edit' ? memo : memo || undefined,
+        lastUsedAt: lastUsedAt || null,
+        memo: state.mode === 'edit' ? memo : memo || undefined,
       };
       if (state.mode === 'edit' && e) await api.put(`/subscriptions/${e.id}`, payload);
       else await api.post('/subscriptions', payload);
@@ -422,13 +573,33 @@ function SubscriptionModal({ state, subCats, payCats, onClose, onSaved }: { stat
       <FormGroup no={1} title="무엇을" first>
         <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
           <Field label="서비스명" required error={errors.name}>
-            <input type="text" className="input" placeholder="예: 넷플릭스" value={name} onChange={(ev) => { setName(ev.target.value); clearError('name'); }} />
+            <input
+              type="text"
+              className="input"
+              placeholder="예: 넷플릭스"
+              value={name}
+              onChange={(ev) => {
+                setName(ev.target.value);
+                clearError('name');
+              }}
+            />
           </Field>
           <Field label="카테고리">
-            <select className="input" aria-label="카테고리" value={chosenCategory} onChange={(ev) => setCategory(ev.target.value)}>
+            <select
+              className="input"
+              aria-label="카테고리"
+              value={chosenCategory}
+              onChange={(ev) => setCategory(ev.target.value)}
+            >
               {/* 코드 관리에서 지운 값이면 그대로 노출 */}
-              {chosenCategory && !catOptions.some((c) => c.code === chosenCategory) && <option value={chosenCategory}>{chosenCategory}</option>}
-              {catOptions.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+              {chosenCategory && !catOptions.some((c) => c.code === chosenCategory) && (
+                <option value={chosenCategory}>{chosenCategory}</option>
+              )}
+              {catOptions.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.label}
+                </option>
+              ))}
             </select>
           </Field>
         </div>
@@ -451,17 +622,47 @@ function SubscriptionModal({ state, subCats, payCats, onClose, onSaved }: { stat
         <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
           <Field label="금액" required error={errors.amount}>
             <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-1.5">
-              <input type="number" className="input text-right" placeholder="0" aria-label="금액" value={amount} onChange={(ev) => { setAmount(ev.target.value); clearError('amount'); }} />
-              <select className="input" aria-label="통화" value={currency} onChange={(ev) => setCurrency(ev.target.value as 'KRW' | 'USD')}>
-                {(Object.keys(SUB_CURRENCY_LABEL) as ('KRW' | 'USD')[]).map((c) => <option key={c} value={c}>{SUB_CURRENCY_LABEL[c]}</option>)}
+              <input
+                type="number"
+                className="input text-right"
+                placeholder="0"
+                aria-label="금액"
+                value={amount}
+                onChange={(ev) => {
+                  setAmount(ev.target.value);
+                  clearError('amount');
+                }}
+              />
+              <select
+                className="input"
+                aria-label="통화"
+                value={currency}
+                onChange={(ev) => setCurrency(ev.target.value as 'KRW' | 'USD')}
+              >
+                {(Object.keys(SUB_CURRENCY_LABEL) as ('KRW' | 'USD')[]).map((c) => (
+                  <option key={c} value={c}>
+                    {SUB_CURRENCY_LABEL[c]}
+                  </option>
+                ))}
               </select>
             </div>
           </Field>
           <Field label="결제수단">
-            <select className="input" aria-label="결제수단" value={chosenPay} onChange={(ev) => setPayMethod(ev.target.value)}>
+            <select
+              className="input"
+              aria-label="결제수단"
+              value={chosenPay}
+              onChange={(ev) => setPayMethod(ev.target.value)}
+            >
               {/* 코드 관리에 없는 값(지운 코드 · 바꾸기 전 이름)이면 그대로 노출 */}
-              {chosenPay && !payOptions.some((m) => m.code === chosenPay) && <option value={chosenPay}>{chosenPay}</option>}
-              {payOptions.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
+              {chosenPay && !payOptions.some((m) => m.code === chosenPay) && (
+                <option value={chosenPay}>{chosenPay}</option>
+              )}
+              {payOptions.map((m) => (
+                <option key={m.code} value={m.code}>
+                  {m.label}
+                </option>
+              ))}
             </select>
           </Field>
           <FieldGroup label="주기" required>
@@ -479,13 +680,34 @@ function SubscriptionModal({ state, subCats, payCats, onClose, onSaved }: { stat
             />
           </FieldGroup>
           <Field label="다음 결제일" required error={errors.nextPaymentDate}>
-            <input type="date" className="input" aria-label="다음 결제일" value={nextPaymentDate} onChange={(ev) => { setNextPaymentDate(ev.target.value); clearError('nextPaymentDate'); }} />
+            <input
+              type="date"
+              className="input"
+              aria-label="다음 결제일"
+              value={nextPaymentDate}
+              onChange={(ev) => {
+                setNextPaymentDate(ev.target.value);
+                clearError('nextPaymentDate');
+              }}
+            />
           </Field>
           <Field label="마지막 사용일 (선택)">
-            <input type="date" className="input" aria-label="마지막 사용일" value={lastUsedAt} onChange={(ev) => setLastUsedAt(ev.target.value)} />
+            <input
+              type="date"
+              className="input"
+              aria-label="마지막 사용일"
+              value={lastUsedAt}
+              onChange={(ev) => setLastUsedAt(ev.target.value)}
+            />
           </Field>
           <Field label="메모 (선택)">
-            <input type="text" className="input" placeholder="추가 정보" value={memo} onChange={(ev) => setMemo(ev.target.value)} />
+            <input
+              type="text"
+              className="input"
+              placeholder="추가 정보"
+              value={memo}
+              onChange={(ev) => setMemo(ev.target.value)}
+            />
           </Field>
         </div>
       </FormGroup>

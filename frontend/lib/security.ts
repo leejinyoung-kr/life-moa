@@ -4,8 +4,17 @@
  */
 import type { ComponentType, SVGProps } from 'react';
 import {
-  IconMonitor, IconPhone, IconKey, IconShieldCheck, IconDoc, IconUnlock, IconLock, IconLogout, IconDownload,
-  IconRefresh, IconAlertTriangle,
+  IconMonitor,
+  IconPhone,
+  IconKey,
+  IconShieldCheck,
+  IconDoc,
+  IconUnlock,
+  IconLock,
+  IconLogout,
+  IconDownload,
+  IconRefresh,
+  IconAlertTriangle,
 } from '@/components/icons';
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
@@ -25,9 +34,16 @@ export interface LoginSession {
 
 // 접근 감사 로그 동작 (백엔드 enum AccessAction 과 같다)
 export type AccessAction =
-  | 'cred_reveal' | 'cred_totp' | 'cred_backup' | 'backup_codes_generate'
-  | 'vault_unlock' | 'vault_disable' | 'session_revoke' | 'data_export'
-  | 'refresh_grace' | 'refresh_reuse';
+  | 'cred_reveal'
+  | 'cred_totp'
+  | 'cred_backup'
+  | 'backup_codes_generate'
+  | 'vault_unlock'
+  | 'vault_disable'
+  | 'session_revoke'
+  | 'data_export'
+  | 'refresh_grace'
+  | 'refresh_reuse';
 
 export interface AccessLogEntry {
   id: number;

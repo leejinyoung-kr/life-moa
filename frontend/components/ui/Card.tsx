@@ -31,7 +31,12 @@ export function Card({
   children,
   tone,
   ...rest
-}: Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> & { clip?: boolean; hover?: CardHover; onClick?: () => void; tone?: CardTone }) {
+}: Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> & {
+  clip?: boolean;
+  hover?: CardHover;
+  onClick?: () => void;
+  tone?: CardTone;
+}) {
   const h = hover ?? (onClick ? 'accent' : undefined);
   const cls = [
     'border rounded-panel bg-background shadow-card',
@@ -40,7 +45,9 @@ export function Card({
     onClick ? 'cursor-pointer' : '',
     h ? HOVER[h] : '',
     className,
-  ].filter(Boolean).join(' ');
+  ]
+    .filter(Boolean)
+    .join(' ');
   return (
     <div className={cls} onClick={onClick} {...(onClick ? clickable(onClick) : {})} {...rest}>
       {children}
@@ -50,18 +57,32 @@ export function Card({
 
 export function CardHeader({ className = '', children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={`flex items-center justify-between gap-3 px-[18px] py-3.5 border-b border-border-subtle ${className}`}>
+    <div
+      className={`flex items-center justify-between gap-3 px-[18px] py-3.5 border-b border-border-subtle ${className}`}
+    >
       {children}
     </div>
   );
 }
 
 export function CardTitle({ children }: { children: ReactNode }) {
-  return <span className="text-[1.0625rem] font-bold leading-tight text-primary flex items-center gap-2">{children}</span>;
+  return (
+    <span className="text-[1.0625rem] font-bold leading-tight text-primary flex items-center gap-2">{children}</span>
+  );
 }
 
 // padding 기본 20px. compact=상단 8px, flush=0
-export function CardBody({ compact, flush, className = '', children }: { compact?: boolean; flush?: boolean; className?: string; children: ReactNode }) {
+export function CardBody({
+  compact,
+  flush,
+  className = '',
+  children,
+}: {
+  compact?: boolean;
+  flush?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
   const pad = flush ? 'p-0' : compact ? 'px-5 pb-5 pt-2' : 'p-5';
   return <div className={`${pad} ${className}`}>{children}</div>;
 }

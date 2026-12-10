@@ -19,7 +19,9 @@ export default function PageHeader({
 }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 mb-7">
-      <h1 className={`text-[1.75rem] max-md:text-[1.5rem] font-bold tracking-[-0.02em] leading-[1.2] text-primary${icon ? ' flex items-center gap-2.5 [&_svg]:text-accent' : ''}`}>
+      <h1
+        className={`text-[1.75rem] max-md:text-[1.5rem] font-bold tracking-[-0.02em] leading-[1.2] text-primary${icon ? ' flex items-center gap-2.5 [&_svg]:text-accent' : ''}`}
+      >
         {icon}
         {title}
       </h1>

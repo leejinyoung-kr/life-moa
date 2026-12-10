@@ -59,7 +59,10 @@ export function useApiMutation<TData, TVars = void>(
 export function useInvalidate() {
   const qc = useQueryClient();
   return (...keys: QueryKey[]) => {
-    if (keys.length === 0) { qc.invalidateQueries(); return; }
+    if (keys.length === 0) {
+      qc.invalidateQueries();
+      return;
+    }
     keys.forEach((k) => qc.invalidateQueries({ queryKey: k }));
   };
 }

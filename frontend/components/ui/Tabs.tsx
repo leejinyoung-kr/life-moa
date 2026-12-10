@@ -13,7 +13,8 @@ type Size = 'sm' | 'md';
 const LIST: Record<Variant, string> = {
   // overflow-y-hidden — 탭의 -mb-px 때문에 휴대폰에서 세로 스크롤바가 생기던 것(시안 점검 §3-6)
   underline: 'flex gap-6 border-b border-border overflow-x-auto overflow-y-hidden scrollbar-none max-md:gap-4',
-  vertical: 'border border-border rounded-ui p-2 flex flex-col gap-0.5 max-md:flex-row max-md:flex-nowrap max-md:overflow-x-auto max-md:scrollbar-none',
+  vertical:
+    'border border-border rounded-ui p-2 flex flex-col gap-0.5 max-md:flex-row max-md:flex-nowrap max-md:overflow-x-auto max-md:scrollbar-none',
 };
 
 const TAB_BASE = 'cursor-pointer transition-all whitespace-nowrap shrink-0';
@@ -71,7 +72,8 @@ export default function Tabs<T extends string>({
             className={`${TAB_BASE} ${cls.base} ${active ? cls.on : cls.off}`}
             onClick={() => onChange(it.value)}
           >
-            {it.icon}{it.label}
+            {it.icon}
+            {it.label}
           </button>
         );
       })}

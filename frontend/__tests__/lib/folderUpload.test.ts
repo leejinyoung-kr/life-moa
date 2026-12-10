@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { countFolders, fromDroppedEntries, isSystemFile, MAX_UPLOAD_BYTES, relDirOf, splitUploadable } from '../../lib/folderUpload';
+import {
+  countFolders,
+  fromDroppedEntries,
+  isSystemFile,
+  MAX_UPLOAD_BYTES,
+  relDirOf,
+  splitUploadable,
+} from '../../lib/folderUpload';
 
 // 크기만 흉내 낸 File (size 는 읽기 전용이라 정의해서 바꾼다)
 function file(name: string, size = 10): File {
@@ -31,17 +38,35 @@ describe('folderUpload', () => {
   });
 
   it('countFolders 는 중간 폴더까지 센다', () => {
-    expect(countFolders([{ file: file('a'), dir: '보험/2026' }, { file: file('b'), dir: '보험' }, { file: file('c'), dir: '' }])).toBe(2);
+    expect(
+      countFolders([
+        { file: file('a'), dir: '보험/2026' },
+        { file: file('b'), dir: '보험' },
+        { file: file('c'), dir: '' },
+      ]),
+    ).toBe(2);
   });
 
   it('fromDroppedEntries 는 폴더 안쪽까지 내려가며 상대 경로를 붙인다', async () => {
     // 가짜 FileSystemEntry — 폴더 "보험"(a.pdf, 하위 "2026"(b.pdf)) + 낱개 c.txt
-    const fileEntry = (name: string) => ({ isFile: true, isDirectory: false, name, file: (ok: (f: File) => void) => ok(file(name)) });
+    const fileEntry = (name: string) => ({
+      isFile: true,
+      isDirectory: false,
+      name,
+      file: (ok: (f: File) => void) => ok(file(name)),
+    });
     const dirEntry = (name: string, children: unknown[]) => ({
-      isFile: false, isDirectory: true, name,
+      isFile: false,
+      isDirectory: true,
+      name,
       createReader: () => {
         let done = false;
-        return { readEntries: (ok: (e: unknown[]) => void) => { ok(done ? [] : children); done = true; } };
+        return {
+          readEntries: (ok: (e: unknown[]) => void) => {
+            ok(done ? [] : children);
+            done = true;
+          },
+        };
       },
     });
     const tree = [dirEntry('보험', [fileEntry('a.pdf'), dirEntry('2026', [fileEntry('b.pdf')])]), fileEntry('c.txt')];

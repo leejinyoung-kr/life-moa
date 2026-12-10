@@ -88,7 +88,10 @@ export default function CredentialsPage() {
     if (typeof window === 'undefined') return;
     const focusId = Number(new URLSearchParams(window.location.search).get('focus'));
     if (!focusId) return;
-    api.get<Credential>(`/credentials/${focusId}`).then(setDetail).catch(() => {});
+    api
+      .get<Credential>(`/credentials/${focusId}`)
+      .then(setDetail)
+      .catch(() => {});
     // 한 번 열고 쿼리 제거 (재오픈 방지)
     window.history.replaceState(null, '', '/credentials');
   }, []);
@@ -99,7 +102,7 @@ export default function CredentialsPage() {
 
   // 계정 삭제
   async function handleRemove(c: Credential) {
-    if (!await confirm(`'${c.name}' 계정을 삭제할까요?`, 'danger')) return;
+    if (!(await confirm(`'${c.name}' 계정을 삭제할까요?`, 'danger'))) return;
     try {
       await api.del(`/credentials/${c.id}`);
       notify.deleted('계정');
@@ -113,7 +116,7 @@ export default function CredentialsPage() {
 
   async function handleRemoveSelected() {
     if (selected.size === 0) return;
-    if (!await confirm(`선택한 ${selected.size}건을 삭제할까요?`, 'danger')) return;
+    if (!(await confirm(`선택한 ${selected.size}건을 삭제할까요?`, 'danger'))) return;
     try {
       await api.del('/credentials/bulk', { ids: [...selected] });
       notify.deleted(`${selected.size}건`);
@@ -126,8 +129,12 @@ export default function CredentialsPage() {
 
   // 엑셀 양식 다운로드
   async function handleDownloadTemplate() {
-    try { await apiDownload('/credentials/template', '계정양식.xlsx'); notify.excelDownloaded(); }
-    catch { notify.error('양식 다운로드에 실패했습니다.'); }
+    try {
+      await apiDownload('/credentials/template', '계정양식.xlsx');
+      notify.excelDownloaded();
+    } catch {
+      notify.error('양식 다운로드에 실패했습니다.');
+    }
   }
 
   // 계정 데이터 엑셀 다운로드 준비 — 비밀번호가 평문으로 포함되므로 낱말을 입력받는 확인 창을 띄운다
@@ -172,7 +179,12 @@ export default function CredentialsPage() {
       <PageHeader
         title="계정 보관함"
         description="비밀번호와 2FA 시크릿은 AES-256-GCM 으로 암호화되어 있고, 열 때마다 기록됩니다. 행을 누르면 상세 정보를 봅니다."
-        actions={<Button onClick={() => setEdit({ open: true, mode: 'add', editing: null })}><IconPlus />계정 추가</Button>}
+        actions={
+          <Button onClick={() => setEdit({ open: true, mode: 'add', editing: null })}>
+            <IconPlus />
+            계정 추가
+          </Button>
+        }
       />
 
       <VaultStrip />
@@ -181,11 +193,27 @@ export default function CredentialsPage() {
 
       <FilterPanel className="mb-3">
         <div className="flex gap-2 items-center">
-          <select className="input w-24 shrink-0 md:w-auto md:min-w-40" value={pendingCategory} onChange={(e) => setPendingCategory(e.target.value)} aria-label="카테고리 필터">
-            {['전체', ...categories].map((c) => <option key={c}>{c}</option>)}
+          <select
+            className="input w-24 shrink-0 md:w-auto md:min-w-40"
+            value={pendingCategory}
+            onChange={(e) => setPendingCategory(e.target.value)}
+            aria-label="카테고리 필터"
+          >
+            {['전체', ...categories].map((c) => (
+              <option key={c}>{c}</option>
+            ))}
           </select>
-          <SearchInput label="계정 검색" className="flex-1 min-w-0" placeholder="서비스·아이디·URL" value={pendingQuery} onChange={(e) => setPendingQuery(e.target.value)} onEnter={handleSearch} />
-          <Button className="shrink-0" onClick={handleSearch}>조회</Button>
+          <SearchInput
+            label="계정 검색"
+            className="flex-1 min-w-0"
+            placeholder="서비스·아이디·URL"
+            value={pendingQuery}
+            onChange={(e) => setPendingQuery(e.target.value)}
+            onEnter={handleSearch}
+          />
+          <Button className="shrink-0" onClick={handleSearch}>
+            조회
+          </Button>
         </div>
       </FilterPanel>
 
@@ -193,7 +221,9 @@ export default function CredentialsPage() {
       {no2fa > 0 && (
         <div className="flex items-center gap-2.5 px-4 py-3 mb-3 bg-warning-dim border border-warning/20 rounded-ui text-[0.82rem] [&_svg]:w-4 [&_svg]:h-4">
           <IconAlertTriangle className="text-warning shrink-0" />
-          <span className="flex-1 text-secondary">2FA 미설정 계정이 <strong>{no2fa}개</strong> 있습니다. 2단계 인증 설정을 권장합니다.</span>
+          <span className="flex-1 text-secondary">
+            2FA 미설정 계정이 <strong>{no2fa}개</strong> 있습니다. 2단계 인증 설정을 권장합니다.
+          </span>
         </div>
       )}
 
@@ -201,9 +231,17 @@ export default function CredentialsPage() {
       <ListToolbar
         total={total}
         unit="개"
-        tools={<ExcelToolbar onDownloadTemplate={handleDownloadTemplate} onUpload={handleUploadExcel} onDownloadData={handleDownloadDataAsk} />}
+        tools={
+          <ExcelToolbar
+            onDownloadTemplate={handleDownloadTemplate}
+            onUpload={handleUploadExcel}
+            onDownloadData={handleDownloadDataAsk}
+          />
+        }
       >
-        <Button variant="danger" size="sm" disabled={selected.size === 0} onClick={handleRemoveSelected}>선택삭제</Button>
+        <Button variant="danger" size="sm" disabled={selected.size === 0} onClick={handleRemoveSelected}>
+          선택삭제
+        </Button>
         <LimitSelect limit={limit} onLimitChange={changeLimit} />
       </ListToolbar>
 
@@ -212,16 +250,38 @@ export default function CredentialsPage() {
         <table>
           <thead>
             <tr>
-              <th className="th-left w-10"><input type="checkbox" className="checkbox" checked={allChecked} onChange={toggleAll} aria-label="전체선택" /></th>
-              <th className="th-left">서비스</th><th className="th-left">카테고리</th><th className="th-left">아이디</th><th className="th-left">2FA</th><th className="th-left">수정일</th>
-              <th className="th-right"><span className="sr-only">관리</span></th>
+              <th className="th-left w-10">
+                <input
+                  type="checkbox"
+                  className="checkbox"
+                  checked={allChecked}
+                  onChange={toggleAll}
+                  aria-label="전체선택"
+                />
+              </th>
+              <th className="th-left">서비스</th>
+              <th className="th-left">카테고리</th>
+              <th className="th-left">아이디</th>
+              <th className="th-left">2FA</th>
+              <th className="th-left">수정일</th>
+              <th className="th-right">
+                <span className="sr-only">관리</span>
+              </th>
             </tr>
           </thead>
           <tbody>
             {paged.length === 0 && <TableEmptyRow colSpan={7} message="저장된 계정이 없습니다." />}
             {paged.map((c) => (
               <tr key={c.id} className="cursor-pointer" onClick={() => setDetail(c)}>
-                <td onClick={(e) => e.stopPropagation()}><input type="checkbox" className="checkbox" checked={selected.has(c.id)} onChange={() => toggle(c.id)} aria-label="선택" /></td>
+                <td onClick={(e) => e.stopPropagation()}>
+                  <input
+                    type="checkbox"
+                    className="checkbox"
+                    checked={selected.has(c.id)}
+                    onChange={() => toggle(c.id)}
+                    aria-label="선택"
+                  />
+                </td>
                 <td>
                   <div className="flex items-center gap-2.5 min-w-0">
                     <ServiceTile name={c.name} />
@@ -233,14 +293,22 @@ export default function CredentialsPage() {
                 </td>
                 <td className="text-muted">{c.category}</td>
                 <td className="td-mono">{c.username}</td>
-                <td className="whitespace-nowrap"><TwoFaMark on={c.has2fa} /></td>
+                <td className="whitespace-nowrap">
+                  <TwoFaMark on={c.has2fa} />
+                </td>
                 <td className="td-mono text-muted">{fmtCredDate(c.updatedAt)}</td>
                 <td onClick={(e) => e.stopPropagation()}>
                   {/* 가계부 줄처럼 복사 · 수정 · 삭제를 바로 보인다 */}
                   <div className="flex justify-end">
-                    <IconButton label="아이디 복사" onClick={() => copyToClipboard(c.username)}><IconCopy /></IconButton>
-                    <IconButton label="수정" onClick={() => openEdit(c)}><IconEdit /></IconButton>
-                    <IconButton label="삭제" variant="danger" onClick={() => handleRemove(c)}><IconTrash /></IconButton>
+                    <IconButton label="아이디 복사" onClick={() => copyToClipboard(c.username)}>
+                      <IconCopy />
+                    </IconButton>
+                    <IconButton label="수정" onClick={() => openEdit(c)}>
+                      <IconEdit />
+                    </IconButton>
+                    <IconButton label="삭제" variant="danger" onClick={() => handleRemove(c)}>
+                      <IconTrash />
+                    </IconButton>
                   </div>
                 </td>
               </tr>
@@ -249,7 +317,10 @@ export default function CredentialsPage() {
         </table>
       </div>
 
-      <MobileCardList empty={paged.length === 0 && '저장된 계정이 없습니다.'} selection={{ all: allChecked, count: selected.size, onToggleAll: toggleAll }}>
+      <MobileCardList
+        empty={paged.length === 0 && '저장된 계정이 없습니다.'}
+        selection={{ all: allChecked, count: selected.size, onToggleAll: toggleAll }}
+      >
         {paged.map((c) => (
           <MobileCard
             key={c.id}
@@ -280,13 +351,24 @@ export default function CredentialsPage() {
         cred={detail}
         pwAutoHide={pwAutoHide}
         onClose={() => setDetail(null)}
-        onEdit={() => { const c = detail; setDetail(null); setEdit({ open: true, mode: 'edit', editing: c }); }}
+        onEdit={() => {
+          const c = detail;
+          setDetail(null);
+          setEdit({ open: true, mode: 'edit', editing: c });
+        }}
         onDelete={() => detail && handleRemove(detail)}
         onChanged={reload}
       />
 
       {/* 추가/수정 모달 */}
-      <EditModal state={edit} onClose={() => setEdit((s) => ({ ...s, open: false }))} onSaved={() => { setEdit((s) => ({ ...s, open: false })); reload(); }} />
+      <EditModal
+        state={edit}
+        onClose={() => setEdit((s) => ({ ...s, open: false }))}
+        onSaved={() => {
+          setEdit((s) => ({ ...s, open: false }));
+          reload();
+        }}
+      />
       {confirmElement}
 
       {/* 평문 엑셀 내려받기 확인 — 낱말을 입력해야 활성화 */}
@@ -308,7 +390,9 @@ export default function CredentialsPage() {
           placeholder={EXPORT_WORD}
           aria-label="확인 낱말"
           onChange={(e) => setExportWord(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && exportWord.trim() === EXPORT_WORD) handleDownloadData(); }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && exportWord.trim() === EXPORT_WORD) handleDownloadData();
+          }}
         />
       </ConfirmModal>
     </AppShell>

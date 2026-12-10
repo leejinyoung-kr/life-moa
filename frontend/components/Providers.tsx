@@ -25,8 +25,7 @@ export default function Providers({ children }: { children: ReactNode }) {
             staleTime: 30_000, // 30초 내 재진입은 캐시 사용(중복호출 방지)
             refetchOnWindowFocus: false,
             // 인증/잠금 에러는 재시도 무의미 — 그 외 1회만 재시도
-            retry: (count, err) =>
-              count < 1 && !/인증|잠겨|잠금/.test((err as Error)?.message ?? ''),
+            retry: (count, err) => count < 1 && !/인증|잠겨|잠금/.test((err as Error)?.message ?? ''),
           },
         },
         // 쿼리(읽기) 에러도 전역으로 표면화 — 각 화면이 누락해도 사용자가 실패를 인지

@@ -13,8 +13,8 @@ export interface CalEvent {
   type: EvType;
   title: string;
   memo: string | null;
-  virtual: boolean;       // true = 다른 테이블에서 연동된 가상 이벤트
-  startDate?: string;     // 실제 일정의 원래 날짜 (반복 일정이면 첫 회차) — 수정 폼 기준
+  virtual: boolean; // true = 다른 테이블에서 연동된 가상 이벤트
+  startDate?: string; // 실제 일정의 원래 날짜 (반복 일정이면 첫 회차) — 수정 폼 기준
   sourceType?: VirtSource; // 연동 원본 테이블
   recurFreq?: RecurFreq;
   recurUntil?: string | null;
@@ -22,7 +22,7 @@ export interface CalEvent {
   lunarMonth?: number | null;
   lunarDay?: number | null;
   lunarLeap?: boolean;
-  notify?: boolean;       // 당일 오전 9시 알림(푸시) — 직접 등록한 일정만
+  notify?: boolean; // 당일 오전 9시 알림(푸시) — 직접 등록한 일정만
 }
 
 export const RECUR_FREQ_LABEL: Record<RecurFreq, string> = {
@@ -47,9 +47,9 @@ export const LUNAR_RECUR_FREQ_OPTIONS: { value: RecurFreq; label: string }[] = [
 
 // sourceType → 한글 라벨 + 원본 페이지 경로 (예적금은 가계부의 그 탭)
 export const VIRT_SOURCE_META: Record<VirtSource, { label: string; path: string }> = {
-  subscription:      { label: '구독',     path: '/subscriptions' },
-  saving:            { label: '예적금',   path: '/transactions?tab=savings' },
-  holiday:           { label: '공휴일',   path: '' },
+  subscription: { label: '구독', path: '/subscriptions' },
+  saving: { label: '예적금', path: '/transactions?tab=savings' },
+  holiday: { label: '공휴일', path: '' },
 };
 
 export interface UpcomingEvent extends CalEvent {

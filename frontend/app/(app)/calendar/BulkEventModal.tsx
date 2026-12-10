@@ -21,14 +21,28 @@ import { NotifyCheckbox, TypeMark } from './parts';
 // 서버 한도와 같다 (BulkCreateEventDto ArrayMaxSize)
 const MAX_ROWS = 50;
 
-interface Row { key: number; title: string; date: string }
+interface Row {
+  key: number;
+  title: string;
+  date: string;
+}
 
 let rowSeq = 0;
 // 새 행 — 날짜는 바로 윗행 날짜를 이어받는다
 const newRow = (date: string): Row => ({ key: ++rowSeq, title: '', date });
 
 // 일괄 추가 창 — defaultDate 는 캘린더에서 고른 날 (없으면 오늘)
-export default function BulkEventModal({ open, defaultDate, onClose, onSaved }: { open: boolean; defaultDate?: string; onClose: () => void; onSaved: () => void }) {
+export default function BulkEventModal({
+  open,
+  defaultDate,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  defaultDate?: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [type, setType] = useState<EvType>('task');
   const [notifyOn, setNotifyOn] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
@@ -42,8 +56,12 @@ export default function BulkEventModal({ open, defaultDate, onClose, onSaved }: 
     if (!open) return;
     const date = defaultDate ?? localDate();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 창이 열릴 때 폼 초기화
-    setType('task'); setNotifyOn(false); setRows([newRow(date), newRow(date), newRow(date)]);
-    setFocusKey(null); setInvalid(new Set()); setError('');
+    setType('task');
+    setNotifyOn(false);
+    setRows([newRow(date), newRow(date), newRow(date)]);
+    setFocusKey(null);
+    setInvalid(new Set());
+    setError('');
   }, [open, defaultDate]);
 
   const filled = rows.filter((r) => r.title.trim());
@@ -51,7 +69,12 @@ export default function BulkEventModal({ open, defaultDate, onClose, onSaved }: 
   // 행 한 칸 고치기 — 고친 행의 빨간 표시와 오류 문구는 지운다 (다시 저장할 때 다시 검사)
   function updateRow(key: number, patch: Partial<Row>) {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-    if (invalid.has(key)) setInvalid((s) => { const n = new Set(s); n.delete(key); return n; });
+    if (invalid.has(key))
+      setInvalid((s) => {
+        const n = new Set(s);
+        n.delete(key);
+        return n;
+      });
     setError('');
   }
 
@@ -76,7 +99,10 @@ export default function BulkEventModal({ open, defaultDate, onClose, onSaved }: 
   }
 
   async function handleSave() {
-    if (!filled.length) { setError('제목을 하나 이상 입력하세요.'); return; }
+    if (!filled.length) {
+      setError('제목을 하나 이상 입력하세요.');
+      return;
+    }
     const noDate = filled.filter((r) => !r.date);
     if (noDate.length) {
       setInvalid(new Set(noDate.map((r) => r.key)));
@@ -104,7 +130,14 @@ export default function BulkEventModal({ open, defaultDate, onClose, onSaved }: 
       onClose={onClose}
       title="일정 일괄 추가"
       subtitle="제목이 빈 행은 건너뜁니다. 반복 · 음력 · 메모는 한 건씩 추가에서 넣습니다."
-      footer={<ModalFooter onClose={onClose} onSave={handleSave} saving={saving} saveLabel={filled.length ? `${filled.length}건 저장` : '저장'} />}
+      footer={
+        <ModalFooter
+          onClose={onClose}
+          onSave={handleSave}
+          saving={saving}
+          saveLabel={filled.length ? `${filled.length}건 저장` : '저장'}
+        />
+      }
     >
       <FieldGroup label="유형">
         <Segmented
@@ -113,7 +146,15 @@ export default function BulkEventModal({ open, defaultDate, onClose, onSaved }: 
           className="flex-wrap"
           value={type}
           onChange={setType}
-          items={EV_TYPE_OPTIONS.map((o) => ({ value: o.value, label: <span className="inline-flex items-center gap-2"><TypeMark type={o.value} />{o.label}</span> }))}
+          items={EV_TYPE_OPTIONS.map((o) => ({
+            value: o.value,
+            label: (
+              <span className="inline-flex items-center gap-2">
+                <TypeMark type={o.value} />
+                {o.label}
+              </span>
+            ),
+          }))}
         />
       </FieldGroup>
       <NotifyCheckbox checked={notifyOn} onChange={setNotifyOn} />
@@ -125,7 +166,10 @@ export default function BulkEventModal({ open, defaultDate, onClose, onSaved }: 
           <span className="w-8" />
         </div>
         {rows.map((r, idx) => (
-          <div key={r.key} className="flex flex-wrap sm:flex-nowrap items-center gap-2 max-sm:pb-2 max-sm:border-b max-sm:border-border-subtle">
+          <div
+            key={r.key}
+            className="flex flex-wrap sm:flex-nowrap items-center gap-2 max-sm:pb-2 max-sm:border-b max-sm:border-border-subtle"
+          >
             <input
               type="text"
               className="input flex-1 min-w-0 max-sm:basis-full"
@@ -145,12 +189,20 @@ export default function BulkEventModal({ open, defaultDate, onClose, onSaved }: 
               value={r.date}
               onChange={(e) => updateRow(r.key, { date: e.target.value })}
             />
-            <IconButton label={`${idx + 1}번째 행 삭제`} onClick={() => removeRow(r.key)} disabled={rows.length === 1}><IconClose /></IconButton>
+            <IconButton label={`${idx + 1}번째 행 삭제`} onClick={() => removeRow(r.key)} disabled={rows.length === 1}>
+              <IconClose />
+            </IconButton>
           </div>
         ))}
-        {error && <p role="alert" className="text-[0.75rem] text-danger">{error}</p>}
+        {error && (
+          <p role="alert" className="text-[0.75rem] text-danger">
+            {error}
+          </p>
+        )}
         {rows.length < MAX_ROWS && (
-          <Button variant="ghost" size="sm" className="self-start" onClick={() => addRow(true)}><IconPlus />행 추가</Button>
+          <Button variant="ghost" size="sm" className="self-start" onClick={() => addRow(true)}>
+            <IconPlus />행 추가
+          </Button>
         )}
       </div>
     </Modal>

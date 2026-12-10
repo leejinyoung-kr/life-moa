@@ -2,10 +2,20 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
-  DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
 } from '@dnd-kit/core';
 import {
-  SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy,
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useSearchParams } from 'next/navigation';
@@ -27,8 +37,20 @@ import { Field, FieldGroup, FormGroup, ModalFooter } from '@/components/ui/Field
 import { useConfirm } from '@/components/ConfirmModal';
 import { useLastValue } from '@/lib/useLastValue';
 import {
-  IconWon, IconChart, IconStar, IconTransfer, IconInfo, IconPlus, IconEdit, IconCopy, IconTrash,
-  IconRepeat, IconPause, IconPlay, IconDrag, IconCreditCard,
+  IconWon,
+  IconChart,
+  IconStar,
+  IconTransfer,
+  IconInfo,
+  IconPlus,
+  IconEdit,
+  IconCopy,
+  IconTrash,
+  IconRepeat,
+  IconPause,
+  IconPlay,
+  IconDrag,
+  IconCreditCard,
 } from '@/components/icons';
 import { notify } from '@/lib/toast';
 import { api } from '@/lib/api';
@@ -48,32 +70,72 @@ import FilterPanel from '@/components/FilterPanel';
 import ExcelToolbar from '@/components/ExcelToolbar';
 import ListToolbar from '@/components/ListToolbar';
 import {
-  TX_TYPE_LABEL, WEEKEND_ADJUST_LABEL, TRANSFER_TARGET_LABEL, TRANSFER_TARGET_CHOICES, choosableTarget, recurringRuleSummary, WEEKDAY_LABEL,
-  won, dotDate, localDate, kstMonth, shiftMonth, monthGroups, monthLabel,
-  activeWith, categoryOptions,
-  type Category, type Transaction, type TransactionFavorite, type TransactionSummary, type TrendBucket, type CategoryTop,
-  type TransactionType, type RecurringCycle, type WeekendAdjust, type TransferTarget,
-  type Saving, type RecurringSchedule,
+  TX_TYPE_LABEL,
+  WEEKEND_ADJUST_LABEL,
+  TRANSFER_TARGET_LABEL,
+  TRANSFER_TARGET_CHOICES,
+  choosableTarget,
+  recurringRuleSummary,
+  WEEKDAY_LABEL,
+  won,
+  dotDate,
+  localDate,
+  kstMonth,
+  shiftMonth,
+  monthGroups,
+  monthLabel,
+  activeWith,
+  categoryOptions,
+  type Category,
+  type Transaction,
+  type TransactionFavorite,
+  type TransactionSummary,
+  type TrendBucket,
+  type CategoryTop,
+  type TransactionType,
+  type RecurringCycle,
+  type WeekendAdjust,
+  type TransferTarget,
+  type Saving,
+  type RecurringSchedule,
 } from '@/lib/finance';
 import { AMT_COLOR, toDay, monthsAgo, useAddTrigger, ruleDayFor } from '../_shared';
 
 // prefill: 내역 복사(handleDuplicate) 등으로 추가 모달을 미리 채울 때 사용
 type LedgerDraft = {
-  date?: string; title?: string; amount?: number;
-  type?: TransactionType; category?: string; payMethod?: string; memo?: string;
-  targetType?: TransferTarget; targetId?: number;
+  date?: string;
+  title?: string;
+  amount?: number;
+  type?: TransactionType;
+  category?: string;
+  payMethod?: string;
+  memo?: string;
+  targetType?: TransferTarget;
+  targetId?: number;
 };
 type ModalState = { open: boolean; mode: 'add' | 'edit'; editing?: Transaction; prefill?: LedgerDraft };
 
 // 자동으로 만든 내역 표시 — 자동이체 회차는 반복, 구독 자동 등록은 카드 아이콘
 function AutoSourceIcon({ row }: { row: Transaction }) {
-  if (row.recurringScheduleId != null) return <IconRepeat width={13} height={13} className="shrink-0 text-muted" aria-label="자동이체로 생성됨" />;
-  if (row.subscriptionId != null) return <IconCreditCard width={13} height={13} className="shrink-0 text-muted" aria-label="구독에서 자동 등록됨" />;
+  if (row.recurringScheduleId != null)
+    return <IconRepeat width={13} height={13} className="shrink-0 text-muted" aria-label="자동이체로 생성됨" />;
+  if (row.subscriptionId != null)
+    return <IconCreditCard width={13} height={13} className="shrink-0 text-muted" aria-label="구독에서 자동 등록됨" />;
   return null;
 }
 type RecurringModalState = { open: boolean; editing?: RecurringSchedule };
 
-export default function LedgerTab({ categories, bankCats, payMethodCats, addTrigger }: { categories: Category[]; bankCats: Category[]; payMethodCats: Category[]; addTrigger: number }) {
+export default function LedgerTab({
+  categories,
+  bankCats,
+  payMethodCats,
+  addTrigger,
+}: {
+  categories: Category[];
+  bankCats: Category[];
+  payMethodCats: Category[];
+  addTrigger: number;
+}) {
   // 통합 검색에서 온 경우(?q=&date=&focus=) — 그날 · 그 내역으로 거른 목록으로 시작하고, 그 줄의 수정 창을 연다
   const searchParams = useSearchParams();
   const [focus] = useState(() => {
@@ -86,9 +148,11 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
   const [pendingType, setPendingType] = useState('');
   const [pendingCat, setPendingCat] = useState('');
   const [pendingQ, setPendingQ] = useState(() => focus?.q ?? '');
-  const [applied, setApplied] = useState(() => (focus
-    ? { from: focus.date, to: focus.date, type: '', cat: '', q: focus.q }
-    : { from: monthsAgo(1), to: toDay(), type: '', cat: '', q: '' }));
+  const [applied, setApplied] = useState(() =>
+    focus
+      ? { from: focus.date, to: focus.date, type: '', cat: '', q: focus.q }
+      : { from: monthsAgo(1), to: toDay(), type: '', cat: '', q: '' },
+  );
   const { page, setPage, limit, changeLimit } = usePagination();
   const { confirm, confirmElement } = useConfirm();
   const [activePreset, setActivePreset] = useState<number | null>(focus ? null : 1);
@@ -106,18 +170,27 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
   const parentCats = useMemo(() => categories.filter((c) => c.isActive && !c.parentCode), [categories]);
   const leafCats = useMemo(() => categories.filter((c) => c.isActive && c.parentCode), [categories]);
 
-  function handleSearch() { setApplied({ from: pendingFrom, to: pendingTo, type: pendingType, cat: pendingCat, q: pendingQ }); setPage(1); }
+  function handleSearch() {
+    setApplied({ from: pendingFrom, to: pendingTo, type: pendingType, cat: pendingCat, q: pendingQ });
+    setPage(1);
+  }
 
   function handleReset() {
-    const from = monthsAgo(1); const to = toDay();
-    setPendingFrom(from); setPendingTo(to);
-    setPendingType(''); setPendingCat(''); setPendingQ('');
+    const from = monthsAgo(1);
+    const to = toDay();
+    setPendingFrom(from);
+    setPendingTo(to);
+    setPendingType('');
+    setPendingCat('');
+    setPendingQ('');
     setApplied({ from, to, type: '', cat: '', q: '' });
-    setActivePreset(1); setPage(1);
+    setActivePreset(1);
+    setPage(1);
   }
 
   function handleApplyPreset(months: number) {
-    setPendingFrom(monthsAgo(months)); setPendingTo(toDay());
+    setPendingFrom(monthsAgo(months));
+    setPendingTo(toDay());
     setActivePreset(months);
   }
 
@@ -135,21 +208,35 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
   }, [applied, page, limit]);
   const month = applied.to.slice(0, 7);
 
-  const rowsQuery = useApiQuery<Paginated<Transaction> & { sumIncome: number; sumExpense: number; sumTransfer: number }>(qk.transactions.list({ ...applied, page, limit }), `/transactions?${listQs}`);
-  const summaryQuery = useApiQuery<TransactionSummary>(qk.transactions.summary(month), `/transactions/summary?month=${month}`);
-  const trendQuery = useApiQuery<TrendBucket[]>(qk.transactions.monthlyTrend(month), `/transactions/monthly-trend?month=${month}`);
+  const rowsQuery = useApiQuery<
+    Paginated<Transaction> & { sumIncome: number; sumExpense: number; sumTransfer: number }
+  >(qk.transactions.list({ ...applied, page, limit }), `/transactions?${listQs}`);
+  const summaryQuery = useApiQuery<TransactionSummary>(
+    qk.transactions.summary(month),
+    `/transactions/summary?month=${month}`,
+  );
+  const trendQuery = useApiQuery<TrendBucket[]>(
+    qk.transactions.monthlyTrend(month),
+    `/transactions/monthly-trend?month=${month}`,
+  );
   // 카테고리 상위 5 — 조회 기간과 따로, 처음엔 지난달. 고르지 않았으면 그릴 때마다 지난달을 다시 계산해 달이 바뀌면 새 달로 받는다
   const lastMonth = shiftMonth(kstMonth(), -1);
   const [pickedTopMonth, setPickedTopMonth] = useState<string | null>(null);
   const topMonth = pickedTopMonth ?? lastMonth;
-  const topQuery = useApiQuery<CategoryTop>(qk.transactions.categoryTop(topMonth), `/transactions/category-top?month=${topMonth}`);
+  const topQuery = useApiQuery<CategoryTop>(
+    qk.transactions.categoryTop(topMonth),
+    `/transactions/category-top?month=${topMonth}`,
+  );
   // 달을 바꿔 받는 동안 이전 결과와 선택박스를 그대로 둔다
   const top = useLastValue(topQuery.data ?? null);
   // 고른 달을 아직 받는 중 — 이전 달 결과를 새 달로 읽지 않게 흐리게 하고 알린다
   const topStale = !!top && top.month !== topMonth;
   // 지출이 있는 달만 연도별로 — 고른 달이 목록 밖으로 밀려도(그 달 지출을 다 지운 경우) 선택박스와 본문이 어긋나지 않게 끼워 둔다
   const topMonthGroups = monthGroups(top?.months ?? [], lastMonth, topMonth);
-  const recurringQuery = useApiQuery<RecurringSchedule[]>(qk.recurringSchedules.list('transaction'), '/recurring-schedules?kind=transaction');
+  const recurringQuery = useApiQuery<RecurringSchedule[]>(
+    qk.recurringSchedules.list('transaction'),
+    '/recurring-schedules?kind=transaction',
+  );
   const rows = useMemo(() => rowsQuery.data?.items ?? [], [rowsQuery.data]);
   const total = rowsQuery.data?.total ?? 0;
 
@@ -183,10 +270,16 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
   // 즐겨찾기 사용 — 저장된 내용으로 채운 추가 모달을 오늘 날짜로 연다 (금액만 바꿔 저장하는 흐름)
   function handleUseFavorite(f: TransactionFavorite) {
     setModal({
-      open: true, mode: 'add',
+      open: true,
+      mode: 'add',
       prefill: {
-        date: toDay(), title: f.title, amount: f.amount, type: f.type,
-        category: f.category, payMethod: f.payMethod, memo: f.memo ?? undefined,
+        date: toDay(),
+        title: f.title,
+        amount: f.amount,
+        type: f.type,
+        category: f.category,
+        payMethod: f.payMethod,
+        memo: f.memo ?? undefined,
       },
     });
   }
@@ -201,7 +294,7 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
   }
 
   async function handleRemoveRecurring(id: number) {
-    if (!await confirm('이 자동이체 설정을 삭제할까요? 이미 생성된 거래는 유지됩니다.', 'danger')) return;
+    if (!(await confirm('이 자동이체 설정을 삭제할까요? 이미 생성된 거래는 유지됩니다.', 'danger'))) return;
     try {
       await api.del(`/recurring-schedules/${id}`);
       notify.deleted('자동이체 설정');
@@ -212,7 +305,7 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
   }
 
   async function handleRemove(id: number) {
-    if (!await confirm('이 내역을 삭제할까요?', 'danger')) return;
+    if (!(await confirm('이 내역을 삭제할까요?', 'danger'))) return;
     try {
       await api.del(`/transactions/${id}`);
       notify.deleted('내역');
@@ -226,18 +319,25 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
   // 내역 복사 — 해당 데이터로 채운 추가 모달을 오늘 날짜로 열어 확인 후 저장
   function handleDuplicate(row: Transaction) {
     setModal({
-      open: true, mode: 'add',
+      open: true,
+      mode: 'add',
       prefill: {
-        date: toDay(), title: row.title, amount: row.amount, type: row.type,
-        category: row.category, payMethod: row.payMethod, memo: row.memo ?? undefined,
-        targetType: row.targetType ?? undefined, targetId: row.targetId ?? undefined,
+        date: toDay(),
+        title: row.title,
+        amount: row.amount,
+        type: row.type,
+        category: row.category,
+        payMethod: row.payMethod,
+        memo: row.memo ?? undefined,
+        targetType: row.targetType ?? undefined,
+        targetId: row.targetId ?? undefined,
       },
     });
   }
 
   async function handleRemoveSelected() {
     if (selected.size === 0) return;
-    if (!await confirm(`선택한 ${selected.size}건을 삭제할까요?`, 'danger')) return;
+    if (!(await confirm(`선택한 ${selected.size}건을 삭제할까요?`, 'danger'))) return;
     try {
       await api.del('/transactions/bulk', { ids: [...selected] });
       notify.deleted(`${selected.size}건`);
@@ -250,7 +350,10 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
 
   async function downloadTemplate() {
     try {
-      await downloadTransactionTemplate(leafCats.map((c) => c.label), payMethodCats.filter((c) => c.isActive).map((c) => c.label));
+      await downloadTransactionTemplate(
+        leafCats.map((c) => c.label),
+        payMethodCats.filter((c) => c.isActive).map((c) => c.label),
+      );
       notify.excelDownloaded();
     } catch {
       notify.error('양식 생성에 실패했습니다.');
@@ -262,9 +365,19 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
     ev.target.value = '';
     if (!file) return;
     try {
-      const res = await api.upload<{ imported: number; failed: number; errors: { row: number; message: string }[] }>('/transactions/import', file);
+      const res = await api.upload<{ imported: number; failed: number; errors: { row: number; message: string }[] }>(
+        '/transactions/import',
+        file,
+      );
       if (res.failed > 0) {
-        notify.excelPartial(res.imported, res.failed, ` (${res.errors.slice(0, 3).map((e) => `${e.row}행`).join(', ')}…)`);
+        notify.excelPartial(
+          res.imported,
+          res.failed,
+          ` (${res.errors
+            .slice(0, 3)
+            .map((e) => `${e.row}행`)
+            .join(', ')}…)`,
+        );
       } else {
         notify.excelUploaded(res.imported);
       }
@@ -308,42 +421,92 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
           휴대폰은 이름 · 등록 · 관리를 윗줄에 두고 항목을 아랫줄 전체 폭으로 내린다 (order 로 자리만 바꾼다) */}
       <Card className="mb-6 px-4 py-3 flex items-center gap-x-3 gap-y-2.5 flex-wrap">
         <span className="flex items-center gap-1.5 md:pr-3 md:border-r border-border-subtle text-[0.84rem] font-semibold text-primary shrink-0">
-          <IconStar width={15} height={15} className="text-accent" />즐겨찾기
+          <IconStar width={15} height={15} className="text-accent" />
+          즐겨찾기
         </span>
         <div className="order-last md:order-0 basis-full md:basis-0 md:flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
           {favorites.length === 0 && (
-            <span className="text-[0.78rem] text-muted break-keep">자주 쓰는 수입 · 지출을 등록하면, 누를 때마다 오늘 날짜로 채운 추가 창이 열립니다.</span>
+            <span className="text-[0.78rem] text-muted break-keep">
+              자주 쓰는 수입 · 지출을 등록하면, 누를 때마다 오늘 날짜로 채운 추가 창이 열립니다.
+            </span>
           )}
           {favorites.map((f) => (
-            <Button key={f.id} size="sm" variant="ghost" onClick={() => handleUseFavorite(f)} title={`${catMap[f.category] ?? f.category} · 누르면 오늘 날짜로 추가`}>
-              {f.title}<span className={`amount-${f.type} text-[0.75rem] font-normal`}>{ledgerAmount(f.type, f.amount)}</span>
+            <Button
+              key={f.id}
+              size="sm"
+              variant="ghost"
+              onClick={() => handleUseFavorite(f)}
+              title={`${catMap[f.category] ?? f.category} · 누르면 오늘 날짜로 추가`}
+            >
+              {f.title}
+              <span className={`amount-${f.type} text-[0.75rem] font-normal`}>{ledgerAmount(f.type, f.amount)}</span>
             </Button>
           ))}
         </div>
         <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-          <Button size="sm" variant="ghost" onClick={() => setFavForm({ open: true })}><IconPlus />등록</Button>
-          {favorites.length > 0 && <Button size="sm" variant="ghost" onClick={() => setFavManageOpen(true)}>관리</Button>}
+          <Button size="sm" variant="ghost" onClick={() => setFavForm({ open: true })}>
+            <IconPlus />
+            등록
+          </Button>
+          {favorites.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => setFavManageOpen(true)}>
+              관리
+            </Button>
+          )}
         </div>
       </Card>
 
       {summary && (
         <StatStrip>
-          <StatCard icon={<IconWon />} tone="green" value={won(summary.income)} valueTone="in" label="수입" change="이번 달 합계" />
-          <StatCard icon={<IconWon />} tone="red" value={won(summary.expense)} valueTone="out" label="지출" change="이번 달 합계" />
-          <StatCard icon={<IconTransfer />} tone="blue" value={won(summary.transfer)} valueTone="move" label="자산이동" change="예적금 · 증권 계좌로 옮긴 돈" />
-          <StatCard icon={<IconChart />} tone="amber" value={won(summary.balance)} valueTone={summary.balance < 0 ? 'out' : undefined} label="잔액" change="수입 − 지출 − 자산이동" />
+          <StatCard
+            icon={<IconWon />}
+            tone="green"
+            value={won(summary.income)}
+            valueTone="in"
+            label="수입"
+            change="이번 달 합계"
+          />
+          <StatCard
+            icon={<IconWon />}
+            tone="red"
+            value={won(summary.expense)}
+            valueTone="out"
+            label="지출"
+            change="이번 달 합계"
+          />
+          <StatCard
+            icon={<IconTransfer />}
+            tone="blue"
+            value={won(summary.transfer)}
+            valueTone="move"
+            label="자산이동"
+            change="예적금 · 증권 계좌로 옮긴 돈"
+          />
+          <StatCard
+            icon={<IconChart />}
+            tone="amber"
+            value={won(summary.balance)}
+            valueTone={summary.balance < 0 ? 'out' : undefined}
+            label="잔액"
+            change="수입 − 지출 − 자산이동"
+          />
         </StatStrip>
       )}
 
       <p className="flex items-center gap-1.5 text-[0.75rem] text-muted mb-6">
         <IconInfo width={13} height={13} className="shrink-0" />
-        <span><span className="text-blue">자산이동</span>은 예적금 · 증권 계좌로 옮긴 돈이라 지출에는 들지 않고, 잔액에서는 빠집니다.</span>
+        <span>
+          <span className="text-blue">자산이동</span>은 예적금 · 증권 계좌로 옮긴 돈이라 지출에는 들지 않고, 잔액에서는
+          빠집니다.
+        </span>
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
         {/* 두 칸일 때는 옆 자동이체 카드 높이만큼 늘어나므로 차트가 남는 높이를 채운다. 한 칸(휴대폰)은 200px */}
         <Card className="flex flex-col">
-          <CardHeader><CardTitle>월별 지출 추이</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle>월별 지출 추이</CardTitle>
+          </CardHeader>
           <CardBody className="h-[200px] md:h-auto md:flex-1 md:min-h-45">
             <BarChart
               label="월별 지출 추이"
@@ -351,7 +514,13 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
               height="fill"
               items={trend.map((b) => {
                 const isCurrent = b.month === applied.to.slice(0, 7);
-                return { key: b.month, label: b.label, value: b.total, valueLabel: isCurrent ? won(b.total) : undefined, current: isCurrent };
+                return {
+                  key: b.month,
+                  label: b.label,
+                  value: b.total,
+                  valueLabel: isCurrent ? won(b.total) : undefined,
+                  current: isCurrent,
+                };
               })}
             />
           </CardBody>
@@ -359,7 +528,10 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
         <Card>
           <CardHeader>
             <CardTitle>자동이체 설정</CardTitle>
-            <Button size="sm" variant="ghost" onClick={() => setRecurringModal({ open: true })}><IconPlus />설정 추가</Button>
+            <Button size="sm" variant="ghost" onClick={() => setRecurringModal({ open: true })}>
+              <IconPlus />
+              설정 추가
+            </Button>
           </CardHeader>
           <div className="md:max-h-66 md:overflow-y-auto">
             {recurring.length === 0 && <EmptyState size="sm" message="등록된 자동이체 설정이 없습니다." />}
@@ -380,7 +552,13 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
       <Card className="mb-8">
         <CardHeader>
           <CardTitle>카테고리별 지출 상위 5</CardTitle>
-          <Select size="sm" label="카테고리 순위 달" value={topMonth} groups={topMonthGroups} onChange={(m) => setPickedTopMonth(m === lastMonth ? null : m)} />
+          <Select
+            size="sm"
+            label="카테고리 순위 달"
+            value={topMonth}
+            groups={topMonthGroups}
+            onChange={(m) => setPickedTopMonth(m === lastMonth ? null : m)}
+          />
         </CardHeader>
         <CardBody>
           {topQuery.isError ? (
@@ -391,32 +569,54 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
             <EmptyState size="sm" message={`${monthLabel(top.month)} 지출 내역이 없습니다.`} />
           ) : (
             <div aria-busy={topStale} className={topStale ? 'opacity-40' : ''}>
-            <RankBars
-              label={`${monthLabel(top.month)} 지출 많은 카테고리 상위 5개`}
-              tone="out"
-              items={top.items.map((it) => ({
-                key: it.code,
-                label: it.label,
-                value: it.amount,
-                valueLabel: won(it.amount),
-                sub: `${Math.round(it.ratio * 100)}%`,
-              }))}
-            />
+              <RankBars
+                label={`${monthLabel(top.month)} 지출 많은 카테고리 상위 5개`}
+                tone="out"
+                items={top.items.map((it) => ({
+                  key: it.code,
+                  label: it.label,
+                  value: it.amount,
+                  valueLabel: won(it.amount),
+                  sub: `${Math.round(it.ratio * 100)}%`,
+                }))}
+              />
             </div>
           )}
-          {topStale && !topQuery.isError && <p className="text-[0.75rem] text-muted mt-3">{monthLabel(topMonth)} 불러오는 중...</p>}
+          {topStale && !topQuery.isError && (
+            <p className="text-[0.75rem] text-muted mt-3">{monthLabel(topMonth)} 불러오는 중...</p>
+          )}
         </CardBody>
       </Card>
 
-      <div className="pb-2.5"><CardTitle>내역</CardTitle></div>
+      <div className="pb-2.5">
+        <CardTitle>내역</CardTitle>
+      </div>
 
       <FilterPanel className="mb-0">
         <div className="flex gap-2 items-center flex-wrap">
           {/* PC: shrink-0으로 날짜 묶음 고정, 모바일: flex-1로 가득 채워 프리셋이 다음 줄로 */}
           <div className="date-range-group flex items-center gap-2 shrink-0">
-            <input type="date" className="input date-range-input w-35" value={pendingFrom} onChange={(ev) => { setPendingFrom(ev.target.value); setActivePreset(null); }} aria-label="조회 시작일" />
+            <input
+              type="date"
+              className="input date-range-input w-35"
+              value={pendingFrom}
+              onChange={(ev) => {
+                setPendingFrom(ev.target.value);
+                setActivePreset(null);
+              }}
+              aria-label="조회 시작일"
+            />
             <span className="text-muted text-[0.82rem] shrink-0 px-1">~</span>
-            <input type="date" className="input date-range-input w-35" value={pendingTo} onChange={(ev) => { setPendingTo(ev.target.value); setActivePreset(null); }} aria-label="조회 종료일" />
+            <input
+              type="date"
+              className="input date-range-input w-35"
+              value={pendingTo}
+              onChange={(ev) => {
+                setPendingTo(ev.target.value);
+                setActivePreset(null);
+              }}
+              aria-label="조회 종료일"
+            />
           </div>
           <Segmented
             label="조회 기간"
@@ -429,35 +629,74 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
         {/* 유형·카테고리·검색 한 줄 */}
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:flex-wrap">
           <div className="flex gap-2 md:contents">
-            <select className="input flex-1 md:flex-none md:w-auto md:min-w-30 shrink-0" value={pendingType} onChange={(ev) => setPendingType(ev.target.value)} aria-label="유형 필터">
+            <select
+              className="input flex-1 md:flex-none md:w-auto md:min-w-30 shrink-0"
+              value={pendingType}
+              onChange={(ev) => setPendingType(ev.target.value)}
+              aria-label="유형 필터"
+            >
               <option value="">전체 유형</option>
-              <option value="income">수입</option><option value="expense">지출</option><option value="transfer">자산이동</option>
+              <option value="income">수입</option>
+              <option value="expense">지출</option>
+              <option value="transfer">자산이동</option>
             </select>
-            <select className="input flex-1 md:flex-none md:w-auto md:min-w-30 shrink-0" value={pendingCat} onChange={(ev) => setPendingCat(ev.target.value)} aria-label="카테고리 필터">
+            <select
+              className="input flex-1 md:flex-none md:w-auto md:min-w-30 shrink-0"
+              value={pendingCat}
+              onChange={(ev) => setPendingCat(ev.target.value)}
+              aria-label="카테고리 필터"
+            >
               <option value="">전체 카테고리</option>
               {parentCats.map((p) => (
                 <optgroup key={p.code} label={p.label}>
-                  {leafCats.filter((l) => l.parentCode === p.code).map((c) => (
-                    <option key={c.code} value={c.code}>{c.label}</option>
-                  ))}
+                  {leafCats
+                    .filter((l) => l.parentCode === p.code)
+                    .map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}
+                      </option>
+                    ))}
                 </optgroup>
               ))}
             </select>
           </div>
           <div className="flex gap-2 flex-1">
-            <SearchInput label="내역 검색" className="flex-1 min-w-0" placeholder="내역 검색" value={pendingQ} onChange={(ev) => setPendingQ(ev.target.value)} onEnter={handleSearch} />
+            <SearchInput
+              label="내역 검색"
+              className="flex-1 min-w-0"
+              placeholder="내역 검색"
+              value={pendingQ}
+              onChange={(ev) => setPendingQ(ev.target.value)}
+              onEnter={handleSearch}
+            />
             <Button onClick={handleSearch}>조회</Button>
           </div>
-          <Button variant="ghost" className="w-full md:w-auto" onClick={handleReset}>초기화</Button>
+          <Button variant="ghost" className="w-full md:w-auto" onClick={handleReset}>
+            초기화
+          </Button>
         </div>
       </FilterPanel>
 
       <ListToolbar
         total={total}
-        summary={<><span className="amount-income">수입 +{won(sumIncome)}</span><span className="amount-expense">지출 −{won(sumExpense)}</span></>}
-        tools={<ExcelToolbar onDownloadTemplate={downloadTemplate} onUpload={handleUpload} onDownloadData={downloadData} accept=".xlsx,.xls,.csv" />}
+        summary={
+          <>
+            <span className="amount-income">수입 +{won(sumIncome)}</span>
+            <span className="amount-expense">지출 −{won(sumExpense)}</span>
+          </>
+        }
+        tools={
+          <ExcelToolbar
+            onDownloadTemplate={downloadTemplate}
+            onUpload={handleUpload}
+            onDownloadData={downloadData}
+            accept=".xlsx,.xls,.csv"
+          />
+        }
       >
-        <Button variant="danger" size="sm" disabled={selected.size === 0} onClick={handleRemoveSelected}>선택삭제</Button>
+        <Button variant="danger" size="sm" disabled={selected.size === 0} onClick={handleRemoveSelected}>
+          선택삭제
+        </Button>
         <LimitSelect limit={limit} onLimitChange={changeLimit} />
       </ListToolbar>
 
@@ -475,17 +714,43 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
           </colgroup>
           <thead>
             <tr>
-              <th className="td-center"><input type="checkbox" className="checkbox" checked={allChecked} onChange={toggleAll} aria-label="전체선택" /></th>
-              <th className="th-left">날짜</th><th className="th-left">유형</th><th className="th-left">내역</th>
-              <th className="th-left">카테고리</th><th className="th-left">결제수단</th>
-              <th className="td-right">금액 (원)</th><th className="td-right"><span className="sr-only">관리</span></th>
+              <th className="td-center">
+                <input
+                  type="checkbox"
+                  className="checkbox"
+                  checked={allChecked}
+                  onChange={toggleAll}
+                  aria-label="전체선택"
+                />
+              </th>
+              <th className="th-left">날짜</th>
+              <th className="th-left">유형</th>
+              <th className="th-left">내역</th>
+              <th className="th-left">카테고리</th>
+              <th className="th-left">결제수단</th>
+              <th className="td-right">금액 (원)</th>
+              <th className="td-right">
+                <span className="sr-only">관리</span>
+              </th>
             </tr>
           </thead>
           <tbody>
             {pagedRows.length === 0 && <TableEmptyRow colSpan={8} message="내역이 없습니다." />}
             {pagedRows.map((row) => (
-              <tr key={row.id} className="cursor-pointer" onClick={() => setModal({ open: true, mode: 'edit', editing: row })}>
-                <td className="td-center" onClick={(ev) => ev.stopPropagation()}><input type="checkbox" className="checkbox" checked={selected.has(row.id)} onChange={() => toggle(row.id)} aria-label="선택" /></td>
+              <tr
+                key={row.id}
+                className="cursor-pointer"
+                onClick={() => setModal({ open: true, mode: 'edit', editing: row })}
+              >
+                <td className="td-center" onClick={(ev) => ev.stopPropagation()}>
+                  <input
+                    type="checkbox"
+                    className="checkbox"
+                    checked={selected.has(row.id)}
+                    onChange={() => toggle(row.id)}
+                    aria-label="선택"
+                  />
+                </td>
                 <td className="td-muted td-mono">{dotDate(row.date)}</td>
                 {/* 유형은 부호(+ −) 대신 글자로 — 부호는 금액 칸에 이미 있어 겹치고, 글자가 한눈에 읽힌다 */}
                 <td className={`amount-${row.type} text-[0.8125rem]`}>{TX_TYPE_LABEL[row.type]}</td>
@@ -500,14 +765,21 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
                 <td className="text-muted">{payLabel(row)}</td>
                 <td className={`td-right amount-${row.type}`}>{ledgerAmount(row.type, row.amount)}</td>
                 <td onClick={(ev) => ev.stopPropagation()}>
-                  <EntryActions onEdit={() => setModal({ open: true, mode: 'edit', editing: row })} onCopy={() => handleDuplicate(row)} onDelete={() => handleRemove(row.id)} />
+                  <EntryActions
+                    onEdit={() => setModal({ open: true, mode: 'edit', editing: row })}
+                    onCopy={() => handleDuplicate(row)}
+                    onDelete={() => handleRemove(row.id)}
+                  />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <MobileCardList empty={pagedRows.length === 0 && '내역이 없습니다.'} selection={{ all: allChecked, count: selected.size, onToggleAll: toggleAll }}>
+      <MobileCardList
+        empty={pagedRows.length === 0 && '내역이 없습니다.'}
+        selection={{ all: allChecked, count: selected.size, onToggleAll: toggleAll }}
+      >
         {pagedRows.map((row) => (
           <MobileCard
             key={row.id}
@@ -519,7 +791,11 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
                 <AutoSourceIcon row={row} />
               </span>
             }
-            aside={<span className={`text-[0.95rem] font-semibold tabular-nums ${AMT_COLOR[row.type]}`}>{ledgerAmount(row.type, row.amount)}</span>}
+            aside={
+              <span className={`text-[0.95rem] font-semibold tabular-nums ${AMT_COLOR[row.type]}`}>
+                {ledgerAmount(row.type, row.amount)}
+              </span>
+            }
             fields={[
               { label: '유형', value: <span className={`amount-${row.type}`}>{TX_TYPE_LABEL[row.type]}</span> },
               { label: '카테고리', value: catMap[row.category] ?? row.category },
@@ -543,7 +819,10 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
         bankCats={bankCats}
         payMethodCats={payMethodCats}
         onClose={() => setModal((s) => ({ ...s, open: false }))}
-        onSaved={() => { setModal((s) => ({ ...s, open: false })); reload(); }}
+        onSaved={() => {
+          setModal((s) => ({ ...s, open: false }));
+          reload();
+        }}
       />
       <RecurringTransactionModal
         state={recurringModal}
@@ -551,7 +830,10 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
         bankCats={bankCats}
         payMethodCats={payMethodCats}
         onClose={() => setRecurringModal((s) => ({ ...s, open: false }))}
-        onSaved={() => { setRecurringModal((s) => ({ ...s, open: false })); reloadRecurring(); }}
+        onSaved={() => {
+          setRecurringModal((s) => ({ ...s, open: false }));
+          reloadRecurring();
+        }}
       />
       <FavoriteManageModal
         open={favManageOpen}
@@ -559,16 +841,29 @@ export default function LedgerTab({ categories, bankCats, payMethodCats, addTrig
         catMap={catMap}
         onClose={() => setFavManageOpen(false)}
         onChanged={reloadFavorites}
-        onAdd={() => { setFavManageOpen(false); setFavForm({ open: true, fromManage: true }); }}
-        onEdit={(f) => { setFavManageOpen(false); setFavForm({ open: true, editing: f, fromManage: true }); }}
+        onAdd={() => {
+          setFavManageOpen(false);
+          setFavForm({ open: true, fromManage: true });
+        }}
+        onEdit={(f) => {
+          setFavManageOpen(false);
+          setFavForm({ open: true, editing: f, fromManage: true });
+        }}
       />
       <FavoriteFormModal
         state={favForm}
         categories={categories}
         bankCats={bankCats}
         payMethodCats={payMethodCats}
-        onClose={() => { setFavForm((s) => ({ ...s, open: false })); if (favForm.fromManage) setFavManageOpen(true); }}
-        onSaved={() => { setFavForm((s) => ({ ...s, open: false })); reloadFavorites(); if (favForm.fromManage) setFavManageOpen(true); }}
+        onClose={() => {
+          setFavForm((s) => ({ ...s, open: false }));
+          if (favForm.fromManage) setFavManageOpen(true);
+        }}
+        onSaved={() => {
+          setFavForm((s) => ({ ...s, open: false }));
+          reloadFavorites();
+          if (favForm.fromManage) setFavManageOpen(true);
+        }}
       />
       {confirmElement}
     </>
@@ -584,42 +879,74 @@ function ledgerAmount(type: TransactionType, n: number): string {
 }
 
 const PRESET_ITEMS: SegmentedItem<string>[] = [
-  { value: '1', label: '1개월' }, { value: '2', label: '2개월' }, { value: '3', label: '3개월' },
+  { value: '1', label: '1개월' },
+  { value: '2', label: '2개월' },
+  { value: '3', label: '3개월' },
 ];
 const TYPE_ITEMS: SegmentedItem<TransactionType>[] = [
-  { value: 'expense', label: '지출' }, { value: 'income', label: '수입' }, { value: 'transfer', label: '자산이동' },
+  { value: 'expense', label: '지출' },
+  { value: 'income', label: '수입' },
+  { value: 'transfer', label: '자산이동' },
 ];
 const FAV_TYPE_ITEMS: SegmentedItem<'income' | 'expense'>[] = [
-  { value: 'expense', label: '지출' }, { value: 'income', label: '수입' },
+  { value: 'expense', label: '지출' },
+  { value: 'income', label: '수입' },
 ];
 const CYCLE_ITEMS: SegmentedItem<RecurringCycle>[] = [
-  { value: 'daily', label: '매일' }, { value: 'weekly', label: '매주' }, { value: 'monthly', label: '매월' }, { value: 'yearly', label: '매년' },
+  { value: 'daily', label: '매일' },
+  { value: 'weekly', label: '매주' },
+  { value: 'monthly', label: '매월' },
+  { value: 'yearly', label: '매년' },
 ];
 
 // 표 한 줄의 관리 — 같은 지출을 다시 적는 복사를 메뉴에 숨기지 않고 바로 보인다
 function EntryActions({ onEdit, onCopy, onDelete }: { onEdit: () => void; onCopy: () => void; onDelete: () => void }) {
   return (
     <div className="flex justify-end shrink-0">
-      <IconButton label="복사" onClick={onCopy}><IconCopy /></IconButton>
-      <IconButton label="수정" onClick={onEdit}><IconEdit /></IconButton>
-      <IconButton label="삭제" variant="danger" onClick={onDelete}><IconTrash /></IconButton>
+      <IconButton label="복사" onClick={onCopy}>
+        <IconCopy />
+      </IconButton>
+      <IconButton label="수정" onClick={onEdit}>
+        <IconEdit />
+      </IconButton>
+      <IconButton label="삭제" variant="danger" onClick={onDelete}>
+        <IconTrash />
+      </IconButton>
     </div>
   );
 }
 
 // 자동이체 설정 한 줄 — 데스크톱은 일시정지(재개) 하나 + 더보기, 휴대폰은 44px 더보기 하나로 접는다
-function RecurringRow({ r, catLabel, onToggle, onEdit, onDelete }: { r: RecurringSchedule; catLabel?: string | null; onToggle: () => void; onEdit: () => void; onDelete: () => void }) {
+function RecurringRow({
+  r,
+  catLabel,
+  onToggle,
+  onEdit,
+  onDelete,
+}: {
+  r: RecurringSchedule;
+  catLabel?: string | null;
+  onToggle: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
   const t: TransactionType = r.txType ?? 'expense';
   const toggleLabel = r.active ? '일시정지' : '재개';
   const toggleIcon = r.active ? <IconPause /> : <IconPlay />;
   const editItem = { label: '수정', icon: <IconEdit />, onSelect: onEdit };
   const deleteItem = { label: '삭제', icon: <IconTrash />, onSelect: onDelete, danger: true };
   return (
-    <div className={`flex items-center gap-3 py-2 pl-4.5 pr-2.5 border-b border-border-subtle last:border-b-0 ${r.active ? '' : 'opacity-70'}`}>
+    <div
+      className={`flex items-center gap-3 py-2 pl-4.5 pr-2.5 border-b border-border-subtle last:border-b-0 ${r.active ? '' : 'opacity-70'}`}
+    >
       <div className="flex-1 min-w-0 flex flex-col leading-snug">
         <span className="flex items-baseline gap-2 text-[0.84rem]">
           <span className="truncate">{r.title}</span>
-          {!r.active && <Badge size="sm" tone="neutral">일시정지</Badge>}
+          {!r.active && (
+            <Badge size="sm" tone="neutral">
+              일시정지
+            </Badge>
+          )}
         </span>
         <span className="text-[0.72rem] text-muted">
           {catLabel} · {recurringRuleSummary(r.rule)}
@@ -630,11 +957,16 @@ function RecurringRow({ r, catLabel, onToggle, onEdit, onDelete }: { r: Recurrin
       <span className={`text-[0.84rem] whitespace-nowrap ${AMT_COLOR[t]}`}>{ledgerAmount(t, r.amount ?? 0)}</span>
       <div className="flex shrink-0">
         <div className="flex max-md:hidden">
-          <IconButton label={toggleLabel} onClick={onToggle}>{toggleIcon}</IconButton>
+          <IconButton label={toggleLabel} onClick={onToggle}>
+            {toggleIcon}
+          </IconButton>
           <MoreMenu items={[editItem, deleteItem]} />
         </div>
         <div className="md:hidden">
-          <MoreMenu size="lg" items={[{ label: toggleLabel, icon: toggleIcon, onSelect: onToggle }, editItem, deleteItem]} />
+          <MoreMenu
+            size="lg"
+            items={[{ label: toggleLabel, icon: toggleIcon, onSelect: onToggle }, editItem, deleteItem]}
+          />
         </div>
       </div>
     </div>
@@ -645,7 +977,21 @@ function RecurringRow({ r, catLabel, onToggle, onEdit, onDelete }: { r: Recurrin
 type FavoriteFormState = { open: boolean; editing?: TransactionFavorite; fromManage?: boolean };
 
 // 즐겨찾기 등록/수정 — 날짜 없이 유형(수입·지출)·내역·카테고리·기본 금액·결제수단(입금 은행)·메모만 저장
-function FavoriteFormModal({ state, categories, bankCats: allBanks, payMethodCats: allPays, onClose, onSaved }: { state: FavoriteFormState; categories: Category[]; bankCats: Category[]; payMethodCats: Category[]; onClose: () => void; onSaved: () => void }) {
+function FavoriteFormModal({
+  state,
+  categories,
+  bankCats: allBanks,
+  payMethodCats: allPays,
+  onClose,
+  onSaved,
+}: {
+  state: FavoriteFormState;
+  categories: Category[];
+  bankCats: Category[];
+  payMethodCats: Category[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const e = state.editing;
   // 목록은 비활성 포함 전체 — 선택지는 사용 중인 것 + 기존 값
   const { parents, leaves } = useMemo(() => categoryOptions(categories, e?.category), [categories, e]);
@@ -706,7 +1052,14 @@ function FavoriteFormModal({ state, categories, bankCats: allBanks, payMethodCat
     if (Object.keys(err).length) return;
     setSaving(true);
     try {
-      const payload = { type, title: title.trim(), category, amount: Number(amount), payMethod, memo: memo || undefined };
+      const payload = {
+        type,
+        title: title.trim(),
+        category,
+        amount: Number(amount),
+        payMethod,
+        memo: memo || undefined,
+      };
       if (e) await api.put(`/transaction-favorites/${e.id}`, payload);
       else await api.post('/transaction-favorites', payload);
       notify.upserted(e ? 'edit' : 'add', '즐겨찾기');
@@ -719,43 +1072,130 @@ function FavoriteFormModal({ state, categories, bankCats: allBanks, payMethodCat
   }
 
   return (
-    <Modal open={state.open} onClose={onClose} title={e ? '즐겨찾기 수정' : '즐겨찾기 등록'} footer={<ModalFooter onClose={onClose} onSave={handleSave} saving={saving} />}>
+    <Modal
+      open={state.open}
+      onClose={onClose}
+      title={e ? '즐겨찾기 수정' : '즐겨찾기 등록'}
+      footer={<ModalFooter onClose={onClose} onSave={handleSave} saving={saving} />}
+    >
       <FieldGroup label="유형" required>
-        <Segmented label="유형" variant="joined" className="w-full *:flex-1" items={FAV_TYPE_ITEMS} value={type} onChange={handleChangeType} />
+        <Segmented
+          label="유형"
+          variant="joined"
+          className="w-full *:flex-1"
+          items={FAV_TYPE_ITEMS}
+          value={type}
+          onChange={handleChangeType}
+        />
       </FieldGroup>
       <Field label="내역" required error={errors.title}>
-        <input type="text" className="input" aria-label="내역" placeholder="예: GS칼텍스 강남점" value={title} onChange={(ev) => { setTitle(ev.target.value); clearError('title'); }} />
+        <input
+          type="text"
+          className="input"
+          aria-label="내역"
+          placeholder="예: GS칼텍스 강남점"
+          value={title}
+          onChange={(ev) => {
+            setTitle(ev.target.value);
+            clearError('title');
+          }}
+        />
       </Field>
       <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
         <Field label="대분류" required>
-          <select className="input" aria-label="대분류" value={parentCode} onChange={(ev) => handleChangeParent(ev.target.value)}>
-            {availableParents.map((p) => <option key={p.code} value={p.code}>{p.label}</option>)}
+          <select
+            className="input"
+            aria-label="대분류"
+            value={parentCode}
+            onChange={(ev) => handleChangeParent(ev.target.value)}
+          >
+            {availableParents.map((p) => (
+              <option key={p.code} value={p.code}>
+                {p.label}
+              </option>
+            ))}
           </select>
         </Field>
         <Field label="소분류" required>
-          <select className="input" aria-label="소분류" value={category} onChange={(ev) => setCategory(ev.target.value)} disabled={childLeaves.length === 0}>
-            {childLeaves.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+          <select
+            className="input"
+            aria-label="소분류"
+            value={category}
+            onChange={(ev) => setCategory(ev.target.value)}
+            disabled={childLeaves.length === 0}
+          >
+            {childLeaves.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.label}
+              </option>
+            ))}
           </select>
         </Field>
       </div>
       <Field label="기본 금액 (원)" required error={errors.amount}>
-        <input type="number" className="input" aria-label="기본 금액" placeholder="0" value={amount} onChange={(ev) => { setAmount(ev.target.value); clearError('amount'); }} />
+        <input
+          type="number"
+          className="input"
+          aria-label="기본 금액"
+          placeholder="0"
+          value={amount}
+          onChange={(ev) => {
+            setAmount(ev.target.value);
+            clearError('amount');
+          }}
+        />
       </Field>
       <Field label={type === 'income' ? '입금 은행' : '결제수단'} required>
-        <select className="input" aria-label={type === 'income' ? '입금 은행' : '결제수단'} value={payMethod} onChange={(ev) => setPayMethod(ev.target.value)}>
+        <select
+          className="input"
+          aria-label={type === 'income' ? '입금 은행' : '결제수단'}
+          value={payMethod}
+          onChange={(ev) => setPayMethod(ev.target.value)}
+        >
           {/* 기존 값이 목록에 없으면 그대로 노출 */}
           {payMethod && !payOptions.some((m) => m.code === payMethod) && <option value={payMethod}>{payMethod}</option>}
-          {payOptions.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
+          {payOptions.map((m) => (
+            <option key={m.code} value={m.code}>
+              {m.label}
+            </option>
+          ))}
         </select>
       </Field>
-      <Field label="메모 (선택)"><input type="text" className="input" aria-label="메모" placeholder="간단한 메모" value={memo} onChange={(ev) => setMemo(ev.target.value)} /></Field>
-      <p className="text-[0.72rem] text-muted">불러오면 오늘 날짜로 채운 추가 창이 열립니다. 금액은 그때 바꿀 수 있어요.</p>
+      <Field label="메모 (선택)">
+        <input
+          type="text"
+          className="input"
+          aria-label="메모"
+          placeholder="간단한 메모"
+          value={memo}
+          onChange={(ev) => setMemo(ev.target.value)}
+        />
+      </Field>
+      <p className="text-[0.72rem] text-muted">
+        불러오면 오늘 날짜로 채운 추가 창이 열립니다. 금액은 그때 바꿀 수 있어요.
+      </p>
     </Modal>
   );
 }
 
 // 즐겨찾기 관리 — 등록·수정·끌어서 순서 변경·삭제. 순서는 바로 저장하고, 삭제는 다른 삭제처럼 한 번 묻는다
-function FavoriteManageModal({ open, favorites, catMap, onClose, onChanged, onAdd, onEdit }: { open: boolean; favorites: TransactionFavorite[]; catMap: Record<string, string>; onClose: () => void; onChanged: () => void; onAdd: () => void; onEdit: (f: TransactionFavorite) => void }) {
+function FavoriteManageModal({
+  open,
+  favorites,
+  catMap,
+  onClose,
+  onChanged,
+  onAdd,
+  onEdit,
+}: {
+  open: boolean;
+  favorites: TransactionFavorite[];
+  catMap: Record<string, string>;
+  onClose: () => void;
+  onChanged: () => void;
+  onAdd: () => void;
+  onEdit: (f: TransactionFavorite) => void;
+}) {
   const [busy, setBusy] = useState(false);
   const { confirm, confirmElement } = useConfirm();
   // 저장 중·재조회 전에 목록이 되돌아 보이지 않게, 바뀐 순서를 원본 목록(base)과 함께 들고 있는다
@@ -787,7 +1227,7 @@ function FavoriteManageModal({ open, favorites, catMap, onClose, onChanged, onAd
   }
 
   async function remove(f: TransactionFavorite) {
-    if (!await confirm(`즐겨찾기 '${f.title}'을(를) 삭제할까요? 이미 기록한 내역은 그대로 둡니다.`, 'danger')) return;
+    if (!(await confirm(`즐겨찾기 '${f.title}'을(를) 삭제할까요? 이미 기록한 내역은 그대로 둡니다.`, 'danger'))) return;
     setBusy(true);
     try {
       await api.del(`/transaction-favorites/${f.id}`);
@@ -801,13 +1241,36 @@ function FavoriteManageModal({ open, favorites, catMap, onClose, onChanged, onAd
   }
 
   return (
-    <Modal open={open} title="즐겨찾기 관리" subtitle="손잡이를 끌어 순서를 바꿉니다." onClose={onClose} footer={<><Button variant="ghost" onClick={onAdd}><IconPlus />등록</Button><Button variant="ghost" onClick={onClose}>닫기</Button></>}>
+    <Modal
+      open={open}
+      title="즐겨찾기 관리"
+      subtitle="손잡이를 끌어 순서를 바꿉니다."
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onAdd}>
+            <IconPlus />
+            등록
+          </Button>
+          <Button variant="ghost" onClick={onClose}>
+            닫기
+          </Button>
+        </>
+      }
+    >
       {list.length === 0 && <EmptyState size="sm" message="등록된 즐겨찾기가 없습니다." />}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={list.map((f) => f.id)} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col">
             {list.map((f) => (
-              <FavoriteSortableRow key={f.id} f={f} catLabel={catMap[f.category] ?? f.category} busy={busy} onEdit={() => onEdit(f)} onRemove={() => remove(f)} />
+              <FavoriteSortableRow
+                key={f.id}
+                f={f}
+                catLabel={catMap[f.category] ?? f.category}
+                busy={busy}
+                onEdit={() => onEdit(f)}
+                onRemove={() => remove(f)}
+              />
             ))}
           </div>
         </SortableContext>
@@ -818,7 +1281,19 @@ function FavoriteManageModal({ open, favorites, catMap, onClose, onChanged, onAd
 }
 
 // 즐겨찾기 관리의 한 줄 — 끌기 손잡이 + 내용 + 수정·삭제
-function FavoriteSortableRow({ f, catLabel, busy, onEdit, onRemove }: { f: TransactionFavorite; catLabel: string; busy: boolean; onEdit: () => void; onRemove: () => void }) {
+function FavoriteSortableRow({
+  f,
+  catLabel,
+  busy,
+  onEdit,
+  onRemove,
+}: {
+  f: TransactionFavorite;
+  catLabel: string;
+  busy: boolean;
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: f.id });
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -827,18 +1302,27 @@ function FavoriteSortableRow({ f, catLabel, busy, onEdit, onRemove }: { f: Trans
     zIndex: isDragging ? 1 : undefined,
   };
   return (
-    <div ref={setNodeRef} style={style} className="py-2 border-b border-border-subtle last:border-b-0 flex items-center gap-2 bg-background">
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="py-2 border-b border-border-subtle last:border-b-0 flex items-center gap-2 bg-background"
+    >
       <IconButton label="순서 변경" variant="handle" size="lg" {...attributes} {...listeners}>
         <IconDrag />
       </IconButton>
       <div className="flex-1 min-w-0">
         <div className="text-[0.84rem] text-primary truncate">{f.title}</div>
         <div className="text-[0.72rem] text-muted">
-          {TX_TYPE_LABEL[f.type]} · {catLabel} · <span className={`amount-${f.type}`}>{ledgerAmount(f.type, f.amount)}</span>
+          {TX_TYPE_LABEL[f.type]} · {catLabel} ·{' '}
+          <span className={`amount-${f.type}`}>{ledgerAmount(f.type, f.amount)}</span>
         </div>
       </div>
-      <IconButton label="수정" size="lg" disabled={busy} onClick={onEdit}><IconEdit /></IconButton>
-      <IconButton label="삭제" variant="danger" size="lg" disabled={busy} onClick={onRemove}><IconTrash /></IconButton>
+      <IconButton label="수정" size="lg" disabled={busy} onClick={onEdit}>
+        <IconEdit />
+      </IconButton>
+      <IconButton label="삭제" variant="danger" size="lg" disabled={busy} onClick={onRemove}>
+        <IconTrash />
+      </IconButton>
     </div>
   );
 }
@@ -852,13 +1336,32 @@ function parentTypeOf(parentCode: string | null | undefined): TransactionType {
 
 // 저장할 자산이동 대상 — 고른 예적금이 있으면 그 값, 원래 연결이 있었는데 풀었으면 null 쌍(서버가 연동 해제),
 // 그 밖은 보내지 않는다(빼면 서버가 그대로 둔다 — 옛 투자 계좌 대상 종류를 남기려고)
-function targetPayload(type: TransactionType, targetType: TransferTarget | '', targetId: number | '', hadLink: boolean) {
+function targetPayload(
+  type: TransactionType,
+  targetType: TransferTarget | '',
+  targetId: number | '',
+  hadLink: boolean,
+) {
   if (type === 'transfer' && targetType && targetId !== '') return { targetType, targetId };
   if (hadLink) return { targetType: null, targetId: null };
   return {};
 }
 
-function LedgerModal({ state, categories, bankCats: allBanks, payMethodCats: allPays, onClose, onSaved }: { state: ModalState; categories: Category[]; bankCats: Category[]; payMethodCats: Category[]; onClose: () => void; onSaved: () => void }) {
+function LedgerModal({
+  state,
+  categories,
+  bankCats: allBanks,
+  payMethodCats: allPays,
+  onClose,
+  onSaved,
+}: {
+  state: ModalState;
+  categories: Category[];
+  bankCats: Category[];
+  payMethodCats: Category[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const e = state.editing;
   // 목록은 비활성 포함 전체 — 선택지는 사용 중인 것 + 기존 값(수정 대상 또는 불러온 즐겨찾기)
   const keepCategory = e?.category ?? state.prefill?.category;
@@ -883,10 +1386,16 @@ function LedgerModal({ state, categories, bankCats: allBanks, payMethodCats: all
   const listsReady = leaves.length > 0 && payMethodCats.length > 0 && bankCats.length > 0;
   const targetPickerOpen = state.open && type === 'transfer';
   // 이동 대상 후보 — 자산이동일 때만 조회(연동 없이 단순 기록도 허용하므로 항상 강제하지 않음)
-  const savingsQuery = useApiQuery<Saving[]>(qk.savings.list('transfer-target'), '/savings', { enabled: targetPickerOpen && targetType === 'saving' });
-  const targetItems: { id: number; label: string }[] = targetType === 'saving'
-    ? (savingsQuery.data ?? []).map((s) => ({ id: s.id, label: `${allBanks.find((b) => b.code === s.bank)?.label ?? s.bank} · ${s.name}` }))
-    : [];
+  const savingsQuery = useApiQuery<Saving[]>(qk.savings.list('transfer-target'), '/savings', {
+    enabled: targetPickerOpen && targetType === 'saving',
+  });
+  const targetItems: { id: number; label: string }[] =
+    targetType === 'saving'
+      ? (savingsQuery.data ?? []).map((s) => ({
+          id: s.id,
+          label: `${allBanks.find((b) => b.code === s.bank)?.label ?? s.bank} · ${s.name}`,
+        }))
+      : [];
 
   // 목록에 기대는 칸(유형 · 대분류 · 소분류 · 결제수단)의 처음 값 — 소분류 code(leaf) 기준으로 대분류·유형을 일관되게 파생 (leaf 없으면 유형→첫 대분류→첫 소분류)
   function listDefaults() {
@@ -896,7 +1405,14 @@ function LedgerModal({ state, categories, bankCats: allBanks, payMethodCats: all
     const initType: TransactionType = leaf ? parentTypeOf(leaf.parentCode) : (e?.type ?? pf?.type ?? 'expense');
     const initParent = leaf?.parentCode ?? parents.find((p) => parentTypeOf(p.code) === initType)?.code ?? '';
     const initLeaf = leaf?.code ?? leaves.find((l) => l.parentCode === initParent)?.code ?? '';
-    const initPay = e?.payMethod ?? pf?.payMethod ?? (initType === 'income' ? (bankCats[0]?.code ?? '') : initType === 'transfer' ? '' : (payMethodCats[0]?.code ?? ''));
+    const initPay =
+      e?.payMethod ??
+      pf?.payMethod ??
+      (initType === 'income'
+        ? (bankCats[0]?.code ?? '')
+        : initType === 'transfer'
+          ? ''
+          : (payMethodCats[0]?.code ?? ''));
     return { initType, initParent, initLeaf, initPay };
   }
 
@@ -955,7 +1471,10 @@ function LedgerModal({ state, categories, bankCats: allBanks, payMethodCats: all
     setCategory(leaves.find((l) => l.parentCode === fp?.code)?.code ?? '');
     // 지출=결제수단, 수입=입금은행, 이체=없음
     setPayMethod(t === 'expense' ? (payMethodCats[0]?.code ?? '') : t === 'income' ? (bankCats[0]?.code ?? '') : '');
-    if (t !== 'transfer') { setTargetType(''); setTargetId(''); }
+    if (t !== 'transfer') {
+      setTargetType('');
+      setTargetId('');
+    }
   }
 
   // 이동 대상 종류 변경 시 항목 선택 초기화 (목록이 바뀌므로)
@@ -978,7 +1497,11 @@ function LedgerModal({ state, categories, bankCats: allBanks, payMethodCats: all
     setSaving(true);
     try {
       const payload = {
-        type, date, title, category, amount: Number(amount),
+        type,
+        date,
+        title,
+        category,
+        amount: Number(amount),
         // 지출=결제수단, 수입=입금은행 둘 다 저장, 이체는 없음
         payMethod: type === 'transfer' ? undefined : payMethod,
         // 수정이면 비운 메모를 '' 로 보내 지운다(빼면 서버가 그대로 둔다)
@@ -997,77 +1520,191 @@ function LedgerModal({ state, categories, bankCats: allBanks, payMethodCats: all
   }
 
   return (
-    <Modal open={state.open} onClose={onClose} closeDisabled={saving} title={state.mode === 'edit' ? '항목 수정' : '항목 추가'} footer={<ModalFooter onClose={onClose} onSave={handleSave} saving={saving} />}>
+    <Modal
+      open={state.open}
+      onClose={onClose}
+      closeDisabled={saving}
+      title={state.mode === 'edit' ? '항목 수정' : '항목 추가'}
+      footer={<ModalFooter onClose={onClose} onSave={handleSave} saving={saving} />}
+    >
       <FieldGroup label="유형" required>
-        <Segmented label="유형" variant="joined" className="w-full *:flex-1" items={TYPE_ITEMS} value={type} onChange={handleChangeType} />
+        <Segmented
+          label="유형"
+          variant="joined"
+          className="w-full *:flex-1"
+          items={TYPE_ITEMS}
+          value={type}
+          onChange={handleChangeType}
+        />
       </FieldGroup>
       <Field label="날짜" required error={errors.date}>
-        <input type="date" className="input" aria-label="날짜" value={date} onChange={(ev) => { setDate(ev.target.value); clearError('date'); }} />
+        <input
+          type="date"
+          className="input"
+          aria-label="날짜"
+          value={date}
+          onChange={(ev) => {
+            setDate(ev.target.value);
+            clearError('date');
+          }}
+        />
       </Field>
       <Field label="내역" required error={errors.title}>
-        <input type="text" className="input" placeholder="예: 스타벅스" value={title} onChange={(ev) => { setTitle(ev.target.value); clearError('title'); }} />
+        <input
+          type="text"
+          className="input"
+          placeholder="예: 스타벅스"
+          value={title}
+          onChange={(ev) => {
+            setTitle(ev.target.value);
+            clearError('title');
+          }}
+        />
       </Field>
       <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
         <Field label="대분류" required>
           <select className="input" value={parentCode} onChange={(ev) => handleChangeParent(ev.target.value)}>
-            {availableParents.map((p) => <option key={p.code} value={p.code}>{p.label}</option>)}
+            {availableParents.map((p) => (
+              <option key={p.code} value={p.code}>
+                {p.label}
+              </option>
+            ))}
           </select>
         </Field>
         <Field label="소분류" required>
-          <select className="input" value={category} onChange={(ev) => setCategory(ev.target.value)} disabled={childLeaves.length === 0}>
-            {childLeaves.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+          <select
+            className="input"
+            value={category}
+            onChange={(ev) => setCategory(ev.target.value)}
+            disabled={childLeaves.length === 0}
+          >
+            {childLeaves.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.label}
+              </option>
+            ))}
           </select>
         </Field>
       </div>
       <Field label="금액 (원)" required error={errors.amount}>
-        <input type="number" className="input" placeholder="0" value={amount} onChange={(ev) => { setAmount(ev.target.value); clearError('amount'); }} />
+        <input
+          type="number"
+          className="input"
+          placeholder="0"
+          value={amount}
+          onChange={(ev) => {
+            setAmount(ev.target.value);
+            clearError('amount');
+          }}
+        />
       </Field>
       {type === 'transfer' && (
         <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
           <Field label="이동 대상">
-            <select className="input" value={targetType} onChange={(ev) => handleChangeTargetType(ev.target.value as TransferTarget | '')}>
+            <select
+              className="input"
+              value={targetType}
+              onChange={(ev) => handleChangeTargetType(ev.target.value as TransferTarget | '')}
+            >
               <option value="">연동 없음(단순 기록)</option>
               {TRANSFER_TARGET_CHOICES.map((v) => (
-                <option key={v} value={v}>{TRANSFER_TARGET_LABEL[v]}</option>
+                <option key={v} value={v}>
+                  {TRANSFER_TARGET_LABEL[v]}
+                </option>
               ))}
             </select>
           </Field>
           <Field label="이동 대상 항목">
-            <select className="input" value={targetId} onChange={(ev) => setTargetId(ev.target.value ? Number(ev.target.value) : '')} disabled={!targetType}>
+            <select
+              className="input"
+              value={targetId}
+              onChange={(ev) => setTargetId(ev.target.value ? Number(ev.target.value) : '')}
+              disabled={!targetType}
+            >
               <option value="">선택 안 함</option>
-              {targetItems.map((it) => <option key={it.id} value={it.id}>{it.label}</option>)}
+              {targetItems.map((it) => (
+                <option key={it.id} value={it.id}>
+                  {it.label}
+                </option>
+              ))}
             </select>
           </Field>
         </div>
       )}
       {type === 'expense' && (
         <Field label="결제수단" required>
-          <select className="input" aria-label="결제수단" value={payMethod} onChange={(ev) => setPayMethod(ev.target.value)}>
-            <option value="" disabled>결제수단 선택</option>
+          <select
+            className="input"
+            aria-label="결제수단"
+            value={payMethod}
+            onChange={(ev) => setPayMethod(ev.target.value)}
+          >
+            <option value="" disabled>
+              결제수단 선택
+            </option>
             {/* 기존 값이 목록에 없으면 그대로 노출 */}
-            {payMethod && !payMethodCats.some((m) => m.code === payMethod) && <option value={payMethod}>{payMethod}</option>}
-            {payMethodCats.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
+            {payMethod && !payMethodCats.some((m) => m.code === payMethod) && (
+              <option value={payMethod}>{payMethod}</option>
+            )}
+            {payMethodCats.map((m) => (
+              <option key={m.code} value={m.code}>
+                {m.label}
+              </option>
+            ))}
           </select>
         </Field>
       )}
       {type === 'income' && (
         <Field label="입금 은행" required>
-          <select className="input" aria-label="입금 은행" value={payMethod} onChange={(ev) => setPayMethod(ev.target.value)}>
-            <option value="" disabled>은행 선택</option>
+          <select
+            className="input"
+            aria-label="입금 은행"
+            value={payMethod}
+            onChange={(ev) => setPayMethod(ev.target.value)}
+          >
+            <option value="" disabled>
+              은행 선택
+            </option>
             {/* 기존 값이 목록에 없으면 그대로 노출 */}
             {payMethod && !bankCats.some((b) => b.code === payMethod) && <option value={payMethod}>{payMethod}</option>}
-            {bankCats.map((b) => <option key={b.code} value={b.code}>{b.label}</option>)}
+            {bankCats.map((b) => (
+              <option key={b.code} value={b.code}>
+                {b.label}
+              </option>
+            ))}
           </select>
         </Field>
       )}
-      <Field label="메모 (선택)"><input type="text" className="input" placeholder="간단한 메모" value={memo} onChange={(ev) => setMemo(ev.target.value)} /></Field>
+      <Field label="메모 (선택)">
+        <input
+          type="text"
+          className="input"
+          placeholder="간단한 메모"
+          value={memo}
+          onChange={(ev) => setMemo(ev.target.value)}
+        />
+      </Field>
     </Modal>
   );
 }
 
 // 자동이체 설정 모달 — "데이터는 그냥 생성만" 원칙에 따라 거래 생성 모달과 완전히 분리된 반복 규칙 등록/수정 전용 모달.
 // 저장 시 실제 거래는 만들지 않고 RecurringSchedule만 생성/수정 — 회차 생성은 크론이 규칙에 따라 처리한다.
-function RecurringTransactionModal({ state, categories, bankCats: allBanks, payMethodCats: allPays, onClose, onSaved }: { state: RecurringModalState; categories: Category[]; bankCats: Category[]; payMethodCats: Category[]; onClose: () => void; onSaved: () => void }) {
+function RecurringTransactionModal({
+  state,
+  categories,
+  bankCats: allBanks,
+  payMethodCats: allPays,
+  onClose,
+  onSaved,
+}: {
+  state: RecurringModalState;
+  categories: Category[];
+  bankCats: Category[];
+  payMethodCats: Category[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const r = state.editing;
   // 목록은 비활성 포함 전체 — 선택지는 사용 중인 것 + 기존 값
   const { parents, leaves } = useMemo(() => categoryOptions(categories, r?.category), [categories, r]);
@@ -1092,10 +1729,16 @@ function RecurringTransactionModal({ state, categories, bankCats: allBanks, payM
   const { errors, setErrors, clearError, reset } = useFormErrors();
 
   const targetPickerOpen = state.open && type === 'transfer';
-  const savingsQuery = useApiQuery<Saving[]>(qk.savings.list('transfer-target'), '/savings', { enabled: targetPickerOpen && targetType === 'saving' });
-  const targetItems: { id: number; label: string }[] = targetType === 'saving'
-    ? (savingsQuery.data ?? []).map((s) => ({ id: s.id, label: `${allBanks.find((b) => b.code === s.bank)?.label ?? s.bank} · ${s.name}` }))
-    : [];
+  const savingsQuery = useApiQuery<Saving[]>(qk.savings.list('transfer-target'), '/savings', {
+    enabled: targetPickerOpen && targetType === 'saving',
+  });
+  const targetItems: { id: number; label: string }[] =
+    targetType === 'saving'
+      ? (savingsQuery.data ?? []).map((s) => ({
+          id: s.id,
+          label: `${allBanks.find((b) => b.code === s.bank)?.label ?? s.bank} · ${s.name}`,
+        }))
+      : [];
 
   useEffect(() => {
     if (!state.open) return;
@@ -1112,7 +1755,14 @@ function RecurringTransactionModal({ state, categories, bankCats: allBanks, payM
     setParentCode(initParent);
     setCategory(initLeaf);
     setAmount(r?.amount != null ? String(r.amount) : '');
-    setPayMethod(r?.payMethod ?? (initType === 'income' ? (bankCats[0]?.code ?? '') : initType === 'transfer' ? '' : (payMethodCats[0]?.code ?? '')));
+    setPayMethod(
+      r?.payMethod ??
+        (initType === 'income'
+          ? (bankCats[0]?.code ?? '')
+          : initType === 'transfer'
+            ? ''
+            : (payMethodCats[0]?.code ?? '')),
+    );
     setMemo(r?.memo ?? '');
     setActive(r?.active ?? true);
     setRecurringCycle(r?.rule?.cycle ?? 'monthly');
@@ -1149,7 +1799,10 @@ function RecurringTransactionModal({ state, categories, bankCats: allBanks, payM
     setParentCode(fp?.code ?? '');
     setCategory(leaves.find((l) => l.parentCode === fp?.code)?.code ?? '');
     setPayMethod(t === 'expense' ? (payMethodCats[0]?.code ?? '') : t === 'income' ? (bankCats[0]?.code ?? '') : '');
-    if (t !== 'transfer') { setTargetType(''); setTargetId(''); }
+    if (t !== 'transfer') {
+      setTargetType('');
+      setTargetId('');
+    }
   }
 
   function handleChangeTargetType(tt: TransferTarget | '') {
@@ -1173,7 +1826,12 @@ function RecurringTransactionModal({ state, categories, bankCats: allBanks, payM
         kind: 'transaction' as const,
         startDate,
         active,
-        rule: { cycle: recurringCycle, day: recurringDay, month: recurringCycle === 'yearly' ? recurringMonth : undefined, weekendAdjust },
+        rule: {
+          cycle: recurringCycle,
+          day: recurringDay,
+          month: recurringCycle === 'yearly' ? recurringMonth : undefined,
+          weekendAdjust,
+        },
         txType: type,
         title,
         category,
@@ -1205,103 +1863,234 @@ function RecurringTransactionModal({ state, categories, bankCats: allBanks, payM
     >
       <FormGroup no={1} title="무엇을" first>
         <FieldGroup label="유형" required>
-          <Segmented label="유형" variant="joined" className="w-full *:flex-1" items={TYPE_ITEMS} value={type} onChange={handleChangeType} />
+          <Segmented
+            label="유형"
+            variant="joined"
+            className="w-full *:flex-1"
+            items={TYPE_ITEMS}
+            value={type}
+            onChange={handleChangeType}
+          />
         </FieldGroup>
         <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
           <Field label="내역" required error={errors.title}>
-            <input type="text" className="input" placeholder="예: 월세" value={title} onChange={(ev) => { setTitle(ev.target.value); clearError('title'); }} />
+            <input
+              type="text"
+              className="input"
+              placeholder="예: 월세"
+              value={title}
+              onChange={(ev) => {
+                setTitle(ev.target.value);
+                clearError('title');
+              }}
+            />
           </Field>
           <Field label="금액 (원)" required error={errors.amount}>
-            <input type="number" className="input" placeholder="0" value={amount} onChange={(ev) => { setAmount(ev.target.value); clearError('amount'); }} />
+            <input
+              type="number"
+              className="input"
+              placeholder="0"
+              value={amount}
+              onChange={(ev) => {
+                setAmount(ev.target.value);
+                clearError('amount');
+              }}
+            />
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
           <Field label="대분류" required>
             <select className="input" value={parentCode} onChange={(ev) => handleChangeParent(ev.target.value)}>
-              {availableParents.map((p) => <option key={p.code} value={p.code}>{p.label}</option>)}
+              {availableParents.map((p) => (
+                <option key={p.code} value={p.code}>
+                  {p.label}
+                </option>
+              ))}
             </select>
           </Field>
           <Field label="소분류" required>
-            <select className="input" value={category} onChange={(ev) => setCategory(ev.target.value)} disabled={childLeaves.length === 0}>
-              {childLeaves.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+            <select
+              className="input"
+              value={category}
+              onChange={(ev) => setCategory(ev.target.value)}
+              disabled={childLeaves.length === 0}
+            >
+              {childLeaves.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.label}
+                </option>
+              ))}
             </select>
           </Field>
         </div>
         {type === 'transfer' && (
           <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
             <Field label="이동 대상">
-              <select className="input" value={targetType} onChange={(ev) => handleChangeTargetType(ev.target.value as TransferTarget | '')}>
+              <select
+                className="input"
+                value={targetType}
+                onChange={(ev) => handleChangeTargetType(ev.target.value as TransferTarget | '')}
+              >
                 <option value="">연동 없음(단순 기록)</option>
                 {TRANSFER_TARGET_CHOICES.map((v) => (
-                  <option key={v} value={v}>{TRANSFER_TARGET_LABEL[v]}</option>
+                  <option key={v} value={v}>
+                    {TRANSFER_TARGET_LABEL[v]}
+                  </option>
                 ))}
               </select>
             </Field>
             <Field label="이동 대상 항목">
-              <select className="input" value={targetId} onChange={(ev) => setTargetId(ev.target.value ? Number(ev.target.value) : '')} disabled={!targetType}>
+              <select
+                className="input"
+                value={targetId}
+                onChange={(ev) => setTargetId(ev.target.value ? Number(ev.target.value) : '')}
+                disabled={!targetType}
+              >
                 <option value="">선택 안 함</option>
-                {targetItems.map((it) => <option key={it.id} value={it.id}>{it.label}</option>)}
+                {targetItems.map((it) => (
+                  <option key={it.id} value={it.id}>
+                    {it.label}
+                  </option>
+                ))}
               </select>
             </Field>
           </div>
         )}
         {type === 'expense' && (
           <Field label="결제수단" required>
-            <select className="input" aria-label="결제수단" value={payMethod} onChange={(ev) => setPayMethod(ev.target.value)}>
-              <option value="" disabled>결제수단 선택</option>
-              {payMethod && !payMethodCats.some((m) => m.code === payMethod) && <option value={payMethod}>{payMethod}</option>}
-              {payMethodCats.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
+            <select
+              className="input"
+              aria-label="결제수단"
+              value={payMethod}
+              onChange={(ev) => setPayMethod(ev.target.value)}
+            >
+              <option value="" disabled>
+                결제수단 선택
+              </option>
+              {payMethod && !payMethodCats.some((m) => m.code === payMethod) && (
+                <option value={payMethod}>{payMethod}</option>
+              )}
+              {payMethodCats.map((m) => (
+                <option key={m.code} value={m.code}>
+                  {m.label}
+                </option>
+              ))}
             </select>
           </Field>
         )}
         {type === 'income' && (
           <Field label="입금 은행" required>
-            <select className="input" aria-label="입금 은행" value={payMethod} onChange={(ev) => setPayMethod(ev.target.value)}>
-              <option value="" disabled>은행 선택</option>
-              {payMethod && !bankCats.some((b) => b.code === payMethod) && <option value={payMethod}>{payMethod}</option>}
-              {bankCats.map((b) => <option key={b.code} value={b.code}>{b.label}</option>)}
+            <select
+              className="input"
+              aria-label="입금 은행"
+              value={payMethod}
+              onChange={(ev) => setPayMethod(ev.target.value)}
+            >
+              <option value="" disabled>
+                은행 선택
+              </option>
+              {payMethod && !bankCats.some((b) => b.code === payMethod) && (
+                <option value={payMethod}>{payMethod}</option>
+              )}
+              {bankCats.map((b) => (
+                <option key={b.code} value={b.code}>
+                  {b.label}
+                </option>
+              ))}
             </select>
           </Field>
         )}
-        <Field label="메모 (선택)"><input type="text" className="input" placeholder="간단한 메모" value={memo} onChange={(ev) => setMemo(ev.target.value)} /></Field>
+        <Field label="메모 (선택)">
+          <input
+            type="text"
+            className="input"
+            placeholder="간단한 메모"
+            value={memo}
+            onChange={(ev) => setMemo(ev.target.value)}
+          />
+        </Field>
       </FormGroup>
 
       <FormGroup no={2} title="언제">
         <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
           <Field label="시작일" required error={errors.startDate}>
-            <input type="date" className="input" value={startDate} onChange={(ev) => { setStartDate(ev.target.value); clearError('startDate'); }} />
+            <input
+              type="date"
+              className="input"
+              value={startDate}
+              onChange={(ev) => {
+                setStartDate(ev.target.value);
+                clearError('startDate');
+              }}
+            />
           </Field>
           <FieldGroup label="반복 주기" required>
-            <Segmented label="반복 주기" variant="joined" className="w-full *:flex-1" items={CYCLE_ITEMS} value={recurringCycle} onChange={handleChangeCycle} />
+            <Segmented
+              label="반복 주기"
+              variant="joined"
+              className="w-full *:flex-1"
+              items={CYCLE_ITEMS}
+              value={recurringCycle}
+              onChange={handleChangeCycle}
+            />
           </FieldGroup>
         </div>
         {recurringCycle === 'weekly' ? (
           <Field label="요일" required>
             <select className="input" value={recurringDay} onChange={(ev) => setRecurringDay(Number(ev.target.value))}>
-              {WEEKDAY_LABEL.map((label, d) => <option key={d} value={d}>{label}요일</option>)}
+              {WEEKDAY_LABEL.map((label, d) => (
+                <option key={d} value={d}>
+                  {label}요일
+                </option>
+              ))}
             </select>
           </Field>
         ) : recurringCycle === 'daily' ? (
-          <p className="flex items-center gap-1.5 text-[0.82rem] text-secondary"><IconInfo width={14} height={14} className="shrink-0 text-muted" />평일(월~금)에만 생성됩니다.</p>
+          <p className="flex items-center gap-1.5 text-[0.82rem] text-secondary">
+            <IconInfo width={14} height={14} className="shrink-0 text-muted" />
+            평일(월~금)에만 생성됩니다.
+          </p>
         ) : (
           <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
             {recurringCycle === 'yearly' && (
               <Field label="월" required>
-                <select className="input" value={recurringMonth} onChange={(ev) => setRecurringMonth(Number(ev.target.value))}>
-                  {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => <option key={m} value={m}>{m}월</option>)}
+                <select
+                  className="input"
+                  value={recurringMonth}
+                  onChange={(ev) => setRecurringMonth(Number(ev.target.value))}
+                >
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                    <option key={m} value={m}>
+                      {m}월
+                    </option>
+                  ))}
                 </select>
               </Field>
             )}
             <Field label="기준일" required>
-              <select className="input" value={recurringDay} onChange={(ev) => setRecurringDay(Number(ev.target.value))}>
+              <select
+                className="input"
+                value={recurringDay}
+                onChange={(ev) => setRecurringDay(Number(ev.target.value))}
+              >
                 {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                  <option key={d} value={d}>{d}일</option>
+                  <option key={d} value={d}>
+                    {d}일
+                  </option>
                 ))}
               </select>
             </Field>
             <Field label="주말인 경우">
-              <select className="input" value={weekendAdjust} onChange={(ev) => setWeekendAdjust(ev.target.value as WeekendAdjust)}>
-                {(Object.entries(WEEKEND_ADJUST_LABEL) as [WeekendAdjust, string][]).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+              <select
+                className="input"
+                value={weekendAdjust}
+                onChange={(ev) => setWeekendAdjust(ev.target.value as WeekendAdjust)}
+              >
+                {(Object.entries(WEEKEND_ADJUST_LABEL) as [WeekendAdjust, string][]).map(([v, label]) => (
+                  <option key={v} value={v}>
+                    {label}
+                  </option>
+                ))}
               </select>
             </Field>
           </div>

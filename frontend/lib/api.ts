@@ -7,8 +7,7 @@
 
 import { clearVaultToken, getVaultToken, requestVaultUnlock } from './vault';
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1';
 
 // 메모리에 보관 중인 access 토큰 (새로고침 시 사라짐 — ensureSession 으로 복구)
 let accessToken: string | null = null;
@@ -105,7 +104,9 @@ function tryRefresh(): Promise<boolean> {
         return (await refreshOnce()).ok;
       })
       .catch(() => false)
-      .finally(() => { refreshing = null; });
+      .finally(() => {
+        refreshing = null;
+      });
   }
   return refreshing;
 }
@@ -125,11 +126,7 @@ export async function ensureSession(): Promise<boolean> {
 }
 
 // 인증 헤더를 붙여 요청하고 JSON 을 반환. 401 이면 refresh 후 1회(같은 계정일 때만), 423 이면 잠금 해제 후 1회 재시도. 실패 시 메시지로 throw
-export async function apiFetch<T>(
-  path: string,
-  options: RequestInit = {},
-  retried: Retried = {},
-): Promise<T> {
+export async function apiFetch<T>(path: string, options: RequestInit = {}, retried: Retried = {}): Promise<T> {
   const token = getToken();
   const vault = getVaultToken();
   const res = await fetch(`${API_BASE}${path}`, {
@@ -171,12 +168,7 @@ export async function apiFetch<T>(
 }
 
 // multipart 파일 업로드. FormData 사용 시 Content-Type 을 직접 지정하지 않아야 boundary 가 자동 설정됨
-export async function apiUpload<T>(
-  path: string,
-  file: File,
-  field = 'file',
-  retried = false,
-): Promise<T> {
+export async function apiUpload<T>(path: string, file: File, field = 'file', retried = false): Promise<T> {
   const token = getToken();
   const form = new FormData();
   form.append(field, file);
@@ -256,7 +248,12 @@ export function apiUploadProgress<T>(
 
 // 인증(+ 잠금해제 토큰)을 붙여 바이너리(blob)를 받아 파일 다운로드를 트리거한다. 401 은 refresh, 423 은 잠금해제 모달 후 1회 재시도.
 // onProgress 를 주면 지금까지 받은 바이트 수를 알려 준다 (다 받은 뒤에야 저장되므로 큰 ZIP 은 진행률이 필요하다)
-export async function apiDownload(path: string, filename: string, retried: Retried = {}, onProgress?: (received: number) => void): Promise<void> {
+export async function apiDownload(
+  path: string,
+  filename: string,
+  retried: Retried = {},
+  onProgress?: (received: number) => void,
+): Promise<void> {
   const token = getToken();
   const vault = getVaultToken();
   const res = await fetch(`${API_BASE}${path}`, {
@@ -267,12 +264,14 @@ export async function apiDownload(path: string, filename: string, retried: Retri
   });
 
   if (res.status === 401) {
-    if (!retried.auth && (await refreshForSameAccount(token))) return apiDownload(path, filename, { ...retried, auth: true }, onProgress);
+    if (!retried.auth && (await refreshForSameAccount(token)))
+      return apiDownload(path, filename, { ...retried, auth: true }, onProgress);
     toLogin();
     throw new Error('인증이 필요합니다.');
   }
   if (res.status === 423) {
-    if (!retried.vault && (await requestVaultUnlock())) return apiDownload(path, filename, { ...retried, vault: true }, onProgress);
+    if (!retried.vault && (await requestVaultUnlock()))
+      return apiDownload(path, filename, { ...retried, vault: true }, onProgress);
     const body = (await res.json().catch(() => null)) as { message?: string } | null;
     throw new Error(body?.message ?? '보관함이 잠겨 있습니다.');
   }
@@ -291,7 +290,10 @@ export async function apiDownload(path: string, filename: string, retried: Retri
 }
 
 // 응답 본문을 조각마다 받은 크기를 알리며 끝까지 읽어 Blob 으로 모은다
-async function readWithProgress(body: ReadableStream<Uint8Array>, onProgress: (received: number) => void): Promise<Blob> {
+async function readWithProgress(
+  body: ReadableStream<Uint8Array>,
+  onProgress: (received: number) => void,
+): Promise<Blob> {
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let received = 0;
@@ -322,14 +324,12 @@ export async function apiLogout(): Promise<void> {
 export const api = {
   get: <T>(path: string) => apiFetch<T>(path),
   upload: <T>(path: string, file: File, field?: string) => apiUpload<T>(path, file, field),
-  download: (path: string, filename: string, onProgress?: (received: number) => void) => apiDownload(path, filename, {}, onProgress),
+  download: (path: string, filename: string, onProgress?: (received: number) => void) =>
+    apiDownload(path, filename, {}, onProgress),
   logout: () => apiLogout(),
-  post: <T>(path: string, body: unknown) =>
-    apiFetch<T>(path, { method: 'POST', body: JSON.stringify(body) }),
-  put: <T>(path: string, body: unknown) =>
-    apiFetch<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
-  patch: <T>(path: string, body: unknown) =>
-    apiFetch<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
+  post: <T>(path: string, body: unknown) => apiFetch<T>(path, { method: 'POST', body: JSON.stringify(body) }),
+  put: <T>(path: string, body: unknown) => apiFetch<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
+  patch: <T>(path: string, body: unknown) => apiFetch<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
   del: <T>(path: string, body?: unknown) =>
     apiFetch<T>(path, { method: 'DELETE', ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }),
 };
