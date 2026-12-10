@@ -5,6 +5,24 @@ import { CryptoService } from '@leejinyoung-kr/core-security';
 import { cryptoOptions } from '../crypto/crypto-options';
 import { cipherContext } from '../crypto/crypto-fields';
 
+// 헤더 + 행으로 .xlsx 버퍼 생성 (importExcel 입력용)
+async function buildExcel(rows: Record<string, string>[]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('계정');
+  const headers = [
+    '서비스명',
+    'URL',
+    '카테고리',
+    '아이디',
+    '비밀번호',
+    '2FA',
+    '메모',
+  ];
+  ws.addRow(headers);
+  for (const r of rows) ws.addRow(headers.map((h) => r[h] ?? ''));
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
 // 계정 보관함 — 비번/TOTP 암호화 저장·복호화·백업코드·엑셀 입출력 회귀 테스트.
 // CryptoService 는 실제 사용(라운드트립 검증, test/setup-env.ts 의 CRYPTO_KEYS), Prisma/AccessLog 는 인메모리 가짜.
 describe('CredentialService', () => {
@@ -322,21 +340,3 @@ describe('CredentialService', () => {
     );
   });
 });
-
-// 헤더 + 행으로 .xlsx 버퍼 생성 (importExcel 입력용)
-async function buildExcel(rows: Record<string, string>[]): Promise<Buffer> {
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet('계정');
-  const headers = [
-    '서비스명',
-    'URL',
-    '카테고리',
-    '아이디',
-    '비밀번호',
-    '2FA',
-    '메모',
-  ];
-  ws.addRow(headers);
-  for (const r of rows) ws.addRow(headers.map((h) => r[h] ?? ''));
-  return Buffer.from(await wb.xlsx.writeBuffer());
-}

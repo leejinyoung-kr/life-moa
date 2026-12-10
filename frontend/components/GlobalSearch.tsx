@@ -32,6 +32,7 @@ const FILTERS: { key: SearchType | 'all'; label: string }[] = [
 
 // 최근 검색어 (localStorage, 최대 6개) — 로그아웃 때 지운다(leaveToLogin)
 const RECENT_KEY = RECENT_SEARCH_KEY;
+
 function loadRecent(): string[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -40,6 +41,7 @@ function loadRecent(): string[] {
     return [];
   }
 }
+
 function saveRecent(q: string): string[] {
   const t = q.trim();
   if (!t) return loadRecent();
@@ -73,10 +75,47 @@ function highlight(text: string, q: string) {
 function useIsMac() {
   const [isMac, setIsMac] = useState(false);
   useEffect(() => {
+    // navigator.platform 은 폐기됐다 — userAgent 에도 같은 기기 이름이 들어 있다
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 클라이언트 마운트 시점에 플랫폼 감지 (SSR 시 navigator 없음)
-    setIsMac(/Mac|iPhone|iPad|iPod/.test(navigator.platform));
+    setIsMac(/Mac|iPhone|iPad|iPod/.test(navigator.userAgent));
   }, []);
   return isMac;
+}
+
+// 결과 종류 → 아이콘 (서버가 주는 이모지 대신)
+const TYPE_ICON: Record<SearchType, React.ReactNode> = {
+  tx: <IconWon width={16} height={16} />,
+  cred: <IconKey width={16} height={16} />,
+};
+
+// 검색 결과 한 줄
+function SearchResultRow({ item, query, onPick }: { item: SearchEntry; query: string; onPick?: () => void }) {
+  return (
+    <a
+      className="flex items-center gap-3 px-3.5 py-2.5 cursor-pointer transition-colors border-b border-border-subtle last:border-b-0 hover:bg-hover no-underline"
+      href={item.href}
+      onClick={onPick}
+    >
+      <div className="w-8 h-8 rounded-ui border border-border flex items-center justify-center text-muted shrink-0">
+        {TYPE_ICON[item.type]}
+      </div>
+      <div>
+        <div className="text-[0.855rem] text-primary">{query ? highlight(item.title, query) : item.title}</div>
+        <div className="text-[0.75rem] text-muted mt-px">{item.sub}</div>
+      </div>
+      <span className="ml-auto text-[0.72rem] text-muted shrink-0">{TYPE_LABEL[item.type]}</span>
+    </a>
+  );
+}
+
+// 팔레트 입력창 좌측 돋보기 아이콘 (absolute)
+function IconSearchInline() {
+  return <IconSearch className="absolute left-3 w-4 h-4 text-muted pointer-events-none shrink-0" />;
+}
+
+// 트리거 버튼용 돋보기 아이콘
+function IconSearchBtn() {
+  return <IconSearch className="w-[18px] h-[18px] shrink-0" />;
 }
 
 export default function GlobalSearch() {
@@ -89,8 +128,8 @@ export default function GlobalSearch() {
   const isMac = useIsMac();
 
   // 최근 검색어 초기 로드
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage는 클라이언트 마운트 후에만 접근 가능
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage는 클라이언트 마운트 후에만 접근 가능
     setRecent(loadRecent());
   }, []);
 
@@ -272,40 +311,4 @@ export default function GlobalSearch() {
         )}
     </>
   );
-}
-
-// 결과 종류 → 아이콘 (서버가 주는 이모지 대신)
-const TYPE_ICON: Record<SearchType, React.ReactNode> = {
-  tx: <IconWon width={16} height={16} />,
-  cred: <IconKey width={16} height={16} />,
-};
-
-// 검색 결과 한 줄
-function SearchResultRow({ item, query, onPick }: { item: SearchEntry; query: string; onPick?: () => void }) {
-  return (
-    <a
-      className="flex items-center gap-3 px-3.5 py-2.5 cursor-pointer transition-colors border-b border-border-subtle last:border-b-0 hover:bg-hover no-underline"
-      href={item.href}
-      onClick={onPick}
-    >
-      <div className="w-8 h-8 rounded-ui border border-border flex items-center justify-center text-muted shrink-0">
-        {TYPE_ICON[item.type]}
-      </div>
-      <div>
-        <div className="text-[0.855rem] text-primary">{query ? highlight(item.title, query) : item.title}</div>
-        <div className="text-[0.75rem] text-muted mt-px">{item.sub}</div>
-      </div>
-      <span className="ml-auto text-[0.72rem] text-muted shrink-0">{TYPE_LABEL[item.type]}</span>
-    </a>
-  );
-}
-
-// 팔레트 입력창 좌측 돋보기 아이콘 (absolute)
-function IconSearchInline() {
-  return <IconSearch className="absolute left-3 w-4 h-4 text-muted pointer-events-none shrink-0" />;
-}
-
-// 트리거 버튼용 돋보기 아이콘
-function IconSearchBtn() {
-  return <IconSearch className="w-[18px] h-[18px] shrink-0" />;
 }

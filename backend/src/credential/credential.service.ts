@@ -105,24 +105,6 @@ export class CredentialService {
     private accessLog: AccessLogService,
   ) {}
 
-  // 엔티티 → 목록 DTO. 비밀번호/TOTP 원문은 제외(reveal 로만), 2FA 설정 여부만 노출
-  private toDto(c: Credential) {
-    return {
-      id: c.id,
-      name: c.name,
-      url: c.url,
-      category: c.category,
-      username: c.username,
-      memo: c.memo,
-      has2fa: !!c.totp_enc,
-      hasBackupCodes: !!c.backup_codes_enc,
-      // 옛 「생성」 기능이 만든 코드 — 화면이 사이트 코드로 바꾸라고 알린다
-      backupCodesByApp: !!c.backup_codes_enc && c.backup_codes_by_app,
-      passwordChangedAt: c.password_changed_at?.toISOString() ?? null,
-      updatedAt: c.updated_at.toISOString(),
-    };
-  }
-
   // 계정 목록 (최근 수정순) — 검색어/카테고리 필터.
   // page 지정 시 서버 페이징 + no2fa(2FA 미설정 전체 건수, 페이지 무관) 동봉, 없으면 전체 배열.
   async findAll(userId: number, query: QueryCredentialDto = {}) {
@@ -197,15 +179,6 @@ export class CredentialService {
       },
     });
     return this.toDto(created);
-  }
-
-  // 본인 소유 + 미삭제 확인
-  private async findOwned(userId: number, id: number): Promise<Credential> {
-    const row = await this.prisma.credential.findFirst({
-      where: { id, user_id: userId, deleted_at: null },
-    });
-    if (!row) throw new NotFoundException('계정을 찾을 수 없습니다.');
-    return row;
   }
 
   // 비밀번호·TOTP 원문 복호화 (표시/복사 시 호출). 열람 사실을 감사 로그에 기록
@@ -490,5 +463,32 @@ export class CredentialService {
       data: { deleted_at: new Date() },
     });
     return { count };
+  }
+
+  // 엔티티 → 목록 DTO. 비밀번호/TOTP 원문은 제외(reveal 로만), 2FA 설정 여부만 노출
+  private toDto(c: Credential) {
+    return {
+      id: c.id,
+      name: c.name,
+      url: c.url,
+      category: c.category,
+      username: c.username,
+      memo: c.memo,
+      has2fa: !!c.totp_enc,
+      hasBackupCodes: !!c.backup_codes_enc,
+      // 옛 「생성」 기능이 만든 코드 — 화면이 사이트 코드로 바꾸라고 알린다
+      backupCodesByApp: !!c.backup_codes_enc && c.backup_codes_by_app,
+      passwordChangedAt: c.password_changed_at?.toISOString() ?? null,
+      updatedAt: c.updated_at.toISOString(),
+    };
+  }
+
+  // 본인 소유 + 미삭제 확인
+  private async findOwned(userId: number, id: number): Promise<Credential> {
+    const row = await this.prisma.credential.findFirst({
+      where: { id, user_id: userId, deleted_at: null },
+    });
+    if (!row) throw new NotFoundException('계정을 찾을 수 없습니다.');
+    return row;
   }
 }

@@ -38,24 +38,6 @@ function tokenSubject(token: string | null): string | null {
 // 이 화면이 다른 계정으로 바뀐 것을 알아 새로 불러오는 중인지 — 그 사이 나가는 요청은 보내지 않는다
 let accountSwitched = false;
 
-// 갱신 뒤 다시 보내도 되는지 — 다른 탭에서 계정을 바꿔 갱신 쿠키가 다른 계정이면, 옛 화면의 요청을 새 계정으로 보내지 않는다.
-// 비교 기준은 그 요청이 실제로 보낸 토큰이다(늦게 온 401 이 다른 요청의 갱신으로 이미 바뀐 토큰을 읽지 않게).
-// 계정이 바뀌었으면 새 토큰을 옛 화면에 두지 않고, 화면 전체를 새로 불러 옛 계정의 캐시 · 상태를 버린다
-async function refreshForSameAccount(sentToken: string | null): Promise<boolean> {
-  if (accountSwitched) throw new Error('다른 계정으로 로그인되어 화면을 새로 불러옵니다.');
-  const before = tokenSubject(sentToken);
-  if (!(await tryRefresh())) return false;
-  const after = tokenSubject(getToken());
-  if (before && after && before !== after) {
-    accountSwitched = true;
-    setAccessToken(null);
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- 일부러 전체를 새로 불러 이전 계정 캐시를 버린다
-    if (typeof window !== 'undefined') window.location.href = '/dashboard';
-    throw new Error('다른 계정으로 로그인되어 화면을 새로 불러옵니다.');
-  }
-  return true;
-}
-
 // 401 갱신 · 423 잠금 해제를 이미 한 번 했는지 — 둘은 따로 센다(갱신 뒤 잠겨 있으면 잠금 해제는 아직 해야 한다)
 interface Retried {
   auth?: boolean;
@@ -89,33 +71,49 @@ async function refreshOnce(): Promise<{ ok: boolean; status: number }> {
   return { ok: true, status: res.status };
 }
 
-// refresh 쿠키로 새 access 발급 시도 — 성공 시 메모리 토큰 갱신. 실패하면 잠깐 뒤 한 번만 다시 시도한다:
-// - 401: 탭 여러 개가 같은 쿠키로 동시에 갱신해 진 탭 — 그 사이 이긴 탭의 새 쿠키가 브라우저에 들어온다
-// - 네트워크 오류 · 5xx: 서버는 회전했는데 응답이 끊겼을 수 있다 — 서버가 회전 직후 15초 동안 옛 쿠키를 받아 준다(ADR 0001)
-function tryRefresh(): Promise<boolean> {
-  if (typeof window === 'undefined') return Promise.resolve(false);
-  if (!refreshing) {
-    refreshing = refreshOnce()
-      .then(async (first) => {
-        if (first.ok) return true;
-        const lostResponse = first.status === 0 || first.status >= 500;
-        if ((first.status !== 401 && !lostResponse) || !hasSessionHint()) return false;
-        await new Promise((r) => setTimeout(r, lostResponse ? 1000 : 500));
-        return (await refreshOnce()).ok;
-      })
-      .catch(() => false)
-      .finally(() => {
-        refreshing = null;
-      });
-  }
-  return refreshing;
-}
-
 // refresh 쿠키(httpOnly) 존재 여부를 JS로 미리 알 수 있게 서버가 같이 심어주는 비민감 힌트 쿠키.
 // 이게 없으면 refresh 쿠키도 없는 게 확실하므로, 불필요한 401 요청(콘솔 노이즈)을 보내지 않는다.
 function hasSessionHint(): boolean {
   if (typeof document === 'undefined') return false;
   return document.cookie.split('; ').some((c) => c.startsWith('ll_has_session='));
+}
+
+// refresh 쿠키로 새 access 발급 시도 — 성공 시 메모리 토큰 갱신. 실패하면 잠깐 뒤 한 번만 다시 시도한다:
+// - 401: 탭 여러 개가 같은 쿠키로 동시에 갱신해 진 탭 — 그 사이 이긴 탭의 새 쿠키가 브라우저에 들어온다
+// - 네트워크 오류 · 5xx: 서버는 회전했는데 응답이 끊겼을 수 있다 — 서버가 회전 직후 15초 동안 옛 쿠키를 받아 준다(ADR 0001)
+function tryRefresh(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  refreshing ??= refreshOnce()
+    .then(async (first) => {
+      if (first.ok) return true;
+      const lostResponse = first.status === 0 || first.status >= 500;
+      if ((first.status !== 401 && !lostResponse) || !hasSessionHint()) return false;
+      await new Promise((r) => setTimeout(r, lostResponse ? 1000 : 500));
+      return (await refreshOnce()).ok;
+    })
+    .catch(() => false)
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+// 갱신 뒤 다시 보내도 되는지 — 다른 탭에서 계정을 바꿔 갱신 쿠키가 다른 계정이면, 옛 화면의 요청을 새 계정으로 보내지 않는다.
+// 비교 기준은 그 요청이 실제로 보낸 토큰이다(늦게 온 401 이 다른 요청의 갱신으로 이미 바뀐 토큰을 읽지 않게).
+// 계정이 바뀌었으면 새 토큰을 옛 화면에 두지 않고, 화면 전체를 새로 불러 옛 계정의 캐시 · 상태를 버린다
+async function refreshForSameAccount(sentToken: string | null): Promise<boolean> {
+  if (accountSwitched) throw new Error('다른 계정으로 로그인되어 화면을 새로 불러옵니다.');
+  const before = tokenSubject(sentToken);
+  if (!(await tryRefresh())) return false;
+  const after = tokenSubject(getToken());
+  if (before && after && before !== after) {
+    accountSwitched = true;
+    setAccessToken(null);
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- 일부러 전체를 새로 불러 이전 계정 캐시를 버린다
+    if (typeof window !== 'undefined') window.location.href = '/dashboard';
+    throw new Error('다른 계정으로 로그인되어 화면을 새로 불러옵니다.');
+  }
+  return true;
 }
 
 // 새로고침/최초 진입 시 세션 복구 — httpOnly refresh 쿠키로 access 재발급 시도
@@ -246,6 +244,24 @@ export function apiUploadProgress<T>(
   });
 }
 
+// 응답 본문을 조각마다 받은 크기를 알리며 끝까지 읽어 Blob 으로 모은다
+async function readWithProgress(
+  body: ReadableStream<Uint8Array>,
+  onProgress: (received: number) => void,
+): Promise<Blob> {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.byteLength;
+    onProgress(received);
+  }
+  return new Blob(chunks as BlobPart[]);
+}
+
 // 인증(+ 잠금해제 토큰)을 붙여 바이너리(blob)를 받아 파일 다운로드를 트리거한다. 401 은 refresh, 423 은 잠금해제 모달 후 1회 재시도.
 // onProgress 를 주면 지금까지 받은 바이트 수를 알려 준다 (다 받은 뒤에야 저장되므로 큰 ZIP 은 진행률이 필요하다)
 export async function apiDownload(
@@ -287,24 +303,6 @@ export async function apiDownload(
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
-}
-
-// 응답 본문을 조각마다 받은 크기를 알리며 끝까지 읽어 Blob 으로 모은다
-async function readWithProgress(
-  body: ReadableStream<Uint8Array>,
-  onProgress: (received: number) => void,
-): Promise<Blob> {
-  const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
-  let received = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    received += value.byteLength;
-    onProgress(received);
-  }
-  return new Blob(chunks as BlobPart[]);
 }
 
 // 로그아웃 — 서버 refresh 쿠키 제거 + 메모리 access · 잠금 해제 토큰 제거.

@@ -19,6 +19,17 @@ interface JobMeta {
   sinceSuccessH: number | null;
 }
 
+// 확실한 것만 경고한다 — "며칠 이상이면 이상"은 잡마다 주기가 달라(매일/매주/매월) 오탐이 된다.
+// 한 번도 실행된 적 없는 잡(배포 후 첫 주기 전)은 경고하지 않는다
+function warnOf(job: JobMeta): string[] {
+  if (!job.lastRunAt) return [];
+  if (job.lastStatus === 'failed') {
+    return [`${job.name} — 마지막 실행이 실패: ${job.lastSummary ?? ''}`];
+  }
+  if (!job.lastSuccessAt) return [`${job.name} — 성공한 적 없음`];
+  return [];
+}
+
 // /_meta 의 jobs 구역 — 작업별 마지막 실행·마지막 성공을 job_run 에서 읽어 "며칠째 안 돈 잡"이 드러나게 한다.
 // 코어(core-jobs)는 job_run 테이블을 모르므로 조회는 프로젝트가 한다
 @Injectable()
@@ -73,15 +84,4 @@ export class JobsMetaContributor extends MetaContributor {
         : null,
     };
   }
-}
-
-// 확실한 것만 경고한다 — "며칠 이상이면 이상"은 잡마다 주기가 달라(매일/매주/매월) 오탐이 된다.
-// 한 번도 실행된 적 없는 잡(배포 후 첫 주기 전)은 경고하지 않는다
-function warnOf(job: JobMeta): string[] {
-  if (!job.lastRunAt) return [];
-  if (job.lastStatus === 'failed') {
-    return [`${job.name} — 마지막 실행이 실패: ${job.lastSummary ?? ''}`];
-  }
-  if (!job.lastSuccessAt) return [`${job.name} — 성공한 적 없음`];
-  return [];
 }

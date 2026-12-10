@@ -20,22 +20,6 @@ function toDateStr(d: Date | null): string | null {
 export class SavingService {
   constructor(private prisma: PrismaService) {}
 
-  // 엔티티 → 응답 DTO
-  private toDto(s: Saving) {
-    return {
-      id: s.id,
-      bank: s.bank,
-      name: s.name,
-      type: s.type,
-      interestRate: s.interest_rate.toNumber(),
-      monthlyAmount: s.monthly_amount.toNumber(),
-      startDate: toDateStr(s.start_date),
-      maturityDate: toDateStr(s.maturity_date),
-      balance: s.balance.toNumber(),
-      memo: s.memo,
-    };
-  }
-
   // 예적금 목록 — 유형/상품명 필터. page 지정 시 서버 페이징, 없으면 전체 배열
   async findAll(userId: number, query: QuerySavingDto = {}) {
     const where: Prisma.SavingWhereInput = {
@@ -118,15 +102,6 @@ export class SavingService {
     return this.toDto(created);
   }
 
-  // 본인 소유 + 미삭제 확인
-  private async findOwned(userId: number, id: number): Promise<Saving> {
-    const row = await this.prisma.saving.findFirst({
-      where: { id, user_id: userId, deleted_at: null },
-    });
-    if (!row) throw new NotFoundException('예적금을 찾을 수 없습니다.');
-    return row;
-  }
-
   // 예적금 수정
   async update(userId: number, id: number, dto: UpdateSavingDto) {
     await this.findOwned(userId, id);
@@ -162,19 +137,6 @@ export class SavingService {
     return this.toDto(updated);
   }
 
-  // 지운 예적금으로 옮기던 자동이체 규칙을 멈추는 쿼리 — 남겨 두면 매일 없는 예적금으로 회차를 만들다 실패한다
-  private pauseLinkedSchedules(userId: number, ids: number[]) {
-    return this.prisma.recurringSchedule.updateMany({
-      where: {
-        user_id: userId,
-        target_type: 'saving',
-        target_id: { in: ids },
-        active: true,
-      },
-      data: { active: false },
-    });
-  }
-
   // 예적금 삭제 (soft delete) + 연결된 자동이체 규칙 멈춤
   async remove(userId: number, id: number) {
     await this.findOwned(userId, id);
@@ -199,5 +161,43 @@ export class SavingService {
       this.pauseLinkedSchedules(userId, ids),
     ]);
     return { count };
+  }
+
+  // 엔티티 → 응답 DTO
+  private toDto(s: Saving) {
+    return {
+      id: s.id,
+      bank: s.bank,
+      name: s.name,
+      type: s.type,
+      interestRate: s.interest_rate.toNumber(),
+      monthlyAmount: s.monthly_amount.toNumber(),
+      startDate: toDateStr(s.start_date),
+      maturityDate: toDateStr(s.maturity_date),
+      balance: s.balance.toNumber(),
+      memo: s.memo,
+    };
+  }
+
+  // 본인 소유 + 미삭제 확인
+  private async findOwned(userId: number, id: number): Promise<Saving> {
+    const row = await this.prisma.saving.findFirst({
+      where: { id, user_id: userId, deleted_at: null },
+    });
+    if (!row) throw new NotFoundException('예적금을 찾을 수 없습니다.');
+    return row;
+  }
+
+  // 지운 예적금으로 옮기던 자동이체 규칙을 멈추는 쿼리 — 남겨 두면 매일 없는 예적금으로 회차를 만들다 실패한다
+  private pauseLinkedSchedules(userId: number, ids: number[]) {
+    return this.prisma.recurringSchedule.updateMany({
+      where: {
+        user_id: userId,
+        target_type: 'saving',
+        target_id: { in: ids },
+        active: true,
+      },
+      data: { active: false },
+    });
   }
 }

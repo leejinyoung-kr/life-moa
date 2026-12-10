@@ -113,6 +113,7 @@ type LedgerDraft = {
   targetType?: TransferTarget;
   targetId?: number;
 };
+
 type ModalState = { open: boolean; mode: 'add' | 'edit'; editing?: Transaction; prefill?: LedgerDraft };
 
 // 자동으로 만든 내역 표시 — 자동이체 회차는 반복, 구독 자동 등록은 카드 아이콘
@@ -123,752 +124,8 @@ function AutoSourceIcon({ row }: { row: Transaction }) {
     return <IconCreditCard width={13} height={13} className="shrink-0 text-muted" aria-label="구독에서 자동 등록됨" />;
   return null;
 }
+
 type RecurringModalState = { open: boolean; editing?: RecurringSchedule };
-
-export default function LedgerTab({
-  categories,
-  bankCats,
-  payMethodCats,
-  addTrigger,
-}: {
-  categories: Category[];
-  bankCats: Category[];
-  payMethodCats: Category[];
-  addTrigger: number;
-}) {
-  // 통합 검색에서 온 경우(?q=&date=&focus=) — 그날 · 그 내역으로 거른 목록으로 시작하고, 그 줄의 수정 창을 연다
-  const searchParams = useSearchParams();
-  const [focus] = useState(() => {
-    const date = searchParams.get('date') ?? '';
-    const id = Number(searchParams.get('focus'));
-    return /^\d{4}-\d{2}-\d{2}$/.test(date) && id ? { id, date, q: searchParams.get('q') ?? '' } : null;
-  });
-  const [pendingFrom, setPendingFrom] = useState(() => focus?.date ?? monthsAgo(1));
-  const [pendingTo, setPendingTo] = useState(() => focus?.date ?? toDay());
-  const [pendingType, setPendingType] = useState('');
-  const [pendingCat, setPendingCat] = useState('');
-  const [pendingQ, setPendingQ] = useState(() => focus?.q ?? '');
-  const [applied, setApplied] = useState(() =>
-    focus
-      ? { from: focus.date, to: focus.date, type: '', cat: '', q: focus.q }
-      : { from: monthsAgo(1), to: toDay(), type: '', cat: '', q: '' },
-  );
-  const { page, setPage, limit, changeLimit } = usePagination();
-  const { confirm, confirmElement } = useConfirm();
-  const [activePreset, setActivePreset] = useState<number | null>(focus ? null : 1);
-  const [modal, setModal] = useState<ModalState>({ open: false, mode: 'add' });
-  const [recurringModal, setRecurringModal] = useState<RecurringModalState>({ open: false });
-  const invalidate = useInvalidate();
-
-  useAddTrigger(addTrigger, () => setModal({ open: true, mode: 'add' }));
-
-  // 목록은 비활성 포함 전체 — 표시(코드 → 라벨)는 전체로 해야 비활성 항목이 붙은 기존 기록도 라벨로 보인다
-  const catMap = Object.fromEntries(categories.map((c) => [c.code, c.label]));
-  const payMethodMap = Object.fromEntries(payMethodCats.map((c) => [c.code, c.label]));
-  const bankMap = Object.fromEntries(bankCats.map((c) => [c.code, c.label]));
-  // 2계층: 대분류(parentCode 없음) / 소분류(parentCode 있음) 분리 — 필터 · 엑셀 양식은 사용 중인 것만
-  const parentCats = useMemo(() => categories.filter((c) => c.isActive && !c.parentCode), [categories]);
-  const leafCats = useMemo(() => categories.filter((c) => c.isActive && c.parentCode), [categories]);
-
-  function handleSearch() {
-    setApplied({ from: pendingFrom, to: pendingTo, type: pendingType, cat: pendingCat, q: pendingQ });
-    setPage(1);
-  }
-
-  function handleReset() {
-    const from = monthsAgo(1);
-    const to = toDay();
-    setPendingFrom(from);
-    setPendingTo(to);
-    setPendingType('');
-    setPendingCat('');
-    setPendingQ('');
-    setApplied({ from, to, type: '', cat: '', q: '' });
-    setActivePreset(1);
-    setPage(1);
-  }
-
-  function handleApplyPreset(months: number) {
-    setPendingFrom(monthsAgo(months));
-    setPendingTo(toDay());
-    setActivePreset(months);
-  }
-
-  // 거래 목록 — 필터(applied)+페이지 별 캐시. 페이징은 서버에서 처리(page/limit 전송)
-  const listQs = useMemo(() => {
-    const params = new URLSearchParams();
-    if (applied.from) params.set('from', applied.from);
-    if (applied.to) params.set('to', applied.to);
-    if (applied.type) params.set('type', applied.type);
-    if (applied.cat) params.set('category', applied.cat);
-    if (applied.q) params.set('q', applied.q);
-    params.set('page', String(page));
-    params.set('limit', String(limit));
-    return params.toString();
-  }, [applied, page, limit]);
-  const month = applied.to.slice(0, 7);
-
-  const rowsQuery = useApiQuery<
-    Paginated<Transaction> & { sumIncome: number; sumExpense: number; sumTransfer: number }
-  >(qk.transactions.list({ ...applied, page, limit }), `/transactions?${listQs}`);
-  const summaryQuery = useApiQuery<TransactionSummary>(
-    qk.transactions.summary(month),
-    `/transactions/summary?month=${month}`,
-  );
-  const trendQuery = useApiQuery<TrendBucket[]>(
-    qk.transactions.monthlyTrend(month),
-    `/transactions/monthly-trend?month=${month}`,
-  );
-  // 카테고리 상위 5 — 조회 기간과 따로, 처음엔 지난달. 고르지 않았으면 그릴 때마다 지난달을 다시 계산해 달이 바뀌면 새 달로 받는다
-  const lastMonth = shiftMonth(kstMonth(), -1);
-  const [pickedTopMonth, setPickedTopMonth] = useState<string | null>(null);
-  const topMonth = pickedTopMonth ?? lastMonth;
-  const topQuery = useApiQuery<CategoryTop>(
-    qk.transactions.categoryTop(topMonth),
-    `/transactions/category-top?month=${topMonth}`,
-  );
-  // 달을 바꿔 받는 동안 이전 결과와 선택박스를 그대로 둔다
-  const top = useLastValue(topQuery.data ?? null);
-  // 고른 달을 아직 받는 중 — 이전 달 결과를 새 달로 읽지 않게 흐리게 하고 알린다
-  const topStale = !!top && top.month !== topMonth;
-  // 지출이 있는 달만 연도별로 — 고른 달이 목록 밖으로 밀려도(그 달 지출을 다 지운 경우) 선택박스와 본문이 어긋나지 않게 끼워 둔다
-  const topMonthGroups = monthGroups(top?.months ?? [], lastMonth, topMonth);
-  const recurringQuery = useApiQuery<RecurringSchedule[]>(
-    qk.recurringSchedules.list('transaction'),
-    '/recurring-schedules?kind=transaction',
-  );
-  const rows = useMemo(() => rowsQuery.data?.items ?? [], [rowsQuery.data]);
-  const total = rowsQuery.data?.total ?? 0;
-
-  // 검색에서 고른 내역이 목록에 오면 수정 창을 한 번 열고, 새로고침해도 다시 열리지 않게 주소의 검색 조건을 지운다
-  const [focusDone, setFocusDone] = useState(false);
-  useEffect(() => {
-    if (!focus || focusDone || !rowsQuery.data) return;
-    const row = rows.find((r) => r.id === focus.id);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 목록이 도착한 뒤 한 번만 여는 동작
-    if (row) setModal({ open: true, mode: 'edit', editing: row });
-    setFocusDone(true);
-    window.history.replaceState(null, '', '/transactions');
-  }, [focus, focusDone, rows, rowsQuery.data]);
-  const sumIncome = rowsQuery.data?.sumIncome ?? 0;
-  const sumExpense = rowsQuery.data?.sumExpense ?? 0;
-  const summary = summaryQuery.data ?? null;
-  const trend = trendQuery.data ?? [];
-  const recurring = recurringQuery.data ?? [];
-  const error = (rowsQuery.error ?? summaryQuery.error)?.message ?? null;
-  // 자산이동 거래가 예적금 잔액을 바꿀 수 있어 해당 탭도 함께 무효화
-  const reload = () => invalidate(qk.transactions.all, qk.savings.all);
-  const reloadRecurring = () => invalidate(qk.recurringSchedules.all);
-
-  // 즐겨찾기 — 즐겨찾기 줄·관리 창에서 직접 등록/수정한다 (내역 행에서 등록하지 않음)
-  const favoritesQuery = useApiQuery<TransactionFavorite[]>(qk.transactionFavorites.list(), '/transaction-favorites');
-  const favorites = useMemo(() => favoritesQuery.data ?? [], [favoritesQuery.data]);
-  const [favManageOpen, setFavManageOpen] = useState(false);
-  const [favForm, setFavForm] = useState<FavoriteFormState>({ open: false });
-  const reloadFavorites = () => invalidate(qk.transactionFavorites.all);
-
-  // 즐겨찾기 사용 — 저장된 내용으로 채운 추가 모달을 오늘 날짜로 연다 (금액만 바꿔 저장하는 흐름)
-  function handleUseFavorite(f: TransactionFavorite) {
-    setModal({
-      open: true,
-      mode: 'add',
-      prefill: {
-        date: toDay(),
-        title: f.title,
-        amount: f.amount,
-        type: f.type,
-        category: f.category,
-        payMethod: f.payMethod,
-        memo: f.memo ?? undefined,
-      },
-    });
-  }
-
-  async function handleToggleRecurring(id: number) {
-    try {
-      await api.patch(`/recurring-schedules/${id}/toggle`, {});
-      reloadRecurring();
-    } catch {
-      notify.saveFailed();
-    }
-  }
-
-  async function handleRemoveRecurring(id: number) {
-    if (!(await confirm('이 자동이체 설정을 삭제할까요? 이미 생성된 거래는 유지됩니다.', 'danger'))) return;
-    try {
-      await api.del(`/recurring-schedules/${id}`);
-      notify.deleted('자동이체 설정');
-      reloadRecurring();
-    } catch {
-      notify.deleteFailed();
-    }
-  }
-
-  async function handleRemove(id: number) {
-    if (!(await confirm('이 내역을 삭제할까요?', 'danger'))) return;
-    try {
-      await api.del(`/transactions/${id}`);
-      notify.deleted('내역');
-      clear();
-      reload();
-    } catch {
-      notify.deleteFailed();
-    }
-  }
-
-  // 내역 복사 — 해당 데이터로 채운 추가 모달을 오늘 날짜로 열어 확인 후 저장
-  function handleDuplicate(row: Transaction) {
-    setModal({
-      open: true,
-      mode: 'add',
-      prefill: {
-        date: toDay(),
-        title: row.title,
-        amount: row.amount,
-        type: row.type,
-        category: row.category,
-        payMethod: row.payMethod,
-        memo: row.memo ?? undefined,
-        targetType: row.targetType ?? undefined,
-        targetId: row.targetId ?? undefined,
-      },
-    });
-  }
-
-  async function handleRemoveSelected() {
-    if (selected.size === 0) return;
-    if (!(await confirm(`선택한 ${selected.size}건을 삭제할까요?`, 'danger'))) return;
-    try {
-      await api.del('/transactions/bulk', { ids: [...selected] });
-      notify.deleted(`${selected.size}건`);
-      clear();
-      reload();
-    } catch {
-      notify.deleteFailed();
-    }
-  }
-
-  async function downloadTemplate() {
-    try {
-      await downloadTransactionTemplate(
-        leafCats.map((c) => c.label),
-        payMethodCats.filter((c) => c.isActive).map((c) => c.label),
-      );
-      notify.excelDownloaded();
-    } catch {
-      notify.error('양식 생성에 실패했습니다.');
-    }
-  }
-
-  async function handleUpload(ev: React.ChangeEvent<HTMLInputElement>) {
-    const file = ev.target.files?.[0];
-    ev.target.value = '';
-    if (!file) return;
-    try {
-      const res = await api.upload<{ imported: number; failed: number; errors: { row: number; message: string }[] }>(
-        '/transactions/import',
-        file,
-      );
-      if (res.failed > 0) {
-        notify.excelPartial(
-          res.imported,
-          res.failed,
-          ` (${res.errors
-            .slice(0, 3)
-            .map((e) => `${e.row}행`)
-            .join(', ')}…)`,
-        );
-      } else {
-        notify.excelUploaded(res.imported);
-      }
-      reload();
-    } catch (err) {
-      notify.error((err as Error).message || '업로드에 실패했습니다.');
-    }
-  }
-
-  async function downloadData() {
-    const params = new URLSearchParams();
-    if (applied.from) params.set('from', applied.from);
-    if (applied.to) params.set('to', applied.to);
-    if (applied.type) params.set('type', applied.type);
-    if (applied.cat) params.set('category', applied.cat);
-    if (applied.q) params.set('q', applied.q);
-    try {
-      await api.download(`/transactions/export?${params.toString()}`, '가계부.xlsx');
-      notify.success('다운로드가 완료됐습니다.');
-    } catch (err) {
-      notify.error((err as Error).message || '다운로드에 실패했습니다.');
-    }
-  }
-
-  const totalPages = Math.ceil(total / limit);
-  const pagedRows = rows; // 서버가 이미 페이지 단위로 잘라서 보냄
-  const { selected, toggle, toggleAll, clear, allChecked } = useRowSelection(pagedRows.map((r) => r.id));
-
-  // 결제수단 칸 — 지출은 결제수단, 수입은 입금 은행 이름으로 바꿔 보여준다 (자산이동은 저장된 값 그대로)
-  function payLabel(row: Transaction): string {
-    if (row.type === 'expense') return payMethodMap[row.payMethod] ?? row.payMethod;
-    if (row.type === 'income') return bankMap[row.payMethod] ?? row.payMethod;
-    return row.payMethod;
-  }
-
-  return (
-    <>
-      <ErrorBanner message={error} />
-
-      {/* 즐겨찾기 줄 — 왼쪽 이름 · 가운데 항목(누르면 오늘 날짜로 추가 창) · 오른쪽 끝 등록 · 관리.
-          휴대폰은 이름 · 등록 · 관리를 윗줄에 두고 항목을 아랫줄 전체 폭으로 내린다 (order 로 자리만 바꾼다) */}
-      <Card className="mb-6 px-4 py-3 flex items-center gap-x-3 gap-y-2.5 flex-wrap">
-        <span className="flex items-center gap-1.5 md:pr-3 md:border-r border-border-subtle text-[0.84rem] font-semibold text-primary shrink-0">
-          <IconStar width={15} height={15} className="text-accent" />
-          즐겨찾기
-        </span>
-        <div className="order-last md:order-0 basis-full md:basis-0 md:flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
-          {favorites.length === 0 && (
-            <span className="text-[0.78rem] text-muted break-keep">
-              자주 쓰는 수입 · 지출을 등록하면, 누를 때마다 오늘 날짜로 채운 추가 창이 열립니다.
-            </span>
-          )}
-          {favorites.map((f) => (
-            <Button
-              key={f.id}
-              size="sm"
-              variant="ghost"
-              onClick={() => handleUseFavorite(f)}
-              title={`${catMap[f.category] ?? f.category} · 누르면 오늘 날짜로 추가`}
-            >
-              {f.title}
-              <span className={`amount-${f.type} text-[0.75rem] font-normal`}>{ledgerAmount(f.type, f.amount)}</span>
-            </Button>
-          ))}
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-          <Button size="sm" variant="ghost" onClick={() => setFavForm({ open: true })}>
-            <IconPlus />
-            등록
-          </Button>
-          {favorites.length > 0 && (
-            <Button size="sm" variant="ghost" onClick={() => setFavManageOpen(true)}>
-              관리
-            </Button>
-          )}
-        </div>
-      </Card>
-
-      {summary && (
-        <StatStrip>
-          <StatCard
-            icon={<IconWon />}
-            tone="green"
-            value={won(summary.income)}
-            valueTone="in"
-            label="수입"
-            change="이번 달 합계"
-          />
-          <StatCard
-            icon={<IconWon />}
-            tone="red"
-            value={won(summary.expense)}
-            valueTone="out"
-            label="지출"
-            change="이번 달 합계"
-          />
-          <StatCard
-            icon={<IconTransfer />}
-            tone="blue"
-            value={won(summary.transfer)}
-            valueTone="move"
-            label="자산이동"
-            change="예적금 · 증권 계좌로 옮긴 돈"
-          />
-          <StatCard
-            icon={<IconChart />}
-            tone="amber"
-            value={won(summary.balance)}
-            valueTone={summary.balance < 0 ? 'out' : undefined}
-            label="잔액"
-            change="수입 − 지출 − 자산이동"
-          />
-        </StatStrip>
-      )}
-
-      <p className="flex items-center gap-1.5 text-[0.75rem] text-muted mb-6">
-        <IconInfo width={13} height={13} className="shrink-0" />
-        <span>
-          <span className="text-blue">자산이동</span>은 예적금 · 증권 계좌로 옮긴 돈이라 지출에는 들지 않고, 잔액에서는
-          빠집니다.
-        </span>
-      </p>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-        {/* 두 칸일 때는 옆 자동이체 카드 높이만큼 늘어나므로 차트가 남는 높이를 채운다. 한 칸(휴대폰)은 200px */}
-        <Card className="flex flex-col">
-          <CardHeader>
-            <CardTitle>월별 지출 추이</CardTitle>
-          </CardHeader>
-          <CardBody className="h-[200px] md:h-auto md:flex-1 md:min-h-45">
-            <BarChart
-              label="월별 지출 추이"
-              tone="out"
-              height="fill"
-              items={trend.map((b) => {
-                const isCurrent = b.month === applied.to.slice(0, 7);
-                return {
-                  key: b.month,
-                  label: b.label,
-                  value: b.total,
-                  valueLabel: isCurrent ? won(b.total) : undefined,
-                  current: isCurrent,
-                };
-              })}
-            />
-          </CardBody>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>자동이체 설정</CardTitle>
-            <Button size="sm" variant="ghost" onClick={() => setRecurringModal({ open: true })}>
-              <IconPlus />
-              설정 추가
-            </Button>
-          </CardHeader>
-          <div className="md:max-h-66 md:overflow-y-auto">
-            {recurring.length === 0 && <EmptyState size="sm" message="등록된 자동이체 설정이 없습니다." />}
-            {recurring.map((r) => (
-              <RecurringRow
-                key={r.id}
-                r={r}
-                catLabel={catMap[r.category ?? ''] ?? r.category}
-                onToggle={() => handleToggleRecurring(r.id)}
-                onEdit={() => setRecurringModal({ open: true, editing: r })}
-                onDelete={() => handleRemoveRecurring(r.id)}
-              />
-            ))}
-          </div>
-        </Card>
-      </div>
-
-      <Card className="mb-8">
-        <CardHeader>
-          <CardTitle>카테고리별 지출 상위 5</CardTitle>
-          <Select
-            size="sm"
-            label="카테고리 순위 달"
-            value={topMonth}
-            groups={topMonthGroups}
-            onChange={(m) => setPickedTopMonth(m === lastMonth ? null : m)}
-          />
-        </CardHeader>
-        <CardBody>
-          {topQuery.isError ? (
-            <QueryError message="카테고리 순위를 불러오지 못했습니다." onRetry={topQuery.refetch} />
-          ) : !top ? (
-            <PageLoading size="sm" />
-          ) : !top.items.length ? (
-            <EmptyState size="sm" message={`${monthLabel(top.month)} 지출 내역이 없습니다.`} />
-          ) : (
-            <div aria-busy={topStale} className={topStale ? 'opacity-40' : ''}>
-              <RankBars
-                label={`${monthLabel(top.month)} 지출 많은 카테고리 상위 5개`}
-                tone="out"
-                items={top.items.map((it) => ({
-                  key: it.code,
-                  label: it.label,
-                  value: it.amount,
-                  valueLabel: won(it.amount),
-                  sub: `${Math.round(it.ratio * 100)}%`,
-                }))}
-              />
-            </div>
-          )}
-          {topStale && !topQuery.isError && (
-            <p className="text-[0.75rem] text-muted mt-3">{monthLabel(topMonth)} 불러오는 중...</p>
-          )}
-        </CardBody>
-      </Card>
-
-      <div className="pb-2.5">
-        <CardTitle>내역</CardTitle>
-      </div>
-
-      <FilterPanel className="mb-0">
-        <div className="flex gap-2 items-center flex-wrap">
-          {/* PC: shrink-0으로 날짜 묶음 고정, 모바일: flex-1로 가득 채워 프리셋이 다음 줄로 */}
-          <div className="date-range-group flex items-center gap-2 shrink-0">
-            <input
-              type="date"
-              className="input date-range-input w-35"
-              value={pendingFrom}
-              onChange={(ev) => {
-                setPendingFrom(ev.target.value);
-                setActivePreset(null);
-              }}
-              aria-label="조회 시작일"
-            />
-            <span className="text-muted text-[0.82rem] shrink-0 px-1">~</span>
-            <input
-              type="date"
-              className="input date-range-input w-35"
-              value={pendingTo}
-              onChange={(ev) => {
-                setPendingTo(ev.target.value);
-                setActivePreset(null);
-              }}
-              aria-label="조회 종료일"
-            />
-          </div>
-          <Segmented
-            label="조회 기간"
-            variant="joined"
-            items={PRESET_ITEMS}
-            value={activePreset ? String(activePreset) : ''}
-            onChange={(v) => handleApplyPreset(Number(v))}
-          />
-        </div>
-        {/* 유형·카테고리·검색 한 줄 */}
-        <div className="flex flex-col gap-2 md:flex-row md:items-center md:flex-wrap">
-          <div className="flex gap-2 md:contents">
-            <select
-              className="input flex-1 md:flex-none md:w-auto md:min-w-30 shrink-0"
-              value={pendingType}
-              onChange={(ev) => setPendingType(ev.target.value)}
-              aria-label="유형 필터"
-            >
-              <option value="">전체 유형</option>
-              <option value="income">수입</option>
-              <option value="expense">지출</option>
-              <option value="transfer">자산이동</option>
-            </select>
-            <select
-              className="input flex-1 md:flex-none md:w-auto md:min-w-30 shrink-0"
-              value={pendingCat}
-              onChange={(ev) => setPendingCat(ev.target.value)}
-              aria-label="카테고리 필터"
-            >
-              <option value="">전체 카테고리</option>
-              {parentCats.map((p) => (
-                <optgroup key={p.code} label={p.label}>
-                  {leafCats
-                    .filter((l) => l.parentCode === p.code)
-                    .map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.label}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
-            </select>
-          </div>
-          <div className="flex gap-2 flex-1">
-            <SearchInput
-              label="내역 검색"
-              className="flex-1 min-w-0"
-              placeholder="내역 검색"
-              value={pendingQ}
-              onChange={(ev) => setPendingQ(ev.target.value)}
-              onEnter={handleSearch}
-            />
-            <Button onClick={handleSearch}>조회</Button>
-          </div>
-          <Button variant="ghost" className="w-full md:w-auto" onClick={handleReset}>
-            초기화
-          </Button>
-        </div>
-      </FilterPanel>
-
-      <ListToolbar
-        total={total}
-        summary={
-          <>
-            <span className="amount-income">수입 +{won(sumIncome)}</span>
-            <span className="amount-expense">지출 −{won(sumExpense)}</span>
-          </>
-        }
-        tools={
-          <ExcelToolbar
-            onDownloadTemplate={downloadTemplate}
-            onUpload={handleUpload}
-            onDownloadData={downloadData}
-            accept=".xlsx,.xls,.csv"
-          />
-        }
-      >
-        <Button variant="danger" size="sm" disabled={selected.size === 0} onClick={handleRemoveSelected}>
-          선택삭제
-        </Button>
-        <LimitSelect limit={limit} onLimitChange={changeLimit} />
-      </ListToolbar>
-
-      <div className="table-wrap max-md:hidden mt-3">
-        <table>
-          <colgroup>
-            <col style={{ width: '40px' }} />
-            <col style={{ width: '104px' }} />
-            <col style={{ width: '80px' }} />
-            <col />
-            <col style={{ width: '140px' }} />
-            <col style={{ width: '120px' }} />
-            <col style={{ width: '136px' }} />
-            <col style={{ width: '112px' }} />
-          </colgroup>
-          <thead>
-            <tr>
-              <th className="td-center">
-                <input
-                  type="checkbox"
-                  className="checkbox"
-                  checked={allChecked}
-                  onChange={toggleAll}
-                  aria-label="전체선택"
-                />
-              </th>
-              <th className="th-left">날짜</th>
-              <th className="th-left">유형</th>
-              <th className="th-left">내역</th>
-              <th className="th-left">카테고리</th>
-              <th className="th-left">결제수단</th>
-              <th className="td-right">금액 (원)</th>
-              <th className="td-right">
-                <span className="sr-only">관리</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {pagedRows.length === 0 && <TableEmptyRow colSpan={8} message="내역이 없습니다." />}
-            {pagedRows.map((row) => (
-              <tr
-                key={row.id}
-                className="cursor-pointer"
-                onClick={() => setModal({ open: true, mode: 'edit', editing: row })}
-              >
-                <td className="td-center" onClick={(ev) => ev.stopPropagation()}>
-                  <input
-                    type="checkbox"
-                    className="checkbox"
-                    checked={selected.has(row.id)}
-                    onChange={() => toggle(row.id)}
-                    aria-label="선택"
-                  />
-                </td>
-                <td className="td-muted td-mono">{dotDate(row.date)}</td>
-                {/* 유형은 부호(+ −) 대신 글자로 — 부호는 금액 칸에 이미 있어 겹치고, 글자가 한눈에 읽힌다 */}
-                <td className={`amount-${row.type} text-[0.8125rem]`}>{TX_TYPE_LABEL[row.type]}</td>
-                <td className="td-name">
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <span className="truncate">{row.title}</span>
-                    <AutoSourceIcon row={row} />
-                  </span>
-                  {row.memo && <span className="block text-[0.75rem] text-muted truncate">{row.memo}</span>}
-                </td>
-                <td className="text-muted">{catMap[row.category] ?? row.category}</td>
-                <td className="text-muted">{payLabel(row)}</td>
-                <td className={`td-right amount-${row.type}`}>{ledgerAmount(row.type, row.amount)}</td>
-                <td onClick={(ev) => ev.stopPropagation()}>
-                  <EntryActions
-                    onEdit={() => setModal({ open: true, mode: 'edit', editing: row })}
-                    onCopy={() => handleDuplicate(row)}
-                    onDelete={() => handleRemove(row.id)}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <MobileCardList
-        empty={pagedRows.length === 0 && '내역이 없습니다.'}
-        selection={{ all: allChecked, count: selected.size, onToggleAll: toggleAll }}
-      >
-        {pagedRows.map((row) => (
-          <MobileCard
-            key={row.id}
-            checked={selected.has(row.id)}
-            onCheck={() => toggle(row.id)}
-            title={
-              <span className="flex items-center gap-1.5">
-                {row.title}
-                <AutoSourceIcon row={row} />
-              </span>
-            }
-            aside={
-              <span className={`text-[0.95rem] font-semibold tabular-nums ${AMT_COLOR[row.type]}`}>
-                {ledgerAmount(row.type, row.amount)}
-              </span>
-            }
-            fields={[
-              { label: '유형', value: <span className={`amount-${row.type}`}>{TX_TYPE_LABEL[row.type]}</span> },
-              { label: '카테고리', value: catMap[row.category] ?? row.category },
-              { label: '결제수단', value: payLabel(row) },
-              { label: '날짜', value: dotDate(row.date) },
-              { label: '메모', value: row.memo },
-            ]}
-            actions={[
-              { label: '복사', onClick: () => handleDuplicate(row) },
-              { label: '수정', onClick: () => setModal({ open: true, mode: 'edit', editing: row }) },
-              { label: '삭제', danger: true, onClick: () => handleRemove(row.id) },
-            ]}
-          />
-        ))}
-      </MobileCardList>
-      <Pagination page={page} totalPages={totalPages} totalItems={total} onPageChange={setPage} />
-
-      <LedgerModal
-        state={modal}
-        categories={categories}
-        bankCats={bankCats}
-        payMethodCats={payMethodCats}
-        onClose={() => setModal((s) => ({ ...s, open: false }))}
-        onSaved={() => {
-          setModal((s) => ({ ...s, open: false }));
-          reload();
-        }}
-      />
-      <RecurringTransactionModal
-        state={recurringModal}
-        categories={categories}
-        bankCats={bankCats}
-        payMethodCats={payMethodCats}
-        onClose={() => setRecurringModal((s) => ({ ...s, open: false }))}
-        onSaved={() => {
-          setRecurringModal((s) => ({ ...s, open: false }));
-          reloadRecurring();
-        }}
-      />
-      <FavoriteManageModal
-        open={favManageOpen}
-        favorites={favorites}
-        catMap={catMap}
-        onClose={() => setFavManageOpen(false)}
-        onChanged={reloadFavorites}
-        onAdd={() => {
-          setFavManageOpen(false);
-          setFavForm({ open: true, fromManage: true });
-        }}
-        onEdit={(f) => {
-          setFavManageOpen(false);
-          setFavForm({ open: true, editing: f, fromManage: true });
-        }}
-      />
-      <FavoriteFormModal
-        state={favForm}
-        categories={categories}
-        bankCats={bankCats}
-        payMethodCats={payMethodCats}
-        onClose={() => {
-          setFavForm((s) => ({ ...s, open: false }));
-          if (favForm.fromManage) setFavManageOpen(true);
-        }}
-        onSaved={() => {
-          setFavForm((s) => ({ ...s, open: false }));
-          reloadFavorites();
-          if (favForm.fromManage) setFavManageOpen(true);
-        }}
-      />
-      {confirmElement}
-    </>
-  );
-}
 
 // 금액 앞 유형 부호 — 수입 + · 지출 − · 자산이동 ⇄ (돈 색과 함께 쓴다)
 const TYPE_SIGN: Record<TransactionType, string> = { income: '+', expense: '−', transfer: '⇄' };
@@ -883,15 +140,18 @@ const PRESET_ITEMS: SegmentedItem<string>[] = [
   { value: '2', label: '2개월' },
   { value: '3', label: '3개월' },
 ];
+
 const TYPE_ITEMS: SegmentedItem<TransactionType>[] = [
   { value: 'expense', label: '지출' },
   { value: 'income', label: '수입' },
   { value: 'transfer', label: '자산이동' },
 ];
+
 const FAV_TYPE_ITEMS: SegmentedItem<'income' | 'expense'>[] = [
   { value: 'expense', label: '지출' },
   { value: 'income', label: '수입' },
 ];
+
 const CYCLE_ITEMS: SegmentedItem<RecurringCycle>[] = [
   { value: 'daily', label: '매일' },
   { value: 'weekly', label: '매주' },
@@ -975,6 +235,162 @@ function RecurringRow({
 
 // fromManage: 관리 창에서 연 경우 — 닫으면 관리 창으로 돌아간다
 type FavoriteFormState = { open: boolean; editing?: TransactionFavorite; fromManage?: boolean };
+
+// 즐겨찾기 관리의 한 줄 — 끌기 손잡이 + 내용 + 수정·삭제
+function FavoriteSortableRow({
+  f,
+  catLabel,
+  busy,
+  onEdit,
+  onRemove,
+}: {
+  f: TransactionFavorite;
+  catLabel: string;
+  busy: boolean;
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: f.id });
+  const style: CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.4 : 1,
+    zIndex: isDragging ? 1 : undefined,
+  };
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="py-2 border-b border-border-subtle last:border-b-0 flex items-center gap-2 bg-background"
+    >
+      <IconButton label="순서 변경" variant="handle" size="lg" {...attributes} {...listeners}>
+        <IconDrag />
+      </IconButton>
+      <div className="flex-1 min-w-0">
+        <div className="text-[0.84rem] text-primary truncate">{f.title}</div>
+        <div className="text-[0.72rem] text-muted">
+          {TX_TYPE_LABEL[f.type]} · {catLabel} ·{' '}
+          <span className={`amount-${f.type}`}>{ledgerAmount(f.type, f.amount)}</span>
+        </div>
+      </div>
+      <IconButton label="수정" size="lg" disabled={busy} onClick={onEdit}>
+        <IconEdit />
+      </IconButton>
+      <IconButton label="삭제" variant="danger" size="lg" disabled={busy} onClick={onRemove}>
+        <IconTrash />
+      </IconButton>
+    </div>
+  );
+}
+
+// 즐겨찾기 관리 — 등록·수정·끌어서 순서 변경·삭제. 순서는 바로 저장하고, 삭제는 다른 삭제처럼 한 번 묻는다
+function FavoriteManageModal({
+  open,
+  favorites,
+  catMap,
+  onClose,
+  onChanged,
+  onAdd,
+  onEdit,
+}: {
+  open: boolean;
+  favorites: TransactionFavorite[];
+  catMap: Record<string, string>;
+  onClose: () => void;
+  onChanged: () => void;
+  onAdd: () => void;
+  onEdit: (f: TransactionFavorite) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const { confirm, confirmElement } = useConfirm();
+  // 저장 중·재조회 전에 목록이 되돌아 보이지 않게, 바뀐 순서를 원본 목록(base)과 함께 들고 있는다
+  const [pending, setPending] = useState<{ base: TransactionFavorite[]; list: TransactionFavorite[] } | null>(null);
+  const list = pending?.base === favorites ? pending.list : favorites;
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  async function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const from = list.findIndex((f) => f.id === active.id);
+    const to = list.findIndex((f) => f.id === over.id);
+    if (from < 0 || to < 0) return;
+    const next = arrayMove(list, from, to);
+    setPending({ base: favorites, list: next });
+    setBusy(true);
+    try {
+      await api.put('/transaction-favorites/order', { ids: next.map((f) => f.id) });
+      onChanged();
+    } catch {
+      setPending(null);
+      notify.saveFailed();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(f: TransactionFavorite) {
+    if (!(await confirm(`즐겨찾기 '${f.title}'을(를) 삭제할까요? 이미 기록한 내역은 그대로 둡니다.`, 'danger'))) return;
+    setBusy(true);
+    try {
+      await api.del(`/transaction-favorites/${f.id}`);
+      notify.deleted('즐겨찾기');
+      onChanged();
+    } catch {
+      notify.deleteFailed();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      title="즐겨찾기 관리"
+      subtitle="손잡이를 끌어 순서를 바꿉니다."
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onAdd}>
+            <IconPlus />
+            등록
+          </Button>
+          <Button variant="ghost" onClick={onClose}>
+            닫기
+          </Button>
+        </>
+      }
+    >
+      {list.length === 0 && <EmptyState size="sm" message="등록된 즐겨찾기가 없습니다." />}
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <SortableContext items={list.map((f) => f.id)} strategy={verticalListSortingStrategy}>
+          <div className="flex flex-col">
+            {list.map((f) => (
+              <FavoriteSortableRow
+                key={f.id}
+                f={f}
+                catLabel={catMap[f.category] ?? f.category}
+                busy={busy}
+                onEdit={() => onEdit(f)}
+                onRemove={() => remove(f)}
+              />
+            ))}
+          </div>
+        </SortableContext>
+      </DndContext>
+      {confirmElement}
+    </Modal>
+  );
+}
+
+// 대분류 code → 거래 유형 (income/transfer 대분류만 해당 유형, 나머지는 지출)
+function parentTypeOf(parentCode: string | null | undefined): TransactionType {
+  if (parentCode === 'income') return 'income';
+  if (parentCode === 'transfer') return 'transfer';
+  return 'expense';
+}
 
 // 즐겨찾기 등록/수정 — 날짜 없이 유형(수입·지출)·내역·카테고리·기본 금액·결제수단(입금 은행)·메모만 저장
 function FavoriteFormModal({
@@ -1176,162 +592,6 @@ function FavoriteFormModal({
       </p>
     </Modal>
   );
-}
-
-// 즐겨찾기 관리 — 등록·수정·끌어서 순서 변경·삭제. 순서는 바로 저장하고, 삭제는 다른 삭제처럼 한 번 묻는다
-function FavoriteManageModal({
-  open,
-  favorites,
-  catMap,
-  onClose,
-  onChanged,
-  onAdd,
-  onEdit,
-}: {
-  open: boolean;
-  favorites: TransactionFavorite[];
-  catMap: Record<string, string>;
-  onClose: () => void;
-  onChanged: () => void;
-  onAdd: () => void;
-  onEdit: (f: TransactionFavorite) => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const { confirm, confirmElement } = useConfirm();
-  // 저장 중·재조회 전에 목록이 되돌아 보이지 않게, 바뀐 순서를 원본 목록(base)과 함께 들고 있는다
-  const [pending, setPending] = useState<{ base: TransactionFavorite[]; list: TransactionFavorite[] } | null>(null);
-  const list = pending && pending.base === favorites ? pending.list : favorites;
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-
-  async function handleDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const from = list.findIndex((f) => f.id === active.id);
-    const to = list.findIndex((f) => f.id === over.id);
-    if (from < 0 || to < 0) return;
-    const next = arrayMove(list, from, to);
-    setPending({ base: favorites, list: next });
-    setBusy(true);
-    try {
-      await api.put('/transaction-favorites/order', { ids: next.map((f) => f.id) });
-      onChanged();
-    } catch {
-      setPending(null);
-      notify.saveFailed();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function remove(f: TransactionFavorite) {
-    if (!(await confirm(`즐겨찾기 '${f.title}'을(를) 삭제할까요? 이미 기록한 내역은 그대로 둡니다.`, 'danger'))) return;
-    setBusy(true);
-    try {
-      await api.del(`/transaction-favorites/${f.id}`);
-      notify.deleted('즐겨찾기');
-      onChanged();
-    } catch {
-      notify.deleteFailed();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Modal
-      open={open}
-      title="즐겨찾기 관리"
-      subtitle="손잡이를 끌어 순서를 바꿉니다."
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onAdd}>
-            <IconPlus />
-            등록
-          </Button>
-          <Button variant="ghost" onClick={onClose}>
-            닫기
-          </Button>
-        </>
-      }
-    >
-      {list.length === 0 && <EmptyState size="sm" message="등록된 즐겨찾기가 없습니다." />}
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <SortableContext items={list.map((f) => f.id)} strategy={verticalListSortingStrategy}>
-          <div className="flex flex-col">
-            {list.map((f) => (
-              <FavoriteSortableRow
-                key={f.id}
-                f={f}
-                catLabel={catMap[f.category] ?? f.category}
-                busy={busy}
-                onEdit={() => onEdit(f)}
-                onRemove={() => remove(f)}
-              />
-            ))}
-          </div>
-        </SortableContext>
-      </DndContext>
-      {confirmElement}
-    </Modal>
-  );
-}
-
-// 즐겨찾기 관리의 한 줄 — 끌기 손잡이 + 내용 + 수정·삭제
-function FavoriteSortableRow({
-  f,
-  catLabel,
-  busy,
-  onEdit,
-  onRemove,
-}: {
-  f: TransactionFavorite;
-  catLabel: string;
-  busy: boolean;
-  onEdit: () => void;
-  onRemove: () => void;
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: f.id });
-  const style: CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.4 : 1,
-    zIndex: isDragging ? 1 : undefined,
-  };
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className="py-2 border-b border-border-subtle last:border-b-0 flex items-center gap-2 bg-background"
-    >
-      <IconButton label="순서 변경" variant="handle" size="lg" {...attributes} {...listeners}>
-        <IconDrag />
-      </IconButton>
-      <div className="flex-1 min-w-0">
-        <div className="text-[0.84rem] text-primary truncate">{f.title}</div>
-        <div className="text-[0.72rem] text-muted">
-          {TX_TYPE_LABEL[f.type]} · {catLabel} ·{' '}
-          <span className={`amount-${f.type}`}>{ledgerAmount(f.type, f.amount)}</span>
-        </div>
-      </div>
-      <IconButton label="수정" size="lg" disabled={busy} onClick={onEdit}>
-        <IconEdit />
-      </IconButton>
-      <IconButton label="삭제" variant="danger" size="lg" disabled={busy} onClick={onRemove}>
-        <IconTrash />
-      </IconButton>
-    </div>
-  );
-}
-
-// 대분류 code → 거래 유형 (income/transfer 대분류만 해당 유형, 나머지는 지출)
-function parentTypeOf(parentCode: string | null | undefined): TransactionType {
-  if (parentCode === 'income') return 'income';
-  if (parentCode === 'transfer') return 'transfer';
-  return 'expense';
 }
 
 // 저장할 자산이동 대상 — 고른 예적금이 있으면 그 값, 원래 연결이 있었는데 풀었으면 null 쌍(서버가 연동 해제),
@@ -2105,5 +1365,749 @@ function RecurringTransactionModal({
         <Toggle on={active} onToggle={() => setActive(!active)} label="활성" />
       </div>
     </Modal>
+  );
+}
+
+export default function LedgerTab({
+  categories,
+  bankCats,
+  payMethodCats,
+  addTrigger,
+}: {
+  categories: Category[];
+  bankCats: Category[];
+  payMethodCats: Category[];
+  addTrigger: number;
+}) {
+  // 통합 검색에서 온 경우(?q=&date=&focus=) — 그날 · 그 내역으로 거른 목록으로 시작하고, 그 줄의 수정 창을 연다
+  const searchParams = useSearchParams();
+  const [focus] = useState(() => {
+    const date = searchParams.get('date') ?? '';
+    const id = Number(searchParams.get('focus'));
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && id ? { id, date, q: searchParams.get('q') ?? '' } : null;
+  });
+  const [pendingFrom, setPendingFrom] = useState(() => focus?.date ?? monthsAgo(1));
+  const [pendingTo, setPendingTo] = useState(() => focus?.date ?? toDay());
+  const [pendingType, setPendingType] = useState('');
+  const [pendingCat, setPendingCat] = useState('');
+  const [pendingQ, setPendingQ] = useState(() => focus?.q ?? '');
+  const [applied, setApplied] = useState(() =>
+    focus
+      ? { from: focus.date, to: focus.date, type: '', cat: '', q: focus.q }
+      : { from: monthsAgo(1), to: toDay(), type: '', cat: '', q: '' },
+  );
+  const { page, setPage, limit, changeLimit } = usePagination();
+  const { confirm, confirmElement } = useConfirm();
+  const [activePreset, setActivePreset] = useState<number | null>(focus ? null : 1);
+  const [modal, setModal] = useState<ModalState>({ open: false, mode: 'add' });
+  const [recurringModal, setRecurringModal] = useState<RecurringModalState>({ open: false });
+  const invalidate = useInvalidate();
+
+  useAddTrigger(addTrigger, () => setModal({ open: true, mode: 'add' }));
+
+  // 목록은 비활성 포함 전체 — 표시(코드 → 라벨)는 전체로 해야 비활성 항목이 붙은 기존 기록도 라벨로 보인다
+  const catMap = Object.fromEntries(categories.map((c) => [c.code, c.label]));
+  const payMethodMap = Object.fromEntries(payMethodCats.map((c) => [c.code, c.label]));
+  const bankMap = Object.fromEntries(bankCats.map((c) => [c.code, c.label]));
+  // 2계층: 대분류(parentCode 없음) / 소분류(parentCode 있음) 분리 — 필터 · 엑셀 양식은 사용 중인 것만
+  const parentCats = useMemo(() => categories.filter((c) => c.isActive && !c.parentCode), [categories]);
+  const leafCats = useMemo(() => categories.filter((c) => c.isActive && c.parentCode), [categories]);
+
+  function handleSearch() {
+    setApplied({ from: pendingFrom, to: pendingTo, type: pendingType, cat: pendingCat, q: pendingQ });
+    setPage(1);
+  }
+
+  function handleReset() {
+    const from = monthsAgo(1);
+    const to = toDay();
+    setPendingFrom(from);
+    setPendingTo(to);
+    setPendingType('');
+    setPendingCat('');
+    setPendingQ('');
+    setApplied({ from, to, type: '', cat: '', q: '' });
+    setActivePreset(1);
+    setPage(1);
+  }
+
+  function handleApplyPreset(months: number) {
+    setPendingFrom(monthsAgo(months));
+    setPendingTo(toDay());
+    setActivePreset(months);
+  }
+
+  // 거래 목록 — 필터(applied)+페이지 별 캐시. 페이징은 서버에서 처리(page/limit 전송)
+  const listQs = useMemo(() => {
+    const params = new URLSearchParams();
+    if (applied.from) params.set('from', applied.from);
+    if (applied.to) params.set('to', applied.to);
+    if (applied.type) params.set('type', applied.type);
+    if (applied.cat) params.set('category', applied.cat);
+    if (applied.q) params.set('q', applied.q);
+    params.set('page', String(page));
+    params.set('limit', String(limit));
+    return params.toString();
+  }, [applied, page, limit]);
+  const month = applied.to.slice(0, 7);
+
+  const rowsQuery = useApiQuery<
+    Paginated<Transaction> & { sumIncome: number; sumExpense: number; sumTransfer: number }
+  >(qk.transactions.list({ ...applied, page, limit }), `/transactions?${listQs}`);
+  const summaryQuery = useApiQuery<TransactionSummary>(
+    qk.transactions.summary(month),
+    `/transactions/summary?month=${month}`,
+  );
+  const trendQuery = useApiQuery<TrendBucket[]>(
+    qk.transactions.monthlyTrend(month),
+    `/transactions/monthly-trend?month=${month}`,
+  );
+  // 카테고리 상위 5 — 조회 기간과 따로, 처음엔 지난달. 고르지 않았으면 그릴 때마다 지난달을 다시 계산해 달이 바뀌면 새 달로 받는다
+  const lastMonth = shiftMonth(kstMonth(), -1);
+  const [pickedTopMonth, setPickedTopMonth] = useState<string | null>(null);
+  const topMonth = pickedTopMonth ?? lastMonth;
+  const topQuery = useApiQuery<CategoryTop>(
+    qk.transactions.categoryTop(topMonth),
+    `/transactions/category-top?month=${topMonth}`,
+  );
+  // 달을 바꿔 받는 동안 이전 결과와 선택박스를 그대로 둔다
+  const top = useLastValue(topQuery.data ?? null);
+  // 고른 달을 아직 받는 중 — 이전 달 결과를 새 달로 읽지 않게 흐리게 하고 알린다
+  const topStale = !!top && top.month !== topMonth;
+  // 지출이 있는 달만 연도별로 — 고른 달이 목록 밖으로 밀려도(그 달 지출을 다 지운 경우) 선택박스와 본문이 어긋나지 않게 끼워 둔다
+  const topMonthGroups = monthGroups(top?.months ?? [], lastMonth, topMonth);
+  const recurringQuery = useApiQuery<RecurringSchedule[]>(
+    qk.recurringSchedules.list('transaction'),
+    '/recurring-schedules?kind=transaction',
+  );
+  const rows = useMemo(() => rowsQuery.data?.items ?? [], [rowsQuery.data]);
+  const total = rowsQuery.data?.total ?? 0;
+
+  // 검색에서 고른 내역이 목록에 오면 수정 창을 한 번 열고, 새로고침해도 다시 열리지 않게 주소의 검색 조건을 지운다
+  const [focusDone, setFocusDone] = useState(false);
+  useEffect(() => {
+    if (!focus || focusDone || !rowsQuery.data) return;
+    const row = rows.find((r) => r.id === focus.id);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 목록이 도착한 뒤 한 번만 여는 동작
+    if (row) setModal({ open: true, mode: 'edit', editing: row });
+    setFocusDone(true);
+    window.history.replaceState(null, '', '/transactions');
+  }, [focus, focusDone, rows, rowsQuery.data]);
+  const sumIncome = rowsQuery.data?.sumIncome ?? 0;
+  const sumExpense = rowsQuery.data?.sumExpense ?? 0;
+  const summary = summaryQuery.data ?? null;
+  const trend = trendQuery.data ?? [];
+  const recurring = recurringQuery.data ?? [];
+  const error = (rowsQuery.error ?? summaryQuery.error)?.message ?? null;
+  // 자산이동 거래가 예적금 잔액을 바꿀 수 있어 해당 탭도 함께 무효화
+  const reload = () => invalidate(qk.transactions.all, qk.savings.all);
+  const totalPages = Math.ceil(total / limit);
+  const pagedRows = rows; // 서버가 이미 페이지 단위로 잘라서 보냄
+  const { selected, toggle, toggleAll, clear, allChecked } = useRowSelection(pagedRows.map((r) => r.id));
+  const reloadRecurring = () => invalidate(qk.recurringSchedules.all);
+
+  // 즐겨찾기 — 즐겨찾기 줄·관리 창에서 직접 등록/수정한다 (내역 행에서 등록하지 않음)
+  const favoritesQuery = useApiQuery<TransactionFavorite[]>(qk.transactionFavorites.list(), '/transaction-favorites');
+  const favorites = useMemo(() => favoritesQuery.data ?? [], [favoritesQuery.data]);
+  const [favManageOpen, setFavManageOpen] = useState(false);
+  const [favForm, setFavForm] = useState<FavoriteFormState>({ open: false });
+  const reloadFavorites = () => invalidate(qk.transactionFavorites.all);
+
+  // 즐겨찾기 사용 — 저장된 내용으로 채운 추가 모달을 오늘 날짜로 연다 (금액만 바꿔 저장하는 흐름)
+  function handleUseFavorite(f: TransactionFavorite) {
+    setModal({
+      open: true,
+      mode: 'add',
+      prefill: {
+        date: toDay(),
+        title: f.title,
+        amount: f.amount,
+        type: f.type,
+        category: f.category,
+        payMethod: f.payMethod,
+        memo: f.memo ?? undefined,
+      },
+    });
+  }
+
+  async function handleToggleRecurring(id: number) {
+    try {
+      await api.patch(`/recurring-schedules/${id}/toggle`, {});
+      reloadRecurring();
+    } catch {
+      notify.saveFailed();
+    }
+  }
+
+  async function handleRemoveRecurring(id: number) {
+    if (!(await confirm('이 자동이체 설정을 삭제할까요? 이미 생성된 거래는 유지됩니다.', 'danger'))) return;
+    try {
+      await api.del(`/recurring-schedules/${id}`);
+      notify.deleted('자동이체 설정');
+      reloadRecurring();
+    } catch {
+      notify.deleteFailed();
+    }
+  }
+
+  async function handleRemove(id: number) {
+    if (!(await confirm('이 내역을 삭제할까요?', 'danger'))) return;
+    try {
+      await api.del(`/transactions/${id}`);
+      notify.deleted('내역');
+      clear();
+      reload();
+    } catch {
+      notify.deleteFailed();
+    }
+  }
+
+  // 내역 복사 — 해당 데이터로 채운 추가 모달을 오늘 날짜로 열어 확인 후 저장
+  function handleDuplicate(row: Transaction) {
+    setModal({
+      open: true,
+      mode: 'add',
+      prefill: {
+        date: toDay(),
+        title: row.title,
+        amount: row.amount,
+        type: row.type,
+        category: row.category,
+        payMethod: row.payMethod,
+        memo: row.memo ?? undefined,
+        targetType: row.targetType ?? undefined,
+        targetId: row.targetId ?? undefined,
+      },
+    });
+  }
+
+  async function handleRemoveSelected() {
+    if (selected.size === 0) return;
+    if (!(await confirm(`선택한 ${selected.size}건을 삭제할까요?`, 'danger'))) return;
+    try {
+      await api.del('/transactions/bulk', { ids: [...selected] });
+      notify.deleted(`${selected.size}건`);
+      clear();
+      reload();
+    } catch {
+      notify.deleteFailed();
+    }
+  }
+
+  async function downloadTemplate() {
+    try {
+      await downloadTransactionTemplate(
+        leafCats.map((c) => c.label),
+        payMethodCats.filter((c) => c.isActive).map((c) => c.label),
+      );
+      notify.excelDownloaded();
+    } catch {
+      notify.error('양식 생성에 실패했습니다.');
+    }
+  }
+
+  async function handleUpload(ev: React.ChangeEvent<HTMLInputElement>) {
+    const file = ev.target.files?.[0];
+    ev.target.value = '';
+    if (!file) return;
+    try {
+      const res = await api.upload<{ imported: number; failed: number; errors: { row: number; message: string }[] }>(
+        '/transactions/import',
+        file,
+      );
+      if (res.failed > 0) {
+        notify.excelPartial(
+          res.imported,
+          res.failed,
+          ` (${res.errors
+            .slice(0, 3)
+            .map((e) => `${e.row}행`)
+            .join(', ')}…)`,
+        );
+      } else {
+        notify.excelUploaded(res.imported);
+      }
+      reload();
+    } catch (err) {
+      notify.error((err as Error).message || '업로드에 실패했습니다.');
+    }
+  }
+
+  async function downloadData() {
+    const params = new URLSearchParams();
+    if (applied.from) params.set('from', applied.from);
+    if (applied.to) params.set('to', applied.to);
+    if (applied.type) params.set('type', applied.type);
+    if (applied.cat) params.set('category', applied.cat);
+    if (applied.q) params.set('q', applied.q);
+    try {
+      await api.download(`/transactions/export?${params.toString()}`, '가계부.xlsx');
+      notify.success('다운로드가 완료됐습니다.');
+    } catch (err) {
+      notify.error((err as Error).message || '다운로드에 실패했습니다.');
+    }
+  }
+
+  // 결제수단 칸 — 지출은 결제수단, 수입은 입금 은행 이름으로 바꿔 보여준다 (자산이동은 저장된 값 그대로)
+  function payLabel(row: Transaction): string {
+    if (row.type === 'expense') return payMethodMap[row.payMethod] ?? row.payMethod;
+    if (row.type === 'income') return bankMap[row.payMethod] ?? row.payMethod;
+    return row.payMethod;
+  }
+
+  return (
+    <>
+      <ErrorBanner message={error} />
+
+      {/* 즐겨찾기 줄 — 왼쪽 이름 · 가운데 항목(누르면 오늘 날짜로 추가 창) · 오른쪽 끝 등록 · 관리.
+          휴대폰은 이름 · 등록 · 관리를 윗줄에 두고 항목을 아랫줄 전체 폭으로 내린다 (order 로 자리만 바꾼다) */}
+      <Card className="mb-6 px-4 py-3 flex items-center gap-x-3 gap-y-2.5 flex-wrap">
+        <span className="flex items-center gap-1.5 md:pr-3 md:border-r border-border-subtle text-[0.84rem] font-semibold text-primary shrink-0">
+          <IconStar width={15} height={15} className="text-accent" />
+          즐겨찾기
+        </span>
+        <div className="order-last md:order-0 basis-full md:basis-0 md:flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
+          {favorites.length === 0 && (
+            <span className="text-[0.78rem] text-muted break-keep">
+              자주 쓰는 수입 · 지출을 등록하면, 누를 때마다 오늘 날짜로 채운 추가 창이 열립니다.
+            </span>
+          )}
+          {favorites.map((f) => (
+            <Button
+              key={f.id}
+              size="sm"
+              variant="ghost"
+              onClick={() => handleUseFavorite(f)}
+              title={`${catMap[f.category] ?? f.category} · 누르면 오늘 날짜로 추가`}
+            >
+              {f.title}
+              <span className={`amount-${f.type} text-[0.75rem] font-normal`}>{ledgerAmount(f.type, f.amount)}</span>
+            </Button>
+          ))}
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+          <Button size="sm" variant="ghost" onClick={() => setFavForm({ open: true })}>
+            <IconPlus />
+            등록
+          </Button>
+          {favorites.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => setFavManageOpen(true)}>
+              관리
+            </Button>
+          )}
+        </div>
+      </Card>
+
+      {summary && (
+        <StatStrip>
+          <StatCard
+            icon={<IconWon />}
+            tone="green"
+            value={won(summary.income)}
+            valueTone="in"
+            label="수입"
+            change="이번 달 합계"
+          />
+          <StatCard
+            icon={<IconWon />}
+            tone="red"
+            value={won(summary.expense)}
+            valueTone="out"
+            label="지출"
+            change="이번 달 합계"
+          />
+          <StatCard
+            icon={<IconTransfer />}
+            tone="blue"
+            value={won(summary.transfer)}
+            valueTone="move"
+            label="자산이동"
+            change="예적금 · 증권 계좌로 옮긴 돈"
+          />
+          <StatCard
+            icon={<IconChart />}
+            tone="amber"
+            value={won(summary.balance)}
+            valueTone={summary.balance < 0 ? 'out' : undefined}
+            label="잔액"
+            change="수입 − 지출 − 자산이동"
+          />
+        </StatStrip>
+      )}
+
+      <p className="flex items-center gap-1.5 text-[0.75rem] text-muted mb-6">
+        <IconInfo width={13} height={13} className="shrink-0" />
+        <span>
+          <span className="text-blue">자산이동</span>은 예적금 · 증권 계좌로 옮긴 돈이라 지출에는 들지 않고, 잔액에서는
+          빠집니다.
+        </span>
+      </p>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+        {/* 두 칸일 때는 옆 자동이체 카드 높이만큼 늘어나므로 차트가 남는 높이를 채운다. 한 칸(휴대폰)은 200px */}
+        <Card className="flex flex-col">
+          <CardHeader>
+            <CardTitle>월별 지출 추이</CardTitle>
+          </CardHeader>
+          <CardBody className="h-[200px] md:h-auto md:flex-1 md:min-h-45">
+            <BarChart
+              label="월별 지출 추이"
+              tone="out"
+              height="fill"
+              items={trend.map((b) => {
+                const isCurrent = b.month === applied.to.slice(0, 7);
+                return {
+                  key: b.month,
+                  label: b.label,
+                  value: b.total,
+                  valueLabel: isCurrent ? won(b.total) : undefined,
+                  current: isCurrent,
+                };
+              })}
+            />
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>자동이체 설정</CardTitle>
+            <Button size="sm" variant="ghost" onClick={() => setRecurringModal({ open: true })}>
+              <IconPlus />
+              설정 추가
+            </Button>
+          </CardHeader>
+          <div className="md:max-h-66 md:overflow-y-auto">
+            {recurring.length === 0 && <EmptyState size="sm" message="등록된 자동이체 설정이 없습니다." />}
+            {recurring.map((r) => (
+              <RecurringRow
+                key={r.id}
+                r={r}
+                catLabel={catMap[r.category ?? ''] ?? r.category}
+                onToggle={() => handleToggleRecurring(r.id)}
+                onEdit={() => setRecurringModal({ open: true, editing: r })}
+                onDelete={() => handleRemoveRecurring(r.id)}
+              />
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      <Card className="mb-8">
+        <CardHeader>
+          <CardTitle>카테고리별 지출 상위 5</CardTitle>
+          <Select
+            size="sm"
+            label="카테고리 순위 달"
+            value={topMonth}
+            groups={topMonthGroups}
+            onChange={(m) => setPickedTopMonth(m === lastMonth ? null : m)}
+          />
+        </CardHeader>
+        <CardBody>
+          {topQuery.isError ? (
+            <QueryError message="카테고리 순위를 불러오지 못했습니다." onRetry={topQuery.refetch} />
+          ) : !top ? (
+            <PageLoading size="sm" />
+          ) : !top.items.length ? (
+            <EmptyState size="sm" message={`${monthLabel(top.month)} 지출 내역이 없습니다.`} />
+          ) : (
+            <div aria-busy={topStale} className={topStale ? 'opacity-40' : ''}>
+              <RankBars
+                label={`${monthLabel(top.month)} 지출 많은 카테고리 상위 5개`}
+                tone="out"
+                items={top.items.map((it) => ({
+                  key: it.code,
+                  label: it.label,
+                  value: it.amount,
+                  valueLabel: won(it.amount),
+                  sub: `${Math.round(it.ratio * 100)}%`,
+                }))}
+              />
+            </div>
+          )}
+          {topStale && !topQuery.isError && (
+            <p className="text-[0.75rem] text-muted mt-3">{monthLabel(topMonth)} 불러오는 중...</p>
+          )}
+        </CardBody>
+      </Card>
+
+      <div className="pb-2.5">
+        <CardTitle>내역</CardTitle>
+      </div>
+
+      <FilterPanel className="mb-0">
+        <div className="flex gap-2 items-center flex-wrap">
+          {/* PC: shrink-0으로 날짜 묶음 고정, 모바일: flex-1로 가득 채워 프리셋이 다음 줄로 */}
+          <div className="date-range-group flex items-center gap-2 shrink-0">
+            <input
+              type="date"
+              className="input date-range-input w-35"
+              value={pendingFrom}
+              onChange={(ev) => {
+                setPendingFrom(ev.target.value);
+                setActivePreset(null);
+              }}
+              aria-label="조회 시작일"
+            />
+            <span className="text-muted text-[0.82rem] shrink-0 px-1">~</span>
+            <input
+              type="date"
+              className="input date-range-input w-35"
+              value={pendingTo}
+              onChange={(ev) => {
+                setPendingTo(ev.target.value);
+                setActivePreset(null);
+              }}
+              aria-label="조회 종료일"
+            />
+          </div>
+          <Segmented
+            label="조회 기간"
+            variant="joined"
+            items={PRESET_ITEMS}
+            value={activePreset ? String(activePreset) : ''}
+            onChange={(v) => handleApplyPreset(Number(v))}
+          />
+        </div>
+        {/* 유형·카테고리·검색 한 줄 */}
+        <div className="flex flex-col gap-2 md:flex-row md:items-center md:flex-wrap">
+          <div className="flex gap-2 md:contents">
+            <select
+              className="input flex-1 md:flex-none md:w-auto md:min-w-30 shrink-0"
+              value={pendingType}
+              onChange={(ev) => setPendingType(ev.target.value)}
+              aria-label="유형 필터"
+            >
+              <option value="">전체 유형</option>
+              <option value="income">수입</option>
+              <option value="expense">지출</option>
+              <option value="transfer">자산이동</option>
+            </select>
+            <select
+              className="input flex-1 md:flex-none md:w-auto md:min-w-30 shrink-0"
+              value={pendingCat}
+              onChange={(ev) => setPendingCat(ev.target.value)}
+              aria-label="카테고리 필터"
+            >
+              <option value="">전체 카테고리</option>
+              {parentCats.map((p) => (
+                <optgroup key={p.code} label={p.label}>
+                  {leafCats
+                    .filter((l) => l.parentCode === p.code)
+                    .map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-2 flex-1">
+            <SearchInput
+              label="내역 검색"
+              className="flex-1 min-w-0"
+              placeholder="내역 검색"
+              value={pendingQ}
+              onChange={(ev) => setPendingQ(ev.target.value)}
+              onEnter={handleSearch}
+            />
+            <Button onClick={handleSearch}>조회</Button>
+          </div>
+          <Button variant="ghost" className="w-full md:w-auto" onClick={handleReset}>
+            초기화
+          </Button>
+        </div>
+      </FilterPanel>
+
+      <ListToolbar
+        total={total}
+        summary={
+          <>
+            <span className="amount-income">수입 +{won(sumIncome)}</span>
+            <span className="amount-expense">지출 −{won(sumExpense)}</span>
+          </>
+        }
+        tools={
+          <ExcelToolbar
+            onDownloadTemplate={downloadTemplate}
+            onUpload={handleUpload}
+            onDownloadData={downloadData}
+            accept=".xlsx,.xls,.csv"
+          />
+        }
+      >
+        <Button variant="danger" size="sm" disabled={selected.size === 0} onClick={handleRemoveSelected}>
+          선택삭제
+        </Button>
+        <LimitSelect limit={limit} onLimitChange={changeLimit} />
+      </ListToolbar>
+
+      <div className="table-wrap max-md:hidden mt-3">
+        <table>
+          <colgroup>
+            <col style={{ width: '40px' }} />
+            <col style={{ width: '104px' }} />
+            <col style={{ width: '80px' }} />
+            <col />
+            <col style={{ width: '140px' }} />
+            <col style={{ width: '120px' }} />
+            <col style={{ width: '136px' }} />
+            <col style={{ width: '112px' }} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th className="td-center">
+                <input
+                  type="checkbox"
+                  className="checkbox"
+                  checked={allChecked}
+                  onChange={toggleAll}
+                  aria-label="전체선택"
+                />
+              </th>
+              <th className="th-left">날짜</th>
+              <th className="th-left">유형</th>
+              <th className="th-left">내역</th>
+              <th className="th-left">카테고리</th>
+              <th className="th-left">결제수단</th>
+              <th className="td-right">금액 (원)</th>
+              <th className="td-right">
+                <span className="sr-only">관리</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {pagedRows.length === 0 && <TableEmptyRow colSpan={8} message="내역이 없습니다." />}
+            {pagedRows.map((row) => (
+              <tr
+                key={row.id}
+                className="cursor-pointer"
+                onClick={() => setModal({ open: true, mode: 'edit', editing: row })}
+              >
+                <td className="td-center" onClick={(ev) => ev.stopPropagation()}>
+                  <input
+                    type="checkbox"
+                    className="checkbox"
+                    checked={selected.has(row.id)}
+                    onChange={() => toggle(row.id)}
+                    aria-label="선택"
+                  />
+                </td>
+                <td className="td-muted td-mono">{dotDate(row.date)}</td>
+                {/* 유형은 부호(+ −) 대신 글자로 — 부호는 금액 칸에 이미 있어 겹치고, 글자가 한눈에 읽힌다 */}
+                <td className={`amount-${row.type} text-[0.8125rem]`}>{TX_TYPE_LABEL[row.type]}</td>
+                <td className="td-name">
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="truncate">{row.title}</span>
+                    <AutoSourceIcon row={row} />
+                  </span>
+                  {row.memo && <span className="block text-[0.75rem] text-muted truncate">{row.memo}</span>}
+                </td>
+                <td className="text-muted">{catMap[row.category] ?? row.category}</td>
+                <td className="text-muted">{payLabel(row)}</td>
+                <td className={`td-right amount-${row.type}`}>{ledgerAmount(row.type, row.amount)}</td>
+                <td onClick={(ev) => ev.stopPropagation()}>
+                  <EntryActions
+                    onEdit={() => setModal({ open: true, mode: 'edit', editing: row })}
+                    onCopy={() => handleDuplicate(row)}
+                    onDelete={() => handleRemove(row.id)}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <MobileCardList
+        empty={pagedRows.length === 0 && '내역이 없습니다.'}
+        selection={{ all: allChecked, count: selected.size, onToggleAll: toggleAll }}
+      >
+        {pagedRows.map((row) => (
+          <MobileCard
+            key={row.id}
+            checked={selected.has(row.id)}
+            onCheck={() => toggle(row.id)}
+            title={
+              <span className="flex items-center gap-1.5">
+                {row.title}
+                <AutoSourceIcon row={row} />
+              </span>
+            }
+            aside={
+              <span className={`text-[0.95rem] font-semibold tabular-nums ${AMT_COLOR[row.type]}`}>
+                {ledgerAmount(row.type, row.amount)}
+              </span>
+            }
+            fields={[
+              { label: '유형', value: <span className={`amount-${row.type}`}>{TX_TYPE_LABEL[row.type]}</span> },
+              { label: '카테고리', value: catMap[row.category] ?? row.category },
+              { label: '결제수단', value: payLabel(row) },
+              { label: '날짜', value: dotDate(row.date) },
+              { label: '메모', value: row.memo },
+            ]}
+            actions={[
+              { label: '복사', onClick: () => handleDuplicate(row) },
+              { label: '수정', onClick: () => setModal({ open: true, mode: 'edit', editing: row }) },
+              { label: '삭제', danger: true, onClick: () => handleRemove(row.id) },
+            ]}
+          />
+        ))}
+      </MobileCardList>
+      <Pagination page={page} totalPages={totalPages} totalItems={total} onPageChange={setPage} />
+
+      <LedgerModal
+        state={modal}
+        categories={categories}
+        bankCats={bankCats}
+        payMethodCats={payMethodCats}
+        onClose={() => setModal((s) => ({ ...s, open: false }))}
+        onSaved={() => {
+          setModal((s) => ({ ...s, open: false }));
+          reload();
+        }}
+      />
+      <RecurringTransactionModal
+        state={recurringModal}
+        categories={categories}
+        bankCats={bankCats}
+        payMethodCats={payMethodCats}
+        onClose={() => setRecurringModal((s) => ({ ...s, open: false }))}
+        onSaved={() => {
+          setRecurringModal((s) => ({ ...s, open: false }));
+          reloadRecurring();
+        }}
+      />
+      <FavoriteManageModal
+        open={favManageOpen}
+        favorites={favorites}
+        catMap={catMap}
+        onClose={() => setFavManageOpen(false)}
+        onChanged={reloadFavorites}
+        onAdd={() => {
+          setFavManageOpen(false);
+          setFavForm({ open: true, fromManage: true });
+        }}
+        onEdit={(f) => {
+          setFavManageOpen(false);
+          setFavForm({ open: true, editing: f, fromManage: true });
+        }}
+      />
+      <FavoriteFormModal
+        state={favForm}
+        categories={categories}
+        bankCats={bankCats}
+        payMethodCats={payMethodCats}
+        onClose={() => {
+          setFavForm((s) => ({ ...s, open: false }));
+          if (favForm.fromManage) setFavManageOpen(true);
+        }}
+        onSaved={() => {
+          setFavForm((s) => ({ ...s, open: false }));
+          reloadFavorites();
+          if (favForm.fromManage) setFavManageOpen(true);
+        }}
+      />
+      {confirmElement}
+    </>
   );
 }

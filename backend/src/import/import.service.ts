@@ -41,26 +41,6 @@ export class ImportService {
     private crypto: CryptoService,
   ) {}
 
-  // 백업 암호문을 푼다 — 계정 JSON 백업(이메일 문맥) → ZIP 의 원본 행(같은 사용자 id 문맥) 순으로 시도.
-  // v1(이전 포맷)은 문맥 없이 읽힌다(CREDENTIAL_SECRET 이 있을 때만). 풀리지 않으면 null
-  private unwrap(
-    enc: string,
-    field: CipherField,
-    user: AuthUser,
-  ): string | null {
-    for (const context of [
-      exportContext(field, user.email),
-      cipherContext(field, user.id),
-    ]) {
-      try {
-        return this.crypto.decrypt(enc, context);
-      } catch {
-        // 다음 문맥으로
-      }
-    }
-    return null;
-  }
-
   // 계정 보관함 JSON 백업 복원 — 암호문을 풀어 이 사용자의 저장 문맥으로 다시 암호화해 넣는다.
   // 풀리지 않는 행(다른 계정의 백업, 이 서버에 없는 키, 손상)은 넣지 않고 오류로 돌려준다 —
   // 복호화 안 되는 행이 들어가면 보안 점수처럼 전체를 복호화하는 화면이 통째로 실패한다
@@ -191,6 +171,26 @@ export class ImportService {
       });
     }
     return { imported: valid.length, skipped, errors };
+  }
+
+  // 백업 암호문을 푼다 — 계정 JSON 백업(이메일 문맥) → ZIP 의 원본 행(같은 사용자 id 문맥) 순으로 시도.
+  // v1(이전 포맷)은 문맥 없이 읽힌다(CREDENTIAL_SECRET 이 있을 때만). 풀리지 않으면 null
+  private unwrap(
+    enc: string,
+    field: CipherField,
+    user: AuthUser,
+  ): string | null {
+    for (const context of [
+      exportContext(field, user.email),
+      cipherContext(field, user.id),
+    ]) {
+      try {
+        return this.crypto.decrypt(enc, context);
+      } catch {
+        // 다음 문맥으로
+      }
+    }
+    return null;
   }
 
   // 업로드한 행 하나를 읽는다 — 객체가 아니거나 칸 값이 글자 · null 이 아니면 null

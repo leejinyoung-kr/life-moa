@@ -16,19 +16,6 @@ export const MAX_FAVORITES = 50;
 export class TransactionFavoriteService {
   constructor(private prisma: PrismaService) {}
 
-  // 엔티티 → 응답 DTO (Decimal→number)
-  private toDto(f: TransactionFavorite) {
-    return {
-      id: f.id,
-      type: f.type,
-      title: f.title,
-      category: f.category,
-      amount: f.amount.toNumber(),
-      payMethod: f.pay_method,
-      memo: f.memo,
-    };
-  }
-
   // 즐겨찾기 목록 — 표시 순서대로
   async findAll(userId: number) {
     const rows = await this.prisma.transactionFavorite.findMany({
@@ -135,5 +122,18 @@ export class TransactionFavoriteService {
     });
     if (!count) throw new NotFoundException('즐겨찾기를 찾을 수 없습니다.');
     return { id };
+  }
+
+  // 엔티티 → 응답 DTO (Decimal→number)
+  private toDto(f: TransactionFavorite) {
+    return {
+      id: f.id,
+      type: f.type,
+      title: f.title,
+      category: f.category,
+      amount: f.amount.toNumber(),
+      payMethod: f.pay_method,
+      memo: f.memo,
+    };
   }
 }

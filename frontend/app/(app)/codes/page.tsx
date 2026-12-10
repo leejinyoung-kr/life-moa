@@ -51,10 +51,112 @@ interface CodeItem {
   isActive: boolean;
 }
 
-const NEW_PARENT = '__new__'; // 추가 폼에서 "새 대분류" 선택값
+const NEW_PARENT = '__new__';
+
+// ── 드래그 가능한 항목 행 ─────────────────────────────────────────────────
+// level: flat=평면 목록, parent=가계부 대분류(굵게), child=가계부 소분류(들여쓰기)
+interface SortableRowProps {
+  item: CodeItem;
+  level: 'flat' | 'parent' | 'child';
+  editingId: number | null;
+  editLabel: string;
+  onEditLabelChange: (v: string) => void;
+  onEdit: (item: CodeItem) => void;
+  onEditSave: () => void;
+  onEditCancel: () => void;
+  onToggle: (id: number, isActive: boolean) => void;
+  onDelete: (id: number) => void;
+}
+
+// 정렬 가능한 코드 한 줄 — 표시명이 주인공, 코드는 흐리게, 관리는 더보기 메뉴
+function SortableRow({
+  item,
+  level,
+  editingId,
+  editLabel,
+  onEditLabelChange,
+  onEdit,
+  onEditSave,
+  onEditCancel,
+  onToggle,
+  onDelete,
+}: SortableRowProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
+
+  const style: CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.4 : item.isActive ? 1 : 0.55,
+    zIndex: isDragging ? 1 : undefined,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`flex items-center gap-2.5 min-h-11 pr-2 border-b border-border-subtle last:border-b-0 bg-background transition-colors hover:bg-hover ${level === 'child' ? 'pl-8' : 'pl-2'}`}
+    >
+      <IconButton label="순서 변경" variant="handle" {...attributes} {...listeners}>
+        <IconDrag width={14} height={14} />
+      </IconButton>
+
+      {editingId === item.id ? (
+        <div className="flex items-center gap-2 flex-1 min-w-0 py-1.5">
+          <input
+            type="text"
+            className="input flex-1 min-w-0"
+            aria-label={`${item.code} 표시명`}
+            value={editLabel}
+            onChange={(e) => onEditLabelChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') onEditSave();
+              if (e.key === 'Escape') onEditCancel();
+            }}
+            autoFocus
+          />
+          <Button variant="ghost" size="sm" onClick={onEditSave}>
+            저장
+          </Button>
+          <Button variant="ghost" size="sm" onClick={onEditCancel}>
+            취소
+          </Button>
+        </div>
+      ) : (
+        <>
+          <span
+            className={`min-w-0 truncate ${level === 'parent' ? 'font-semibold' : ''} ${item.isActive ? 'text-primary' : 'text-muted line-through'}`}
+          >
+            {item.label}
+          </span>
+          <span className="text-[0.72rem] text-muted truncate shrink-0 max-w-[40%]">{item.code}</span>
+          {!item.isActive && (
+            <Badge tone="warning" size="sm">
+              비활성
+            </Badge>
+          )}
+          <span className="flex-1" />
+          <MoreMenu
+            size="lg"
+            items={[
+              { label: '수정', icon: <IconEdit />, onSelect: () => onEdit(item) },
+              item.isActive
+                ? { label: '비활성', icon: <IconBan />, onSelect: () => onToggle(item.id, item.isActive) }
+                : { label: '활성', icon: <IconPlay />, onSelect: () => onToggle(item.id, item.isActive) },
+              { label: '삭제', icon: <IconTrash />, danger: true, onSelect: () => onDelete(item.id) },
+            ]}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+// 추가 폼에서 "새 대분류" 선택값
 
 export default function CodesPage() {
   const [domain, setDomain] = useState<Domain>('transaction');
+  // 가계부 도메인만 2계층(대분류→소분류) — 그룹 렌더 + 추가 시 대분류 선택
+  const hierDomain = domain === 'transaction';
   // 종류마다 따로 캐시한다 — 탭을 바꾸면 이전 종류 목록이 남지 않고, 늦게 온 이전 응답이 덮어쓰지도 않는다.
   // 키는 다른 화면(가계부 · 구독 · 계정)이 읽는 것과 같아서, 여기서 고치면 그 화면들도 새로 읽는다
   const queryKey = ['categories', domain] as const;
@@ -82,20 +184,6 @@ export default function CodesPage() {
     qc.setQueryData(queryKey, next);
   }
 
-  // 드래그 종료 — 순서 바뀐 항목만 PATCH(최소 요청)
-  async function handleDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-
-    const oldIdx = items.findIndex((i) => i.id === active.id);
-    const newIdx = items.findIndex((i) => i.id === over.id);
-    // 새 순서를 sortOrder 에도 바로 적는다 — 예전엔 표시만 바꿔, 저장이 끝나기 전 다시 끌어 되돌리면 옛 sortOrder 와 같다고 보고 되돌리는 요청을 보내지 않았다
-    const withOrder = arrayMove(items, oldIdx, newIdx).map((it, idx) => ({ ...it, sortOrder: idx + 1 }));
-    setItems(withOrder); // 낙관적 갱신
-    const updates = withOrder.filter((it) => items.find((p) => p.id === it.id)?.sortOrder !== it.sortOrder);
-    await saveOrder(updates);
-  }
-
   // 순서 저장을 하나씩 차례로 — 앞 저장이 끝나기 전에 다음 드래그가 와도 요청이 섞이지 않게 하고, 다 끝난 뒤에만 다시 읽는다
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const pendingSavesRef = useRef(0);
@@ -116,6 +204,20 @@ export default function CodesPage() {
     });
     saveChainRef.current = run;
     return run;
+  }
+
+  // 드래그 종료 — 순서 바뀐 항목만 PATCH(최소 요청)
+  async function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const oldIdx = items.findIndex((i) => i.id === active.id);
+    const newIdx = items.findIndex((i) => i.id === over.id);
+    // 새 순서를 sortOrder 에도 바로 적는다 — 예전엔 표시만 바꿔, 저장이 끝나기 전 다시 끌어 되돌리면 옛 sortOrder 와 같다고 보고 되돌리는 요청을 보내지 않았다
+    const withOrder = arrayMove(items, oldIdx, newIdx).map((it, idx) => ({ ...it, sortOrder: idx + 1 }));
+    setItems(withOrder); // 낙관적 갱신
+    const updates = withOrder.filter((it) => items.find((p) => p.id === it.id)?.sortOrder !== it.sortOrder);
+    await saveOrder(updates);
   }
 
   // 가계부 2계층 드래그 — 대분류끼리 / 소분류는 같은 대분류 안에서만 정렬(부모 넘나들기 차단)
@@ -232,8 +334,6 @@ export default function CodesPage() {
   }
 
   const currentDomain = DOMAINS.find((d) => d.key === domain)!;
-  // 가계부 도메인만 2계층(대분류→소분류) — 그룹 렌더 + 추가 시 대분류 선택
-  const hierDomain = domain === 'transaction';
   const parentItems = items.filter((i) => !i.parentCode);
   const childrenOf = (code: string) => items.filter((i) => i.parentCode === code);
 
@@ -396,103 +496,5 @@ export default function CodesPage() {
       </Card>
       {confirmElement}
     </AppShell>
-  );
-}
-
-// ── 드래그 가능한 항목 행 ─────────────────────────────────────────────────
-// level: flat=평면 목록, parent=가계부 대분류(굵게), child=가계부 소분류(들여쓰기)
-interface SortableRowProps {
-  item: CodeItem;
-  level: 'flat' | 'parent' | 'child';
-  editingId: number | null;
-  editLabel: string;
-  onEditLabelChange: (v: string) => void;
-  onEdit: (item: CodeItem) => void;
-  onEditSave: () => void;
-  onEditCancel: () => void;
-  onToggle: (id: number, isActive: boolean) => void;
-  onDelete: (id: number) => void;
-}
-
-// 정렬 가능한 코드 한 줄 — 표시명이 주인공, 코드는 흐리게, 관리는 더보기 메뉴
-function SortableRow({
-  item,
-  level,
-  editingId,
-  editLabel,
-  onEditLabelChange,
-  onEdit,
-  onEditSave,
-  onEditCancel,
-  onToggle,
-  onDelete,
-}: SortableRowProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
-
-  const style: CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.4 : item.isActive ? 1 : 0.55,
-    zIndex: isDragging ? 1 : undefined,
-  };
-
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={`flex items-center gap-2.5 min-h-11 pr-2 border-b border-border-subtle last:border-b-0 bg-background transition-colors hover:bg-hover ${level === 'child' ? 'pl-8' : 'pl-2'}`}
-    >
-      <IconButton label="순서 변경" variant="handle" {...attributes} {...listeners}>
-        <IconDrag width={14} height={14} />
-      </IconButton>
-
-      {editingId === item.id ? (
-        <div className="flex items-center gap-2 flex-1 min-w-0 py-1.5">
-          <input
-            type="text"
-            className="input flex-1 min-w-0"
-            aria-label={`${item.code} 표시명`}
-            value={editLabel}
-            onChange={(e) => onEditLabelChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') onEditSave();
-              if (e.key === 'Escape') onEditCancel();
-            }}
-            autoFocus
-          />
-          <Button variant="ghost" size="sm" onClick={onEditSave}>
-            저장
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onEditCancel}>
-            취소
-          </Button>
-        </div>
-      ) : (
-        <>
-          <span
-            className={`min-w-0 truncate ${level === 'parent' ? 'font-semibold' : ''} ${item.isActive ? 'text-primary' : 'text-muted line-through'}`}
-          >
-            {item.label}
-          </span>
-          <span className="text-[0.72rem] text-muted truncate shrink-0 max-w-[40%]">{item.code}</span>
-          {!item.isActive && (
-            <Badge tone="warning" size="sm">
-              비활성
-            </Badge>
-          )}
-          <span className="flex-1" />
-          <MoreMenu
-            size="lg"
-            items={[
-              { label: '수정', icon: <IconEdit />, onSelect: () => onEdit(item) },
-              item.isActive
-                ? { label: '비활성', icon: <IconBan />, onSelect: () => onToggle(item.id, item.isActive) }
-                : { label: '활성', icon: <IconPlay />, onSelect: () => onToggle(item.id, item.isActive) },
-              { label: '삭제', icon: <IconTrash />, danger: true, onSelect: () => onDelete(item.id) },
-            ]}
-          />
-        </>
-      )}
-    </div>
   );
 }

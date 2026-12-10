@@ -23,31 +23,6 @@ export class PushService {
     private jwt: JwtService,
   ) {}
 
-  // refresh 쿠키로 이 기기의 로그인 세션을 찾는다 — 검증 실패 · 폐기 · 남의 토큰이면 null
-  private async sessionOf(
-    userId: number,
-    refreshToken?: string,
-  ): Promise<number | null> {
-    if (!refreshToken) return null;
-    let jti: string | undefined;
-    try {
-      jti = this.jwt.verify<{ jti?: string }>(refreshToken, {
-        secret: env.JWT_REFRESH_SECRET,
-        algorithms: JWT_ALGORITHMS,
-      }).jti;
-    } catch {
-      return null;
-    }
-    if (!jti) return null;
-    const stored = await this.prisma.refreshToken.findUnique({
-      where: { jti },
-      select: { user_id: true, session_id: true, revoked_at: true },
-    });
-    return stored && stored.user_id === userId && !stored.revoked_at
-      ? stored.session_id
-      : null;
-  }
-
   // 프론트가 구독 전 공개키를 받아간다. 비활성이면 enabled=false 만 반환
   getPublicKey(): { enabled: boolean; publicKey: string | null } {
     return this.webPush.getPublicKey();
@@ -153,5 +128,30 @@ export class PushService {
   // 커밋 직후 호출 — 다음 주기(10초)를 기다리지 않고 바로 보낸다. 기다리지 않는다
   flush(): void {
     this.outbox.flush();
+  }
+
+  // refresh 쿠키로 이 기기의 로그인 세션을 찾는다 — 검증 실패 · 폐기 · 남의 토큰이면 null
+  private async sessionOf(
+    userId: number,
+    refreshToken?: string,
+  ): Promise<number | null> {
+    if (!refreshToken) return null;
+    let jti: string | undefined;
+    try {
+      jti = this.jwt.verify<{ jti?: string }>(refreshToken, {
+        secret: env.JWT_REFRESH_SECRET,
+        algorithms: JWT_ALGORITHMS,
+      }).jti;
+    } catch {
+      return null;
+    }
+    if (!jti) return null;
+    const stored = await this.prisma.refreshToken.findUnique({
+      where: { jti },
+      select: { user_id: true, session_id: true, revoked_at: true },
+    });
+    return stored?.user_id === userId && !stored.revoked_at
+      ? stored.session_id
+      : null;
   }
 }

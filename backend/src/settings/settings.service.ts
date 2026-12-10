@@ -9,6 +9,34 @@ import { DEFAULT_CATEGORIES } from './settings.defaults';
 export class SettingsService {
   constructor(private prisma: PrismaService) {}
 
+  // 설정 조회 (없으면 기본값 생성 후 반환)
+  async get(user: AuthUser) {
+    const row = await this.getOrCreate(user.id);
+    return this.toDto(row, user, await this.isGoogleLinked(user.id));
+  }
+
+  // 설정 부분 수정 — 전달된 필드만 반영
+  async update(user: AuthUser, dto: UpdateSettingsDto) {
+    await this.getOrCreate(user.id);
+
+    const data: Prisma.UserSettingsUpdateInput = {
+      display_name: dto.displayName,
+      notif_upload: dto.notifUpload,
+      notif_maturity: dto.notifMaturity,
+      notif_deadline: dto.notifDeadline,
+      notif_pw_rotation: dto.notifPwRotation,
+      show_holidays: dto.showHolidays,
+      session_expiry: dto.sessionExpiry,
+      pw_auto_hide: dto.pwAutoHide,
+      categories: dto.categories,
+    };
+    const updated = await this.prisma.userSettings.update({
+      where: { user_id: user.id },
+      data,
+    });
+    return this.toDto(updated, user, await this.isGoogleLinked(user.id));
+  }
+
   // 설정 행 조회, 없으면 기본값으로 생성 (1:1 보장). 처음 여는 요청이 겹쳐 유니크 충돌(P2002)이 나면 먼저 만든 행을 읽는다
   private async getOrCreate(userId: number): Promise<UserSettings> {
     const existing = await this.prisma.userSettings.findUnique({
@@ -62,33 +90,5 @@ export class SettingsService {
       pwAutoHide: s.pw_auto_hide,
       categories: s.categories,
     };
-  }
-
-  // 설정 조회 (없으면 기본값 생성 후 반환)
-  async get(user: AuthUser) {
-    const row = await this.getOrCreate(user.id);
-    return this.toDto(row, user, await this.isGoogleLinked(user.id));
-  }
-
-  // 설정 부분 수정 — 전달된 필드만 반영
-  async update(user: AuthUser, dto: UpdateSettingsDto) {
-    await this.getOrCreate(user.id);
-
-    const data: Prisma.UserSettingsUpdateInput = {
-      display_name: dto.displayName,
-      notif_upload: dto.notifUpload,
-      notif_maturity: dto.notifMaturity,
-      notif_deadline: dto.notifDeadline,
-      notif_pw_rotation: dto.notifPwRotation,
-      show_holidays: dto.showHolidays,
-      session_expiry: dto.sessionExpiry,
-      pw_auto_hide: dto.pwAutoHide,
-      categories: dto.categories,
-    };
-    const updated = await this.prisma.userSettings.update({
-      where: { user_id: user.id },
-      data,
-    });
-    return this.toDto(updated, user, await this.isGoogleLinked(user.id));
   }
 }

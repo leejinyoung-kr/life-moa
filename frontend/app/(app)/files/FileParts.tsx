@@ -184,6 +184,67 @@ export function FileCard({
   );
 }
 
+// 파일 목록의 한 행 — 이미지는 작은 썸네일, 그 밖은 아이콘 칸
+function FileRow({
+  file,
+  onView,
+  onDownload,
+  onDelete,
+  onNavigate,
+}: {
+  file: ShownFile;
+  onView: () => void;
+  onDownload: () => void;
+  onDelete: () => void;
+  onNavigate: (id?: number) => void;
+}) {
+  const thumb = useThumbUrl(file);
+  const ext = fileExt(file.name);
+  return (
+    <tr className="cursor-pointer" onClick={onView}>
+      <td>
+        {thumb ? (
+          <span className="relative block w-8 h-8 overflow-hidden rounded-ui border border-border">
+            <Image src={thumb} alt="" fill unoptimized className="object-cover" />
+          </span>
+        ) : (
+          <span className="w-8 h-8 grid place-items-center border border-border rounded-ui text-muted">
+            <FileGlyph mime={file.mimeType} size={16} />
+          </span>
+        )}
+      </td>
+      <td>
+        <div className="flex flex-col leading-[1.35] min-w-0">
+          <span className="truncate">{file.name}</span>
+          <span className="text-[0.75rem] text-muted md:hidden">
+            {ext && `${ext} · `}
+            {formatBytes(file.size)} · {fmtFileDate(file.createdAt)}
+          </span>
+          {file.path && (
+            <div onClick={(e) => e.stopPropagation()}>
+              <FolderTrail crumbs={file.path} onNavigate={onNavigate} size="sm" />
+            </div>
+          )}
+        </div>
+      </td>
+      <td className="text-[0.75rem] text-muted tracking-[0.06em] max-md:hidden">{ext}</td>
+      <td className="td-right td-mono text-muted max-md:hidden">{formatBytes(file.size)}</td>
+      <td className="td-mono text-muted max-md:hidden">{fmtFileDate(file.createdAt)}</td>
+      <td onClick={(e) => e.stopPropagation()}>
+        {/* 표 줄은 자리가 넉넉해 받기 · 삭제를 바로 보인다 (격자 카드만 더보기로 접는다) */}
+        <div className="flex justify-end">
+          <IconButton label="다운로드" onClick={onDownload}>
+            <IconDownload />
+          </IconButton>
+          <IconButton label="삭제" variant="danger" onClick={onDelete}>
+            <IconTrash />
+          </IconButton>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
 // 파일 목록(표) — 행을 누르면 보기 창, 관리 열은 더보기 하나, 크기는 오른쪽. 휴대폰은 이름 아래에 종류 · 크기 · 날짜
 export function FileList({
   folders,
@@ -265,66 +326,5 @@ export function FileList({
         </tbody>
       </table>
     </div>
-  );
-}
-
-// 파일 목록의 한 행 — 이미지는 작은 썸네일, 그 밖은 아이콘 칸
-function FileRow({
-  file,
-  onView,
-  onDownload,
-  onDelete,
-  onNavigate,
-}: {
-  file: ShownFile;
-  onView: () => void;
-  onDownload: () => void;
-  onDelete: () => void;
-  onNavigate: (id?: number) => void;
-}) {
-  const thumb = useThumbUrl(file);
-  const ext = fileExt(file.name);
-  return (
-    <tr className="cursor-pointer" onClick={onView}>
-      <td>
-        {thumb ? (
-          <span className="relative block w-8 h-8 overflow-hidden rounded-ui border border-border">
-            <Image src={thumb} alt="" fill unoptimized className="object-cover" />
-          </span>
-        ) : (
-          <span className="w-8 h-8 grid place-items-center border border-border rounded-ui text-muted">
-            <FileGlyph mime={file.mimeType} size={16} />
-          </span>
-        )}
-      </td>
-      <td>
-        <div className="flex flex-col leading-[1.35] min-w-0">
-          <span className="truncate">{file.name}</span>
-          <span className="text-[0.75rem] text-muted md:hidden">
-            {ext && `${ext} · `}
-            {formatBytes(file.size)} · {fmtFileDate(file.createdAt)}
-          </span>
-          {file.path && (
-            <div onClick={(e) => e.stopPropagation()}>
-              <FolderTrail crumbs={file.path} onNavigate={onNavigate} size="sm" />
-            </div>
-          )}
-        </div>
-      </td>
-      <td className="text-[0.75rem] text-muted tracking-[0.06em] max-md:hidden">{ext}</td>
-      <td className="td-right td-mono text-muted max-md:hidden">{formatBytes(file.size)}</td>
-      <td className="td-mono text-muted max-md:hidden">{fmtFileDate(file.createdAt)}</td>
-      <td onClick={(e) => e.stopPropagation()}>
-        {/* 표 줄은 자리가 넉넉해 받기 · 삭제를 바로 보인다 (격자 카드만 더보기로 접는다) */}
-        <div className="flex justify-end">
-          <IconButton label="다운로드" onClick={onDownload}>
-            <IconDownload />
-          </IconButton>
-          <IconButton label="삭제" variant="danger" onClick={onDelete}>
-            <IconTrash />
-          </IconButton>
-        </div>
-      </td>
-    </tr>
   );
 }

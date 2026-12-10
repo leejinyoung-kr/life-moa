@@ -418,7 +418,7 @@ export default function DashboardPage() {
               </Button>
             </CardHeader>
             <div className={PANEL_SCROLL}>
-              {s && s.recent.length === 0 && (
+              {s?.recent.length === 0 && (
                 <div className="px-[18px] py-4 text-muted text-[0.84rem]">최근 활동이 없습니다.</div>
               )}
               {s?.recent.map((r, i) => {

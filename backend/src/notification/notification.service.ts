@@ -60,20 +60,6 @@ export class NotificationService {
     return created;
   }
 
-  // 엔티티 → 응답 DTO (read_at → read 불리언, 시각은 ISO 문자열)
-  private toDto(n: Notification) {
-    return {
-      id: n.id,
-      group: n.group,
-      tone: n.tone,
-      title: n.title,
-      desc: n.description,
-      source: n.source,
-      read: n.read_at !== null,
-      occurredAt: n.occurred_at.toISOString(),
-    };
-  }
-
   // 미읽음 알림 수 (read_at IS NULL)
   async unreadCount(userId: number): Promise<{ count: number }> {
     const count = await this.prisma.notification.count({
@@ -162,5 +148,19 @@ export class NotificationService {
       where: { user_id: userId },
     });
     return { deleted: res.count };
+  }
+
+  // 엔티티 → 응답 DTO (read_at → read 불리언, 시각은 ISO 문자열)
+  private toDto(n: Notification) {
+    return {
+      id: n.id,
+      group: n.group,
+      tone: n.tone,
+      title: n.title,
+      desc: n.description,
+      source: n.source,
+      read: n.read_at !== null,
+      occurredAt: n.occurred_at.toISOString(),
+    };
   }
 }

@@ -29,41 +29,6 @@ export class VaultService {
     private accessLog: AccessLogService,
   ) {}
 
-  // 마스터 비번 → scrypt 해시 문자열(saltHex:hashHex)
-  private hash(pw: string): string {
-    const salt = randomBytes(16);
-    const dk = scryptSync(pw, salt, 32);
-    return `${salt.toString('hex')}:${dk.toString('hex')}`;
-  }
-
-  // 잠금 설정 판 — 저장 해시에서 뽑아 잠금해제 토큰에 싣는다. 비번을 바꾸거나 껐다 켜면 salt 가 바뀌어 옛 토큰이 무효가 된다
-  private lockVersion(stored: string): string {
-    return createHash('sha256').update(stored).digest('hex').slice(0, 16);
-  }
-
-  // 저장 해시와 입력 비번을 상수시간 비교
-  private matches(pw: string, stored: string): boolean {
-    const [saltHex, hashHex] = stored.split(':');
-    if (!saltHex || !hashHex) return false;
-    const dk = scryptSync(pw, Buffer.from(saltHex, 'hex'), 32);
-    const orig = Buffer.from(hashHex, 'hex');
-    return dk.length === orig.length && timingSafeEqual(dk, orig);
-  }
-
-  // 설정 행 보장(없으면 기본값으로 생성) — 마스터 잠금 필드만 다룬다
-  private async ensureSettings(userId: number) {
-    const row = await this.prisma.userSettings.findUnique({
-      where: { user_id: userId },
-    });
-    if (row) return row;
-    return this.prisma.userSettings.create({
-      data: {
-        user_id: userId,
-        categories: DEFAULT_CATEGORIES,
-      },
-    });
-  }
-
   // 잠금 상태 조회 (활성 여부 + 자동잠금 분)
   async status(userId: number) {
     const row = await this.prisma.userSettings.findUnique({
@@ -181,5 +146,40 @@ export class VaultService {
       client,
     );
     return { token, expiresIn: ttlSec };
+  }
+
+  // 마스터 비번 → scrypt 해시 문자열(saltHex:hashHex)
+  private hash(pw: string): string {
+    const salt = randomBytes(16);
+    const dk = scryptSync(pw, salt, 32);
+    return `${salt.toString('hex')}:${dk.toString('hex')}`;
+  }
+
+  // 잠금 설정 판 — 저장 해시에서 뽑아 잠금해제 토큰에 싣는다. 비번을 바꾸거나 껐다 켜면 salt 가 바뀌어 옛 토큰이 무효가 된다
+  private lockVersion(stored: string): string {
+    return createHash('sha256').update(stored).digest('hex').slice(0, 16);
+  }
+
+  // 저장 해시와 입력 비번을 상수시간 비교
+  private matches(pw: string, stored: string): boolean {
+    const [saltHex, hashHex] = stored.split(':');
+    if (!saltHex || !hashHex) return false;
+    const dk = scryptSync(pw, Buffer.from(saltHex, 'hex'), 32);
+    const orig = Buffer.from(hashHex, 'hex');
+    return dk.length === orig.length && timingSafeEqual(dk, orig);
+  }
+
+  // 설정 행 보장(없으면 기본값으로 생성) — 마스터 잠금 필드만 다룬다
+  private async ensureSettings(userId: number) {
+    const row = await this.prisma.userSettings.findUnique({
+      where: { user_id: userId },
+    });
+    if (row) return row;
+    return this.prisma.userSettings.create({
+      data: {
+        user_id: userId,
+        categories: DEFAULT_CATEGORIES,
+      },
+    });
   }
 }

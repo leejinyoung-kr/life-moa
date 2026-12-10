@@ -22,6 +22,40 @@ const TYPE_OPTIONS = ['수입', '지출', '자산이동'];
 // 드롭다운 검증을 적용할 입력 행 수 (헤더 제외)
 const VALIDATION_ROWS = 1000;
 
+// options 시트의 한 열(col)에 목록을 1행부터 세로로 기록
+function writeOptionColumn(ws: ExcelJS.Worksheet, col: number, values: string[]): void {
+  values.forEach((v, i) => {
+    ws.getCell(i + 1, col).value = v;
+  });
+}
+
+// 지정 열의 입력 행 전체에 목록 참조 드롭다운을 건다
+function applyDropdown(ws: ExcelJS.Worksheet, col: string, formula: string): void {
+  for (let r = 2; r <= VALIDATION_ROWS + 1; r++) {
+    ws.getCell(`${col}${r}`).dataValidation = {
+      type: 'list',
+      allowBlank: true,
+      formulae: [formula],
+      showErrorMessage: true,
+      errorStyle: 'warning',
+      error: '목록에서 선택하세요.',
+    };
+  }
+}
+
+// 버퍼를 xlsx Blob 으로 만들어 a 태그 클릭으로 다운로드
+function triggerDownload(buf: ArrayBuffer | ExcelJS.Buffer, filename: string): void {
+  const blob = new Blob([buf as ArrayBuffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 // 빈 가계부 양식 xlsx 를 만들어 브라우저 다운로드를 트리거한다.
 export async function downloadTransactionTemplate(categoryLabels: string[], payMethodLabels: string[]): Promise<void> {
   // exceljs(~1.5MB)는 양식 다운로드 시점에만 필요 → 동적 import 로 초기 번들에서 제외
@@ -56,38 +90,4 @@ export async function downloadTransactionTemplate(categoryLabels: string[], payM
 
   const buf = await wb.xlsx.writeBuffer();
   triggerDownload(buf, '가계부_양식.xlsx');
-}
-
-// options 시트의 한 열(col)에 목록을 1행부터 세로로 기록
-function writeOptionColumn(ws: ExcelJS.Worksheet, col: number, values: string[]): void {
-  values.forEach((v, i) => {
-    ws.getCell(i + 1, col).value = v;
-  });
-}
-
-// 지정 열의 입력 행 전체에 목록 참조 드롭다운을 건다
-function applyDropdown(ws: ExcelJS.Worksheet, col: string, formula: string): void {
-  for (let r = 2; r <= VALIDATION_ROWS + 1; r++) {
-    ws.getCell(`${col}${r}`).dataValidation = {
-      type: 'list',
-      allowBlank: true,
-      formulae: [formula],
-      showErrorMessage: true,
-      errorStyle: 'warning',
-      error: '목록에서 선택하세요.',
-    };
-  }
-}
-
-// 버퍼를 xlsx Blob 으로 만들어 a 태그 클릭으로 다운로드
-function triggerDownload(buf: ArrayBuffer | ExcelJS.Buffer, filename: string): void {
-  const blob = new Blob([buf as ArrayBuffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
 }

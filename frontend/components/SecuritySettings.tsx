@@ -72,8 +72,8 @@ export default function SecuritySettings() {
       /* 무시 */
     }
   }, []);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 잠금 상태 조회
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 잠금 상태 조회
     loadVault();
   }, [loadVault]);
 

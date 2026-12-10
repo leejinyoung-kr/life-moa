@@ -18,6 +18,13 @@ describe('AssetService', () => {
   let prisma: any;
   const dec = (n: number) => new Prisma.Decimal(n);
   const svc = () => new AssetService(prisma);
+  const toRow = (s?: (typeof snaps)[number]) =>
+    s && {
+      month: s.month,
+      total_assets: dec(s.total_assets),
+      total_debt: dec(0),
+      cash_total: s.cash_total == null ? null : dec(s.cash_total),
+    };
 
   beforeEach(() => {
     txs = [];
@@ -73,14 +80,6 @@ describe('AssetService', () => {
       },
     };
   });
-
-  const toRow = (s?: (typeof snaps)[number]) =>
-    s && {
-      month: s.month,
-      total_assets: dec(s.total_assets),
-      total_debt: dec(0),
-      cash_total: s.cash_total == null ? null : dec(s.cash_total),
-    };
 
   it('예적금으로 옮긴 돈은 현금에서 빠진다(이중 계산하지 않는다)', async () => {
     txs.push(

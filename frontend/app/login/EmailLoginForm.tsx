@@ -22,7 +22,7 @@ export default function EmailLoginForm({ apiBase }: { apiBase: string }) {
   const [info, setInfo] = useState<string | null>(null);
 
   // 코드 발송 요청 — 이메일 존재/허용 여부와 무관하게 동일 응답(열거 공격 차단)
-  async function requestCode(e: React.FormEvent) {
+  async function requestCode(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     setError(null);
@@ -44,7 +44,7 @@ export default function EmailLoginForm({ apiBase }: { apiBase: string }) {
   }
 
   // 코드 검증 → 성공 시 토큰 저장 후 대시보드 이동
-  async function verifyCode(e: React.FormEvent) {
+  async function verifyCode(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     setError(null);

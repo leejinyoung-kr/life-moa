@@ -42,6 +42,16 @@ interface Classified {
   failure?: CipherFailure;
 }
 
+// 로그·점검 출력용 이름 (table.column)
+function labelOf(col: EncryptedColumn): string {
+  return `${col.table}.${col.column}`;
+}
+
+// 예외 메시지만 — core-security 는 값·시크릿을 메시지에 넣지 않는다
+function messageOf(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
 // 암호화 컬럼 전체를 점검·재암호화한다. 어느 테이블을 도는지는 ENCRYPTED_COLUMNS 가 정한다
 @Injectable()
 export class CryptoAuditService {
@@ -168,16 +178,6 @@ export class CryptoAuditService {
       throw new Error('암호화 검증 실패');
     return next;
   }
-}
-
-// 로그·점검 출력용 이름 (table.column)
-function labelOf(col: EncryptedColumn): string {
-  return `${col.table}.${col.column}`;
-}
-
-// 예외 메시지만 — core-security 는 값·시크릿을 메시지에 넣지 않는다
-function messageOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 // 점검 결과를 사람이 읽을 표로 — 컬럼별 건수·키 분포·실패 위치(table.column#id). 값은 출력하지 않는다

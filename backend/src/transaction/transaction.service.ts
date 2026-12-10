@@ -109,85 +109,6 @@ export class TransactionService {
     private sysLog: SystemLogService,
   ) {}
 
-  // 엔티티 → 프론트 응답 DTO (Decimal→number, Date→문자열)
-  private toDto(t: Transaction) {
-    return {
-      id: t.id,
-      type: t.type,
-      date: toDateStr(t.date),
-      title: t.title,
-      category: t.category,
-      amount: t.amount.toNumber(),
-      payMethod: t.pay_method,
-      memo: t.memo,
-      // 자동이체 설정(RecurringSchedule)으로 생성된 회차인지 (프론트 🔁 표시용)
-      recurringScheduleId: t.recurring_schedule_id ?? null,
-      // 구독 결제일이 지나 자동 등록된 내역인지 (프론트 카드 아이콘 표시용)
-      subscriptionId: t.subscription_id ?? null,
-      targetType: t.target_type ?? null,
-      targetId: t.target_id ?? null,
-    };
-  }
-
-  // 자산이동(transfer) 거래 1건이 대상 잔액에 미치는 효과를 적용. signedAmount가 양수면 누적, 음수면 역반영(수정/삭제 시 사용)
-  // required=false(역반영 전용)면 대상이 이미 삭제돼 없어도 조용히 건너뜀 — 연동 항목 삭제 후에도 거래 자체는 수정/삭제 가능해야 함
-  private async applyTransferEffect(
-    tx: Prisma.TransactionClient,
-    userId: number,
-    targetType: TransferTarget,
-    targetId: number,
-    signedAmount: Prisma.Decimal,
-    required = true,
-  ): Promise<void> {
-    if (signedAmount.isZero()) return;
-    if (targetType === 'saving') {
-      const { count } = await tx.saving.updateMany({
-        where: { id: targetId, user_id: userId, deleted_at: null },
-        data: { balance: { increment: signedAmount } },
-      });
-      if (!count && required)
-        throw new BadRequestException('이동 대상 예적금을 찾을 수 없습니다.');
-    } else if (required) {
-      // 투자 계좌는 2026-11 주식모아로 옮기며 없어졌다 — 옛 거래는 target_id 가 비어 여기 오지 않는다 (ADR 0011)
-      throw new BadRequestException(
-        '투자 계좌로는 더 이상 연결할 수 없습니다.',
-      );
-    }
-  }
-
-  // row의 기존 target 효과를 역반영 → 거래 row 패치 적용 → 새 target 효과를 적용. 수정 시 정확한 차액 반영을 위해 사용
-  private async applyRowUpdatePatch(
-    tx: Prisma.TransactionClient,
-    userId: number,
-    row: Transaction,
-    patch: Prisma.TransactionUpdateInput,
-  ): Promise<Transaction> {
-    if (row.target_type && row.target_id) {
-      await this.applyTransferEffect(
-        tx,
-        userId,
-        row.target_type,
-        row.target_id,
-        row.amount.negated(),
-        false,
-      );
-    }
-    const updated = await tx.transaction.update({
-      where: { id: row.id },
-      data: patch,
-    });
-    if (updated.target_type && updated.target_id) {
-      await this.applyTransferEffect(
-        tx,
-        userId,
-        updated.target_type,
-        updated.target_id,
-        updated.amount,
-      );
-    }
-    return updated;
-  }
-
   // 활성 자동이체 설정(RecurringSchedule, kind=transaction)의 회차를 오늘까지 생성하고, 만든 거래 수를 돌려준다.
   // 처리 기준선(last_period = 마지막으로 만든 실행일)까지의 회차는 다시 만들지 않는다 — 지운 회차 행이 영구 삭제돼도 되살아나지 않는다.
   // 한 설정이 실패해도(연결 예적금 삭제 등) 다른 설정은 계속 만들고, 실패한 설정 수를 같이 돌려 예약 작업이 실패로 남기게 한다.
@@ -237,129 +158,6 @@ export class TransactionService {
       }
     }
     return { created, failed };
-  }
-
-  // 설정 하나의 밀린 회차를 만든다 — 거래 생성 · 잔액 반영 · 기준선 갱신을 한 트랜잭션으로. 만든 건수 반환
-  private async materializeOne(
-    userId: number,
-    s: RecurringSchedule,
-    latestRow: Date | undefined,
-    now: Date,
-  ): Promise<number> {
-    const rule = s.rule as unknown as RRule | null;
-    if (!rule?.cycle) return 0;
-    const fromMark = markOf(s.last_period);
-    // 새 형식(실행일)이면 그것만 믿는다 — 거래일은 사용자가 옮길 수 있어 기준이 되면 그 사이 회차를 건너뛴다.
-    // 옛 형식(월 · 연)이거나 비었을 때만 마지막 회차 행 날짜를 보탠다
-    const exact = isDayMark(s.last_period);
-    const mark = exact
-      ? fromMark
-      : fromMark && latestRow
-        ? fromMark > latestRow
-          ? fromMark
-          : latestRow
-        : (fromMark ?? latestRow ?? null);
-
-    const toCreate: Prisma.TransactionCreateManyInput[] = [];
-    let scanned = 0;
-    for (const occ of occurrences(s.start_date, rule)) {
-      if (occ.date > now || ++scanned > RECURRING_SCAN_MAX) break;
-      if (mark && occ.date <= mark) continue;
-      toCreate.push({
-        user_id: userId,
-        type: s.tx_type!,
-        date: occ.date,
-        title: s.title!,
-        category: s.category!,
-        amount: s.amount!,
-        pay_method: s.pay_method ?? '',
-        memo: s.memo,
-        recurring_schedule_id: s.id,
-        recurring_period: occ.period,
-        // 자산이동만 대상을 적는다 — 지출 · 수입 회차에 남기면 그 거래를 고치거나 지울 때 더한 적 없는 금액을 예적금에서 뺀다
-        target_type: s.tx_type === 'transfer' ? s.target_type : null,
-        target_id: s.tx_type === 'transfer' ? s.target_id : null,
-      });
-    }
-    if (!toCreate.length) return 0;
-
-    await this.prisma.$transaction(async (tx) => {
-      await tx.transaction.createMany({ data: toCreate });
-      // 자산이동 설정이면 새 회차분만큼 대상 잔액에 일괄 누적 (회차당 금액은 설정과 동일). 지출 · 수입은 대상이 남아 있어도 건드리지 않는다
-      if (s.tx_type === 'transfer' && s.target_type && s.target_id) {
-        await this.applyTransferEffect(
-          tx,
-          userId,
-          s.target_type,
-          s.target_id,
-          s.amount!.mul(toCreate.length),
-        );
-      }
-      await tx.recurringSchedule.update({
-        where: { id: s.id },
-        data: {
-          last_period: toDateStr(toCreate[toCreate.length - 1].date as Date),
-        },
-      });
-    });
-    this.sysLog.info({
-      userId,
-      category: 'recurring_tx',
-      message: `반복거래 '${s.title}' ${toCreate.length}건 회차 생성`,
-      metadata: {
-        scheduleId: s.id,
-        title: s.title,
-        periods: toCreate.map((c) => c.recurring_period),
-      },
-    });
-    return toCreate.length;
-  }
-
-  // 사용자의 가장 최근 거래 월(YYYY-MM). 없으면 null — 더미 데이터(과거)에서도 추이가 보이도록 기준점 사용
-  private async latestMonth(userId: number): Promise<string | null> {
-    const latest = await this.prisma.transaction.findFirst({
-      where: { user_id: userId, deleted_at: null },
-      orderBy: { date: 'desc' },
-      select: { date: true },
-    });
-    return latest ? toDateStr(latest.date).slice(0, 7) : null;
-  }
-
-  // 목록/내보내기 공통 where 빌더 — 날짜범위/유형/카테고리/검색어 필터
-  private buildWhere(
-    userId: number,
-    query: QueryTransactionDto,
-  ): Prisma.TransactionWhereInput {
-    const where: Prisma.TransactionWhereInput = {
-      user_id: userId,
-      deleted_at: null,
-    };
-    if (query.from || query.to) {
-      where.date = {
-        ...(query.from ? { gte: new Date(query.from) } : {}),
-        ...(query.to ? { lte: new Date(query.to) } : {}),
-      };
-    }
-    if (query.type) where.type = query.type;
-    if (query.category) where.category = query.category;
-    if (query.q) where.title = { contains: query.q };
-    return where;
-  }
-
-  // 현재 필터(where)에 해당하는 전체 행의 유형별 합계 — 페이지와 무관하게 필터 전체 기준
-  private async sumsFor(where: Prisma.TransactionWhereInput) {
-    const grouped = await this.prisma.transaction.groupBy({
-      by: ['type'],
-      where,
-      _sum: { amount: true },
-    });
-    const sumOf = (type: TransactionType) =>
-      grouped.find((g) => g.type === type)?._sum.amount?.toNumber() ?? 0;
-    return {
-      sumIncome: sumOf('income'),
-      sumExpense: sumOf('expense'),
-      sumTransfer: sumOf('transfer'),
-    };
   }
 
   // 내역 목록 — 날짜범위/유형/카테고리/검색어 필터.
@@ -739,28 +537,6 @@ export class TransactionService {
     await wb.commit();
   }
 
-  // 본인 소유 + 미삭제 내역인지 확인 후 반환
-  private async findOwned(userId: number, id: number): Promise<Transaction> {
-    const row = await this.prisma.transaction.findFirst({
-      where: { id, user_id: userId, deleted_at: null },
-    });
-    if (!row) throw new NotFoundException('거래 내역을 찾을 수 없습니다.');
-    return row;
-  }
-
-  // 거래 행을 트랜잭션 안에서 잠그고 지금 상태로 다시 읽는다 — 같은 거래를 동시에 수정 · 삭제해도 예적금 잔액은 한 번만 조정된다
-  private async lockOwned(
-    tx: Prisma.TransactionClient,
-    userId: number,
-    ids: number[],
-  ): Promise<Transaction[]> {
-    if (!ids.length) return [];
-    await tx.$queryRaw`SELECT id FROM \`transaction\` WHERE id IN (${Prisma.join(ids)}) AND user_id = ${userId} FOR UPDATE`;
-    return tx.transaction.findMany({
-      where: { id: { in: ids }, user_id: userId, deleted_at: null },
-    });
-  }
-
   // 내역 수정 — 자산이동이 아닌 유형으로 바꾸면 대상 연동을 푼다(역반영만 하고 다시 더하지 않는다)
   async update(userId: number, id: number, dto: UpdateTransactionDto) {
     await this.findOwned(userId, id);
@@ -859,5 +635,229 @@ export class TransactionService {
       return rows.length;
     });
     return { count };
+  }
+
+  // 엔티티 → 프론트 응답 DTO (Decimal→number, Date→문자열)
+  private toDto(t: Transaction) {
+    return {
+      id: t.id,
+      type: t.type,
+      date: toDateStr(t.date),
+      title: t.title,
+      category: t.category,
+      amount: t.amount.toNumber(),
+      payMethod: t.pay_method,
+      memo: t.memo,
+      // 자동이체 설정(RecurringSchedule)으로 생성된 회차인지 (프론트 🔁 표시용)
+      recurringScheduleId: t.recurring_schedule_id ?? null,
+      // 구독 결제일이 지나 자동 등록된 내역인지 (프론트 카드 아이콘 표시용)
+      subscriptionId: t.subscription_id ?? null,
+      targetType: t.target_type ?? null,
+      targetId: t.target_id ?? null,
+    };
+  }
+
+  // 자산이동(transfer) 거래 1건이 대상 잔액에 미치는 효과를 적용. signedAmount가 양수면 누적, 음수면 역반영(수정/삭제 시 사용)
+  // required=false(역반영 전용)면 대상이 이미 삭제돼 없어도 조용히 건너뜀 — 연동 항목 삭제 후에도 거래 자체는 수정/삭제 가능해야 함
+  private async applyTransferEffect(
+    tx: Prisma.TransactionClient,
+    userId: number,
+    targetType: TransferTarget,
+    targetId: number,
+    signedAmount: Prisma.Decimal,
+    required = true,
+  ): Promise<void> {
+    if (signedAmount.isZero()) return;
+    if (targetType === 'saving') {
+      const { count } = await tx.saving.updateMany({
+        where: { id: targetId, user_id: userId, deleted_at: null },
+        data: { balance: { increment: signedAmount } },
+      });
+      if (!count && required)
+        throw new BadRequestException('이동 대상 예적금을 찾을 수 없습니다.');
+    } else if (required) {
+      // 투자 계좌는 2026-11 주식모아로 옮기며 없어졌다 — 옛 거래는 target_id 가 비어 여기 오지 않는다 (ADR 0011)
+      throw new BadRequestException(
+        '투자 계좌로는 더 이상 연결할 수 없습니다.',
+      );
+    }
+  }
+
+  // row의 기존 target 효과를 역반영 → 거래 row 패치 적용 → 새 target 효과를 적용. 수정 시 정확한 차액 반영을 위해 사용
+  private async applyRowUpdatePatch(
+    tx: Prisma.TransactionClient,
+    userId: number,
+    row: Transaction,
+    patch: Prisma.TransactionUpdateInput,
+  ): Promise<Transaction> {
+    if (row.target_type && row.target_id) {
+      await this.applyTransferEffect(
+        tx,
+        userId,
+        row.target_type,
+        row.target_id,
+        row.amount.negated(),
+        false,
+      );
+    }
+    const updated = await tx.transaction.update({
+      where: { id: row.id },
+      data: patch,
+    });
+    if (updated.target_type && updated.target_id) {
+      await this.applyTransferEffect(
+        tx,
+        userId,
+        updated.target_type,
+        updated.target_id,
+        updated.amount,
+      );
+    }
+    return updated;
+  }
+
+  // 설정 하나의 밀린 회차를 만든다 — 거래 생성 · 잔액 반영 · 기준선 갱신을 한 트랜잭션으로. 만든 건수 반환
+  private async materializeOne(
+    userId: number,
+    s: RecurringSchedule,
+    latestRow: Date | undefined,
+    now: Date,
+  ): Promise<number> {
+    const rule = s.rule as unknown as RRule | null;
+    if (!rule?.cycle) return 0;
+    const fromMark = markOf(s.last_period);
+    // 새 형식(실행일)이면 그것만 믿는다 — 거래일은 사용자가 옮길 수 있어 기준이 되면 그 사이 회차를 건너뛴다.
+    // 옛 형식(월 · 연)이거나 비었을 때만 마지막 회차 행 날짜를 보탠다
+    const exact = isDayMark(s.last_period);
+    const mark = exact
+      ? fromMark
+      : fromMark && latestRow
+        ? fromMark > latestRow
+          ? fromMark
+          : latestRow
+        : (fromMark ?? latestRow ?? null);
+
+    const toCreate: Prisma.TransactionCreateManyInput[] = [];
+    let scanned = 0;
+    for (const occ of occurrences(s.start_date, rule)) {
+      if (occ.date > now || ++scanned > RECURRING_SCAN_MAX) break;
+      if (mark && occ.date <= mark) continue;
+      toCreate.push({
+        user_id: userId,
+        type: s.tx_type!,
+        date: occ.date,
+        title: s.title!,
+        category: s.category!,
+        amount: s.amount!,
+        pay_method: s.pay_method ?? '',
+        memo: s.memo,
+        recurring_schedule_id: s.id,
+        recurring_period: occ.period,
+        // 자산이동만 대상을 적는다 — 지출 · 수입 회차에 남기면 그 거래를 고치거나 지울 때 더한 적 없는 금액을 예적금에서 뺀다
+        target_type: s.tx_type === 'transfer' ? s.target_type : null,
+        target_id: s.tx_type === 'transfer' ? s.target_id : null,
+      });
+    }
+    if (!toCreate.length) return 0;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.transaction.createMany({ data: toCreate });
+      // 자산이동 설정이면 새 회차분만큼 대상 잔액에 일괄 누적 (회차당 금액은 설정과 동일). 지출 · 수입은 대상이 남아 있어도 건드리지 않는다
+      if (s.tx_type === 'transfer' && s.target_type && s.target_id) {
+        await this.applyTransferEffect(
+          tx,
+          userId,
+          s.target_type,
+          s.target_id,
+          s.amount!.mul(toCreate.length),
+        );
+      }
+      await tx.recurringSchedule.update({
+        where: { id: s.id },
+        data: {
+          last_period: toDateStr(toCreate[toCreate.length - 1].date as Date),
+        },
+      });
+    });
+    this.sysLog.info({
+      userId,
+      category: 'recurring_tx',
+      message: `반복거래 '${s.title}' ${toCreate.length}건 회차 생성`,
+      metadata: {
+        scheduleId: s.id,
+        title: s.title,
+        periods: toCreate.map((c) => c.recurring_period),
+      },
+    });
+    return toCreate.length;
+  }
+
+  // 사용자의 가장 최근 거래 월(YYYY-MM). 없으면 null — 더미 데이터(과거)에서도 추이가 보이도록 기준점 사용
+  private async latestMonth(userId: number): Promise<string | null> {
+    const latest = await this.prisma.transaction.findFirst({
+      where: { user_id: userId, deleted_at: null },
+      orderBy: { date: 'desc' },
+      select: { date: true },
+    });
+    return latest ? toDateStr(latest.date).slice(0, 7) : null;
+  }
+
+  // 목록/내보내기 공통 where 빌더 — 날짜범위/유형/카테고리/검색어 필터
+  private buildWhere(
+    userId: number,
+    query: QueryTransactionDto,
+  ): Prisma.TransactionWhereInput {
+    const where: Prisma.TransactionWhereInput = {
+      user_id: userId,
+      deleted_at: null,
+    };
+    if (query.from || query.to) {
+      where.date = {
+        ...(query.from ? { gte: new Date(query.from) } : {}),
+        ...(query.to ? { lte: new Date(query.to) } : {}),
+      };
+    }
+    if (query.type) where.type = query.type;
+    if (query.category) where.category = query.category;
+    if (query.q) where.title = { contains: query.q };
+    return where;
+  }
+
+  // 현재 필터(where)에 해당하는 전체 행의 유형별 합계 — 페이지와 무관하게 필터 전체 기준
+  private async sumsFor(where: Prisma.TransactionWhereInput) {
+    const grouped = await this.prisma.transaction.groupBy({
+      by: ['type'],
+      where,
+      _sum: { amount: true },
+    });
+    const sumOf = (type: TransactionType) =>
+      grouped.find((g) => g.type === type)?._sum.amount?.toNumber() ?? 0;
+    return {
+      sumIncome: sumOf('income'),
+      sumExpense: sumOf('expense'),
+      sumTransfer: sumOf('transfer'),
+    };
+  }
+
+  // 본인 소유 + 미삭제 내역인지 확인 후 반환
+  private async findOwned(userId: number, id: number): Promise<Transaction> {
+    const row = await this.prisma.transaction.findFirst({
+      where: { id, user_id: userId, deleted_at: null },
+    });
+    if (!row) throw new NotFoundException('거래 내역을 찾을 수 없습니다.');
+    return row;
+  }
+
+  // 거래 행을 트랜잭션 안에서 잠그고 지금 상태로 다시 읽는다 — 같은 거래를 동시에 수정 · 삭제해도 예적금 잔액은 한 번만 조정된다
+  private async lockOwned(
+    tx: Prisma.TransactionClient,
+    userId: number,
+    ids: number[],
+  ): Promise<Transaction[]> {
+    if (!ids.length) return [];
+    await tx.$queryRaw`SELECT id FROM \`transaction\` WHERE id IN (${Prisma.join(ids)}) AND user_id = ${userId} FOR UPDATE`;
+    return tx.transaction.findMany({
+      where: { id: { in: ids }, user_id: userId, deleted_at: null },
+    });
   }
 }

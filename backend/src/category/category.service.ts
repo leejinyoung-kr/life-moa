@@ -228,26 +228,6 @@ const SEED: Record<
 export class CategoryService {
   constructor(private prisma: PrismaService) {}
 
-  private toDto(c: {
-    id: number;
-    domain: string;
-    code: string;
-    label: string;
-    parent_code: string | null;
-    sort_order: number;
-    is_active: boolean;
-  }) {
-    return {
-      id: c.id,
-      domain: c.domain,
-      code: c.code,
-      label: c.label,
-      parentCode: c.parent_code,
-      sortOrder: c.sort_order,
-      isActive: c.is_active,
-    };
-  }
-
   // 도메인별 카테고리 조회 (전역 공용, is_active 포함 전체 반환, 정렬: sort_order → id)
   async findAll(domain?: CategoryDomain) {
     const rows = await this.prisma.category.findMany({
@@ -343,5 +323,25 @@ export class CategoryService {
       results.push({ domain: d, created });
     }
     return results;
+  }
+
+  private toDto(c: {
+    id: number;
+    domain: string;
+    code: string;
+    label: string;
+    parent_code: string | null;
+    sort_order: number;
+    is_active: boolean;
+  }) {
+    return {
+      id: c.id,
+      domain: c.domain,
+      code: c.code,
+      label: c.label,
+      parentCode: c.parent_code,
+      sortOrder: c.sort_order,
+      isActive: c.is_active,
+    };
   }
 }

@@ -28,29 +28,13 @@ export class SystemLogService {
   info(opts: SysLogOptions): void {
     this.write('info', opts);
   }
+
   warn(opts: SysLogOptions): void {
     this.write('warn', opts);
   }
+
   error(opts: SysLogOptions): void {
     this.write('error', opts);
-  }
-
-  // fire-and-forget — 로그 기록 실패가 호출부 로직에 영향을 주지 않도록 catch 처리
-  private write(level: SysLogLevel, opts: SysLogOptions): void {
-    this.prisma.systemLog
-      .create({
-        data: {
-          user_id: opts.userId ?? null,
-          level,
-          category: opts.category,
-          message: opts.message,
-          metadata:
-            (opts.metadata as unknown as Prisma.InputJsonValue) ?? undefined,
-        },
-      })
-      .catch((e: unknown) => {
-        this.logger.error(`시스템 로그 기록 실패: ${(e as Error).message}`);
-      });
   }
 
   // 시스템 로그 조회 — 본인 로그 + 사용자 없는 전역 작업(크론 등) 로그만. 페이지 크기는 1~100 으로 제한
@@ -96,5 +80,23 @@ export class SystemLogService {
       this.prisma.systemLog.count({ where }),
     ]);
     return { items, total, page, limit };
+  }
+
+  // fire-and-forget — 로그 기록 실패가 호출부 로직에 영향을 주지 않도록 catch 처리
+  private write(level: SysLogLevel, opts: SysLogOptions): void {
+    this.prisma.systemLog
+      .create({
+        data: {
+          user_id: opts.userId ?? null,
+          level,
+          category: opts.category,
+          message: opts.message,
+          metadata:
+            (opts.metadata as unknown as Prisma.InputJsonValue) ?? undefined,
+        },
+      })
+      .catch((e: unknown) => {
+        this.logger.error(`시스템 로그 기록 실패: ${(e as Error).message}`);
+      });
   }
 }

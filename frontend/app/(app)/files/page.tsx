@@ -714,11 +714,7 @@ export default function FilesPage() {
       {confirmElement}
       <ConfirmModal
         open={clearPlan !== null}
-        title={
-          !clearPlan || clearPlan.folderId === undefined
-            ? '보관함 전체 비우기'
-            : `"${clearPlan.folderName}" 폴더 비우기`
-        }
+        title={clearPlan?.folderId === undefined ? '보관함 전체 비우기' : `"${clearPlan.folderName}" 폴더 비우기`}
         message={
           clearPlan
             ? `폴더 ${clearPlan.folderCount}개 · 파일 ${clearPlan.fileCount}개(${formatBytes(clearPlan.totalBytes)})를 지웁니다. 되돌릴 수 없어요. 계속하려면 "${CLEAR_WORD}"를 입력하세요.`

@@ -40,6 +40,8 @@ describe('FileService', () => {
     ({
       fieldname: 'file',
       originalname: 'a.bin',
+      // Multer 파일 타입에 아직 있는 칸이라 가짜 파일도 채운다
+      // eslint-disable-next-line @typescript-eslint/no-deprecated
       encoding: '7bit',
       size: 11,
       buffer: PLAIN_TEXT,

@@ -59,11 +59,6 @@ function SourceIcon({ source, size }: { source: string; size: number }) {
 
 export default function NotificationsPage() {
   const [tab, setTab] = useState<(typeof NOTI_TABS)[number]['kind']>('all');
-  const handleChangeTab = (t: typeof tab) => {
-    setTab(t);
-    setPage(1);
-    clear();
-  };
   const [detail, setDetail] = useState<Noti | null>(null);
   // 닫혀도(detail → null) 흐려지는 동안 마지막 알림을 그린다
   const shownDetail = useLastValue(detail);
@@ -89,6 +84,15 @@ export default function NotificationsPage() {
   const unreadCount = unreadQuery.data?.count ?? 0;
   const error = itemsQuery.error?.message ?? null;
   const reload = () => invalidate(qk.notifications.all);
+  const totalPages = Math.ceil(total / limit);
+  const paged = items; // 서버가 이미 그룹필터+페이지 단위로 잘라서 보냄
+  const { selected, toggle, toggleAll, clear, allChecked } = useRowSelection(paged.map((n) => n.id));
+
+  const handleChangeTab = (t: typeof tab) => {
+    setTab(t);
+    setPage(1);
+    clear();
+  };
 
   // 알림 클릭 — 상세 창 열기 + 읽지 않은 경우 읽음 처리 (여는 것 자체가 읽음이라 토스트는 띄우지 않는다)
   async function handleOpenDetail(n: Noti) {
@@ -140,10 +144,6 @@ export default function NotificationsPage() {
       notify.error('읽음 처리에 실패했습니다.');
     }
   }
-
-  const totalPages = Math.ceil(total / limit);
-  const paged = items; // 서버가 이미 그룹필터+페이지 단위로 잘라서 보냄
-  const { selected, toggle, toggleAll, clear, allChecked } = useRowSelection(paged.map((n) => n.id));
 
   const detailLink = shownDetail ? SOURCE_LINK[shownDetail.source] : undefined;
 

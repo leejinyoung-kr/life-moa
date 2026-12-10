@@ -42,6 +42,197 @@ import { UnitInput } from './modalParts';
 
 type ModalState = { open: boolean; mode: 'add' | 'edit'; editing?: Saving; prefill?: Saving };
 
+// 예적금 추가/수정 창 — 행을 누르면 같은 창이 수정 모드로 열린다 (상세 창은 따로 없다)
+function SavingsModal({
+  state,
+  savingCats,
+  bankCats: allBanks,
+  onClose,
+  onSaved,
+}: {
+  state: ModalState;
+  savingCats: Category[];
+  bankCats: Category[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const e = state.editing;
+  // 은행 선택지 — 사용 중인 것 + 기존 값(비활성이어도)
+  const bankCats = useMemo(() => activeWith(allBanks, (e ?? state.prefill)?.bank), [allBanks, e, state.prefill]);
+  // 유형 선택지 — 라벨 · 순서는 코드 관리, 기존 값은 비활성이어도 남긴다
+  const typeItems = useMemo(
+    () => enumOptions(SAVING_TYPE_LABEL, savingCats, (e ?? state.prefill)?.type),
+    [savingCats, e, state.prefill],
+  );
+  const [bank, setBank] = useState('');
+  const [name, setName] = useState('');
+  const [type, setType] = useState<SavingType>('savings');
+  const [interestRate, setInterestRate] = useState('');
+  const [monthlyAmount, setMonthlyAmount] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [maturityDate, setMaturityDate] = useState('');
+  const [balance, setBalance] = useState('');
+  const [memo, setMemo] = useState('');
+  const [saving, setSaving] = useState(false);
+  const { errors, setErrors, clearError, reset } = useFormErrors();
+
+  useEffect(() => {
+    if (!state.open) return;
+    reset();
+    const src = e ?? state.prefill;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 모달 열릴 때 폼 초기화
+    setBank(src?.bank ?? '');
+    setName(src?.name ?? '');
+    setType(src?.type ?? 'savings');
+    setInterestRate(src ? String(src.interestRate) : '');
+    setMonthlyAmount(src ? String(src.monthlyAmount) : '');
+    setStartDate(e?.startDate ?? (state.prefill ? toDay() : ''));
+    setMaturityDate(src?.maturityDate ?? '');
+    setBalance(src ? String(src.balance) : '');
+    setMemo(src?.memo ?? '');
+  }, [state.open, e, state.prefill, reset]);
+
+  function validate() {
+    const err: Record<string, string> = {};
+    if (!bank.trim()) err.bank = '은행/기관을 선택하세요.';
+    if (!name.trim()) err.name = '상품명을 입력하세요.';
+    if (!startDate) err.startDate = '가입일을 선택하세요.';
+    setErrors(err);
+    return !Object.keys(err).length;
+  }
+
+  async function handleSave() {
+    if (!validate()) return;
+    setSaving(true);
+    try {
+      const payload = {
+        bank,
+        name,
+        type,
+        interestRate: interestRate ? Number(interestRate) : undefined,
+        monthlyAmount: monthlyAmount ? Number(monthlyAmount) : undefined,
+        // 비운 만기일은 null 로 보내야 서버가 지운다(undefined 는 「그대로」)
+        startDate,
+        maturityDate: maturityDate || null,
+        balance: balance ? Number(balance) : undefined,
+        memo: memo || undefined,
+      };
+      if (state.mode === 'edit' && e) await api.put(`/savings/${e.id}`, payload);
+      else await api.post('/savings', payload);
+      notify.upserted(state.mode, '예적금');
+      onSaved();
+    } catch {
+      notify.saveFailed();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={state.open}
+      onClose={onClose}
+      title={state.mode === 'edit' ? '예적금 수정' : '예적금 추가'}
+      footer={<ModalFooter onClose={onClose} onSave={handleSave} saving={saving} />}
+    >
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[0.78rem] text-muted">
+          유형<span className="text-danger"> *</span>
+        </span>
+        <Segmented label="유형" variant="joined" fill value={type} onChange={setType} items={typeItems} />
+      </div>
+      <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
+        <Field label="은행/기관" required error={errors.bank}>
+          <select
+            className="input"
+            aria-label="은행/기관"
+            value={bank}
+            onChange={(ev) => {
+              setBank(ev.target.value);
+              clearError('bank');
+            }}
+          >
+            <option value="" disabled>
+              은행/기관 선택
+            </option>
+            {/* 코드 관리에 없는 값(지운 코드 · 옮기지 못한 옛 이름)이면 그대로 노출 */}
+            {bank && !bankCats.some((b) => b.code === bank) && <option value={bank}>{bank}</option>}
+            {bankCats.map((b) => (
+              <option key={b.code} value={b.code}>
+                {b.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="상품명" required error={errors.name}>
+          <input
+            type="text"
+            className="input"
+            placeholder="예: 26주 적금"
+            value={name}
+            onChange={(ev) => {
+              setName(ev.target.value);
+              clearError('name');
+            }}
+          />
+        </Field>
+        <Field label="잔액">
+          <UnitInput unit="₩" placeholder="0" value={balance} onChange={(ev) => setBalance(ev.target.value)} />
+        </Field>
+        <Field label="월 납입">
+          <UnitInput
+            unit="₩"
+            placeholder="0"
+            value={monthlyAmount}
+            onChange={(ev) => setMonthlyAmount(ev.target.value)}
+          />
+        </Field>
+        <Field label="금리">
+          <UnitInput
+            unit="%"
+            side="right"
+            step="0.1"
+            placeholder="3.5"
+            value={interestRate}
+            onChange={(ev) => setInterestRate(ev.target.value)}
+          />
+        </Field>
+        <div className="max-md:hidden" />
+        <Field label="가입일" required error={errors.startDate}>
+          <input
+            type="date"
+            className="input"
+            aria-label="가입일"
+            value={startDate}
+            onChange={(ev) => {
+              setStartDate(ev.target.value);
+              clearError('startDate');
+            }}
+          />
+        </Field>
+        <Field label="만기일">
+          <input
+            type="date"
+            className="input"
+            aria-label="만기일"
+            value={maturityDate}
+            onChange={(ev) => setMaturityDate(ev.target.value)}
+          />
+        </Field>
+      </div>
+      <Field label="메모 (선택)">
+        <input
+          type="text"
+          className="input"
+          placeholder="추가 메모"
+          value={memo}
+          onChange={(ev) => setMemo(ev.target.value)}
+        />
+      </Field>
+    </Modal>
+  );
+}
+
 export default function SavingsTab({
   savingCats,
   bankCats,
@@ -90,6 +281,9 @@ export default function SavingsTab({
   const total = rowsQuery.data?.total ?? 0;
   const summary = summaryQuery.data ?? null;
   const reload = () => invalidate(qk.savings.all);
+  const totalPages = Math.ceil(total / limit);
+  const paged = rows; // 서버가 이미 필터+페이지 단위로 잘라서 보냄
+  const { selected, toggle, toggleAll, clear, allChecked } = useRowSelection(paged.map((r) => r.id));
 
   async function handleRemove(id: number) {
     const row = rows.find((r) => r.id === id);
@@ -126,10 +320,6 @@ export default function SavingsTab({
       notify.deleteFailed();
     }
   }
-
-  const totalPages = Math.ceil(total / limit);
-  const paged = rows; // 서버가 이미 필터+페이지 단위로 잘라서 보냄
-  const { selected, toggle, toggleAll, clear, allChecked } = useRowSelection(paged.map((r) => r.id));
 
   const openEdit = (c: Saving) => setModal({ open: true, mode: 'edit', editing: c });
 
@@ -386,196 +576,5 @@ export default function SavingsTab({
       />
       {confirmElement}
     </>
-  );
-}
-
-// 예적금 추가/수정 창 — 행을 누르면 같은 창이 수정 모드로 열린다 (상세 창은 따로 없다)
-function SavingsModal({
-  state,
-  savingCats,
-  bankCats: allBanks,
-  onClose,
-  onSaved,
-}: {
-  state: ModalState;
-  savingCats: Category[];
-  bankCats: Category[];
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const e = state.editing;
-  // 은행 선택지 — 사용 중인 것 + 기존 값(비활성이어도)
-  const bankCats = useMemo(() => activeWith(allBanks, (e ?? state.prefill)?.bank), [allBanks, e, state.prefill]);
-  // 유형 선택지 — 라벨 · 순서는 코드 관리, 기존 값은 비활성이어도 남긴다
-  const typeItems = useMemo(
-    () => enumOptions(SAVING_TYPE_LABEL, savingCats, (e ?? state.prefill)?.type),
-    [savingCats, e, state.prefill],
-  );
-  const [bank, setBank] = useState('');
-  const [name, setName] = useState('');
-  const [type, setType] = useState<SavingType>('savings');
-  const [interestRate, setInterestRate] = useState('');
-  const [monthlyAmount, setMonthlyAmount] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [maturityDate, setMaturityDate] = useState('');
-  const [balance, setBalance] = useState('');
-  const [memo, setMemo] = useState('');
-  const [saving, setSaving] = useState(false);
-  const { errors, setErrors, clearError, reset } = useFormErrors();
-
-  useEffect(() => {
-    if (!state.open) return;
-    reset();
-    const src = e ?? state.prefill;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 모달 열릴 때 폼 초기화
-    setBank(src?.bank ?? '');
-    setName(src?.name ?? '');
-    setType(src?.type ?? 'savings');
-    setInterestRate(src ? String(src.interestRate) : '');
-    setMonthlyAmount(src ? String(src.monthlyAmount) : '');
-    setStartDate(e?.startDate ?? (state.prefill ? toDay() : ''));
-    setMaturityDate(src?.maturityDate ?? '');
-    setBalance(src ? String(src.balance) : '');
-    setMemo(src?.memo ?? '');
-  }, [state.open, e, state.prefill, reset]);
-
-  function validate() {
-    const err: Record<string, string> = {};
-    if (!bank.trim()) err.bank = '은행/기관을 선택하세요.';
-    if (!name.trim()) err.name = '상품명을 입력하세요.';
-    if (!startDate) err.startDate = '가입일을 선택하세요.';
-    setErrors(err);
-    return !Object.keys(err).length;
-  }
-
-  async function handleSave() {
-    if (!validate()) return;
-    setSaving(true);
-    try {
-      const payload = {
-        bank,
-        name,
-        type,
-        interestRate: interestRate ? Number(interestRate) : undefined,
-        monthlyAmount: monthlyAmount ? Number(monthlyAmount) : undefined,
-        // 비운 만기일은 null 로 보내야 서버가 지운다(undefined 는 「그대로」)
-        startDate,
-        maturityDate: maturityDate || null,
-        balance: balance ? Number(balance) : undefined,
-        memo: memo || undefined,
-      };
-      if (state.mode === 'edit' && e) await api.put(`/savings/${e.id}`, payload);
-      else await api.post('/savings', payload);
-      notify.upserted(state.mode, '예적금');
-      onSaved();
-    } catch {
-      notify.saveFailed();
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Modal
-      open={state.open}
-      onClose={onClose}
-      title={state.mode === 'edit' ? '예적금 수정' : '예적금 추가'}
-      footer={<ModalFooter onClose={onClose} onSave={handleSave} saving={saving} />}
-    >
-      <div className="flex flex-col gap-1.5">
-        <span className="text-[0.78rem] text-muted">
-          유형<span className="text-danger"> *</span>
-        </span>
-        <Segmented label="유형" variant="joined" fill value={type} onChange={setType} items={typeItems} />
-      </div>
-      <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
-        <Field label="은행/기관" required error={errors.bank}>
-          <select
-            className="input"
-            aria-label="은행/기관"
-            value={bank}
-            onChange={(ev) => {
-              setBank(ev.target.value);
-              clearError('bank');
-            }}
-          >
-            <option value="" disabled>
-              은행/기관 선택
-            </option>
-            {/* 코드 관리에 없는 값(지운 코드 · 옮기지 못한 옛 이름)이면 그대로 노출 */}
-            {bank && !bankCats.some((b) => b.code === bank) && <option value={bank}>{bank}</option>}
-            {bankCats.map((b) => (
-              <option key={b.code} value={b.code}>
-                {b.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="상품명" required error={errors.name}>
-          <input
-            type="text"
-            className="input"
-            placeholder="예: 26주 적금"
-            value={name}
-            onChange={(ev) => {
-              setName(ev.target.value);
-              clearError('name');
-            }}
-          />
-        </Field>
-        <Field label="잔액">
-          <UnitInput unit="₩" placeholder="0" value={balance} onChange={(ev) => setBalance(ev.target.value)} />
-        </Field>
-        <Field label="월 납입">
-          <UnitInput
-            unit="₩"
-            placeholder="0"
-            value={monthlyAmount}
-            onChange={(ev) => setMonthlyAmount(ev.target.value)}
-          />
-        </Field>
-        <Field label="금리">
-          <UnitInput
-            unit="%"
-            side="right"
-            step="0.1"
-            placeholder="3.5"
-            value={interestRate}
-            onChange={(ev) => setInterestRate(ev.target.value)}
-          />
-        </Field>
-        <div className="max-md:hidden" />
-        <Field label="가입일" required error={errors.startDate}>
-          <input
-            type="date"
-            className="input"
-            aria-label="가입일"
-            value={startDate}
-            onChange={(ev) => {
-              setStartDate(ev.target.value);
-              clearError('startDate');
-            }}
-          />
-        </Field>
-        <Field label="만기일">
-          <input
-            type="date"
-            className="input"
-            aria-label="만기일"
-            value={maturityDate}
-            onChange={(ev) => setMaturityDate(ev.target.value)}
-          />
-        </Field>
-      </div>
-      <Field label="메모 (선택)">
-        <input
-          type="text"
-          className="input"
-          placeholder="추가 메모"
-          value={memo}
-          onChange={(ev) => setMemo(ev.target.value)}
-        />
-      </Field>
-    </Modal>
   );
 }

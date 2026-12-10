@@ -259,6 +259,202 @@ export class CalendarService {
     private holidayService: HolidayService,
   ) {}
 
+  // 일정 목록 — month(YYYY-MM) 지정 시 해당 월만. 실제(반복 발생 포함) + 가상 합산
+  async findAll(userId: number, month?: string) {
+    const range = month ? monthRange(month) : undefined;
+    const where: Prisma.CalendarEventWhereInput = {
+      user_id: userId,
+      deleted_at: null,
+    };
+    if (range) {
+      where.OR = [
+        { recur_freq: 'none', date: range },
+        {
+          recur_freq: { not: 'none' },
+          date: { lt: range.lt },
+          OR: [{ recur_until: null }, { recur_until: { gte: range.gte } }],
+        },
+      ];
+    }
+
+    const [rows, virtual, holidays] = await Promise.all([
+      this.prisma.calendarEvent.findMany({
+        where,
+        orderBy: [{ date: 'asc' }, { id: 'asc' }],
+      }),
+      this.virtualEvents(userId, range),
+      range ? this.holidaysForRange(userId, range) : Promise.resolve([]),
+    ]);
+
+    const expanded = range
+      ? rows.flatMap((r) =>
+          r.recur_freq === 'none'
+            ? [this.toDto(r)]
+            : occurrencesInRange(r, range).map((d) => this.toDto(r, d)),
+        )
+      : rows.map((r) => this.toDto(r));
+
+    return [...expanded, ...virtual, ...holidays].sort(
+      (a, b) => a.date.localeCompare(b.date) || a.id - b.id,
+    );
+  }
+
+  // 대시보드용 — 내 일정의 다가오는 회차를 가까운 순 limit 건 (구독 · 예적금 · 공휴일 제외)
+  async upcomingOwnEvents(userId: number, limit: number) {
+    const list = await this.ownUpcoming(userId, kstToday());
+    return list
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
+      .slice(0, limit)
+      .map((e) => ({ type: e.type, title: e.title, date: e.date }));
+  }
+
+  // 다가오는 일정 — 오늘 이후 가까운 순(반복 일정은 다음 발생일 1건). 실제 + 가상 합산 후 limit 적용
+  async upcoming(userId: number, limit = 5) {
+    const today = kstToday();
+
+    const oneYearLater = new Date(
+      Date.UTC(
+        today.getUTCFullYear() + 1,
+        today.getUTCMonth(),
+        today.getUTCDate(),
+      ),
+    );
+
+    const [upcomingRows, virtual, holidays] = await Promise.all([
+      this.ownUpcoming(userId, today),
+      this.virtualEvents(userId, { gte: today }),
+      this.holidaysForRange(userId, { gte: today, lt: oneYearLater }),
+    ]);
+
+    const addDays = (ev: CalEventDto) => ({
+      ...ev,
+      daysUntil: Math.round(
+        (new Date(ev.date).getTime() - today.getTime()) / (24 * 60 * 60 * 1000),
+      ),
+    });
+
+    return [
+      ...upcomingRows.map(addDays),
+      ...virtual.map(addDays),
+      ...holidays.map(addDays),
+    ]
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
+      .slice(0, limit);
+  }
+
+  // 일정 추가 (수동 등록만)
+  async create(userId: number, dto: CreateEventDto) {
+    const created = await this.prisma.calendarEvent.create({
+      data: this.toCreateData(userId, dto),
+    });
+    return this.toDto(created);
+  }
+
+  // 일정 일괄 추가 — 한 트랜잭션이라 한 건이라도 실패하면 아무것도 저장되지 않는다
+  async bulkCreate(userId: number, dtos: CreateEventDto[]) {
+    const data = dtos.map((dto) => this.toCreateData(userId, dto));
+    const created = await this.prisma.$transaction(
+      data.map((d) => this.prisma.calendarEvent.create({ data: d })),
+    );
+    return created.map((e) => this.toDto(e));
+  }
+
+  // day 에 회차가 있고 알림을 켠 일정 — 매일 오전 9시 알림 작업이 쓴다 (반복 · 음력 회차 포함)
+  async notifyTargetsOn(
+    userId: number,
+    day: Date,
+  ): Promise<{ id: number; type: string; title: string }[]> {
+    const range = {
+      gte: day,
+      lt: new Date(day.getTime() + 24 * 60 * 60 * 1000),
+    };
+    const rows = await this.prisma.calendarEvent.findMany({
+      where: {
+        user_id: userId,
+        deleted_at: null,
+        notify: true,
+        OR: [
+          { recur_freq: 'none', date: range },
+          {
+            recur_freq: { not: 'none' },
+            date: { lt: range.lt },
+            OR: [{ recur_until: null }, { recur_until: { gte: range.gte } }],
+          },
+        ],
+      },
+      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+    });
+    return rows
+      .filter((r) => occurrencesInRange(r, range).length > 0)
+      .map((r) => ({ id: r.id, type: r.type, title: r.title }));
+  }
+
+  // 일정 수정 (수동 등록 이벤트만)
+  async update(userId: number, id: number, dto: UpdateEventDto) {
+    const existing = await this.findOwned(userId, id);
+    const isLunar = dto.isLunar ?? existing.is_lunar;
+    // 날짜/음력여부 중 하나라도 바뀌면 음력 월/일/윤달여부를 다시 계산
+    const dateChanged = dto.date !== undefined || dto.isLunar !== undefined;
+    const resolved = dateChanged
+      ? this.resolveEventDate(dto.date ?? toDateStr(existing.date), isLunar)
+      : null;
+    const updated = await this.prisma.calendarEvent.update({
+      where: { id },
+      data: {
+        date: resolved?.date,
+        type: dto.type,
+        title: dto.title,
+        memo: dto.memo,
+        is_lunar: dto.isLunar,
+        lunar_month: resolved ? resolved.lunarMonth : undefined,
+        lunar_day: resolved ? resolved.lunarDay : undefined,
+        lunar_leap: resolved ? resolved.lunarLeap : undefined,
+        recur_freq: dto.recurFreq,
+        recur_until:
+          dto.recurUntil !== undefined
+            ? dto.recurUntil
+              ? new Date(dto.recurUntil)
+              : null
+            : undefined,
+        notify: dto.notify,
+      },
+    });
+    return this.toDto(updated);
+  }
+
+  // 일정 삭제 — 실제 이벤트: soft delete / 가상 이벤트: 원본 테이블 soft delete
+  // 반복 일정에서 occurrenceDate(클릭한 회차의 날짜)를 지정하면, 그 날짜 이후 발생만 중단하고
+  // 이전 발생들은 유지한다(recur_until을 해당 회차 하루 전으로 설정). 첫 회차를 지정하면 전체 삭제와 동일.
+  async remove(userId: number, id: number, occurrenceDate?: string) {
+    const virt = decodeVirtId(id);
+    if (virt) {
+      if (virt.sourceType === 'holiday') {
+        throw new BadRequestException('공휴일은 삭제할 수 없습니다.');
+      }
+      await this.removeVirtual(userId, virt.sourceType, virt.sourceId);
+      return { id };
+    }
+    const existing = await this.findOwned(userId, id);
+
+    if (occurrenceDate && existing.recur_freq !== 'none') {
+      const occ = new Date(occurrenceDate);
+      if (occ.getTime() > existing.date.getTime()) {
+        const until = new Date(occ.getTime() - 24 * 60 * 60 * 1000);
+        await this.prisma.calendarEvent.update({
+          where: { id },
+          data: { recur_until: until },
+        });
+        return { id };
+      }
+    }
+
+    await this.prisma.calendarEvent.update({
+      where: { id },
+      data: { deleted_at: new Date() },
+    });
+    return { id };
+  }
+
   // 사용자의 "공휴일 표시" 설정 조회 (설정 행이 없으면 기본값 true)
   private async showHolidays(userId: number): Promise<boolean> {
     const settings = await this.prisma.userSettings.findUnique({
@@ -366,46 +562,6 @@ export class CalendarService {
     return result;
   }
 
-  // 일정 목록 — month(YYYY-MM) 지정 시 해당 월만. 실제(반복 발생 포함) + 가상 합산
-  async findAll(userId: number, month?: string) {
-    const range = month ? monthRange(month) : undefined;
-    const where: Prisma.CalendarEventWhereInput = {
-      user_id: userId,
-      deleted_at: null,
-    };
-    if (range) {
-      where.OR = [
-        { recur_freq: 'none', date: range },
-        {
-          recur_freq: { not: 'none' },
-          date: { lt: range.lt },
-          OR: [{ recur_until: null }, { recur_until: { gte: range.gte } }],
-        },
-      ];
-    }
-
-    const [rows, virtual, holidays] = await Promise.all([
-      this.prisma.calendarEvent.findMany({
-        where,
-        orderBy: [{ date: 'asc' }, { id: 'asc' }],
-      }),
-      this.virtualEvents(userId, range),
-      range ? this.holidaysForRange(userId, range) : Promise.resolve([]),
-    ]);
-
-    const expanded = range
-      ? rows.flatMap((r) =>
-          r.recur_freq === 'none'
-            ? [this.toDto(r)]
-            : occurrencesInRange(r, range).map((d) => this.toDto(r, d)),
-        )
-      : rows.map((r) => this.toDto(r));
-
-    return [...expanded, ...virtual, ...holidays].sort(
-      (a, b) => a.date.localeCompare(b.date) || a.id - b.id,
-    );
-  }
-
   // 사용자가 공휴일 표시를 켰을 때만 해당 범위의 공휴일 DTO 목록 반환
   private async holidaysForRange(
     userId: number,
@@ -442,49 +598,6 @@ export class CalendarService {
         return occ ? this.toDto(r, occ) : null;
       })
       .filter((d): d is CalEventDto => d !== null);
-  }
-
-  // 대시보드용 — 내 일정의 다가오는 회차를 가까운 순 limit 건 (구독 · 예적금 · 공휴일 제외)
-  async upcomingOwnEvents(userId: number, limit: number) {
-    const list = await this.ownUpcoming(userId, kstToday());
-    return list
-      .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
-      .slice(0, limit)
-      .map((e) => ({ type: e.type, title: e.title, date: e.date }));
-  }
-
-  // 다가오는 일정 — 오늘 이후 가까운 순(반복 일정은 다음 발생일 1건). 실제 + 가상 합산 후 limit 적용
-  async upcoming(userId: number, limit = 5) {
-    const today = kstToday();
-
-    const oneYearLater = new Date(
-      Date.UTC(
-        today.getUTCFullYear() + 1,
-        today.getUTCMonth(),
-        today.getUTCDate(),
-      ),
-    );
-
-    const [upcomingRows, virtual, holidays] = await Promise.all([
-      this.ownUpcoming(userId, today),
-      this.virtualEvents(userId, { gte: today }),
-      this.holidaysForRange(userId, { gte: today, lt: oneYearLater }),
-    ]);
-
-    const addDays = (ev: CalEventDto) => ({
-      ...ev,
-      daysUntil: Math.round(
-        (new Date(ev.date).getTime() - today.getTime()) / (24 * 60 * 60 * 1000),
-      ),
-    });
-
-    return [
-      ...upcomingRows.map(addDays),
-      ...virtual.map(addDays),
-      ...holidays.map(addDays),
-    ]
-      .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
-      .slice(0, limit);
   }
 
   // 입력 날짜(양력, 날짜 선택기로 고른 실제 날짜) → is_lunar면 그 날짜에 해당하는 음력 월/일/윤달여부를 계산해 함께 저장
@@ -546,53 +659,6 @@ export class CalendarService {
     };
   }
 
-  // 일정 추가 (수동 등록만)
-  async create(userId: number, dto: CreateEventDto) {
-    const created = await this.prisma.calendarEvent.create({
-      data: this.toCreateData(userId, dto),
-    });
-    return this.toDto(created);
-  }
-
-  // 일정 일괄 추가 — 한 트랜잭션이라 한 건이라도 실패하면 아무것도 저장되지 않는다
-  async bulkCreate(userId: number, dtos: CreateEventDto[]) {
-    const data = dtos.map((dto) => this.toCreateData(userId, dto));
-    const created = await this.prisma.$transaction(
-      data.map((d) => this.prisma.calendarEvent.create({ data: d })),
-    );
-    return created.map((e) => this.toDto(e));
-  }
-
-  // day 에 회차가 있고 알림을 켠 일정 — 매일 오전 9시 알림 작업이 쓴다 (반복 · 음력 회차 포함)
-  async notifyTargetsOn(
-    userId: number,
-    day: Date,
-  ): Promise<{ id: number; type: string; title: string }[]> {
-    const range = {
-      gte: day,
-      lt: new Date(day.getTime() + 24 * 60 * 60 * 1000),
-    };
-    const rows = await this.prisma.calendarEvent.findMany({
-      where: {
-        user_id: userId,
-        deleted_at: null,
-        notify: true,
-        OR: [
-          { recur_freq: 'none', date: range },
-          {
-            recur_freq: { not: 'none' },
-            date: { lt: range.lt },
-            OR: [{ recur_until: null }, { recur_until: { gte: range.gte } }],
-          },
-        ],
-      },
-      orderBy: [{ date: 'asc' }, { id: 'asc' }],
-    });
-    return rows
-      .filter((r) => occurrencesInRange(r, range).length > 0)
-      .map((r) => ({ id: r.id, type: r.type, title: r.title }));
-  }
-
   // 본인 소유 + 미삭제 확인
   private async findOwned(userId: number, id: number): Promise<CalendarEvent> {
     const row = await this.prisma.calendarEvent.findFirst({
@@ -600,72 +666,6 @@ export class CalendarService {
     });
     if (!row) throw new NotFoundException('일정을 찾을 수 없습니다.');
     return row;
-  }
-
-  // 일정 수정 (수동 등록 이벤트만)
-  async update(userId: number, id: number, dto: UpdateEventDto) {
-    const existing = await this.findOwned(userId, id);
-    const isLunar = dto.isLunar ?? existing.is_lunar;
-    // 날짜/음력여부 중 하나라도 바뀌면 음력 월/일/윤달여부를 다시 계산
-    const dateChanged = dto.date !== undefined || dto.isLunar !== undefined;
-    const resolved = dateChanged
-      ? this.resolveEventDate(dto.date ?? toDateStr(existing.date), isLunar)
-      : null;
-    const updated = await this.prisma.calendarEvent.update({
-      where: { id },
-      data: {
-        date: resolved?.date,
-        type: dto.type,
-        title: dto.title,
-        memo: dto.memo,
-        is_lunar: dto.isLunar,
-        lunar_month: resolved ? resolved.lunarMonth : undefined,
-        lunar_day: resolved ? resolved.lunarDay : undefined,
-        lunar_leap: resolved ? resolved.lunarLeap : undefined,
-        recur_freq: dto.recurFreq,
-        recur_until:
-          dto.recurUntil !== undefined
-            ? dto.recurUntil
-              ? new Date(dto.recurUntil)
-              : null
-            : undefined,
-        notify: dto.notify,
-      },
-    });
-    return this.toDto(updated);
-  }
-
-  // 일정 삭제 — 실제 이벤트: soft delete / 가상 이벤트: 원본 테이블 soft delete
-  // 반복 일정에서 occurrenceDate(클릭한 회차의 날짜)를 지정하면, 그 날짜 이후 발생만 중단하고
-  // 이전 발생들은 유지한다(recur_until을 해당 회차 하루 전으로 설정). 첫 회차를 지정하면 전체 삭제와 동일.
-  async remove(userId: number, id: number, occurrenceDate?: string) {
-    const virt = decodeVirtId(id);
-    if (virt) {
-      if (virt.sourceType === 'holiday') {
-        throw new BadRequestException('공휴일은 삭제할 수 없습니다.');
-      }
-      await this.removeVirtual(userId, virt.sourceType, virt.sourceId);
-      return { id };
-    }
-    const existing = await this.findOwned(userId, id);
-
-    if (occurrenceDate && existing.recur_freq !== 'none') {
-      const occ = new Date(occurrenceDate);
-      if (occ.getTime() > existing.date.getTime()) {
-        const until = new Date(occ.getTime() - 24 * 60 * 60 * 1000);
-        await this.prisma.calendarEvent.update({
-          where: { id },
-          data: { recur_until: until },
-        });
-        return { id };
-      }
-    }
-
-    await this.prisma.calendarEvent.update({
-      where: { id },
-      data: { deleted_at: new Date() },
-    });
-    return { id };
   }
 
   // 원본 테이블별 soft delete

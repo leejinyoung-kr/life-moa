@@ -9,32 +9,6 @@ type SummaryType = 'cash' | 'savings' | 'investment';
 export class AssetService {
   constructor(private prisma: PrismaService) {}
 
-  // 'YYYY-MM' 다음달 1일 — 그 달 말까지 포함하는 배타적 상한 경계(스냅샷 컷오프)
-  private firstDayOfMonthAfter(month: string): Date {
-    const [y, m] = month.split('-').map(Number);
-    return new Date(Date.UTC(y, m, 1));
-  }
-
-  // 현금 흐름 합계(수입 - 지출 - 자산이동) — dateFilter 지정 시 해당 구간만. 월말 스냅샷 저장·실시간 델타 계산에 공용 사용
-  // 자산이동은 예적금 잔액·투자 예수금으로 옮겨 가 그쪽에서 세므로 현금에서 뺀다(가계부 잔액과 같은 식)
-  private async cashFlowSum(
-    userId: number,
-    dateFilter?: Prisma.DateTimeFilter,
-  ): Promise<number> {
-    const rows = await this.prisma.transaction.groupBy({
-      by: ['type'],
-      where: {
-        user_id: userId,
-        deleted_at: null,
-        ...(dateFilter ? { date: dateFilter } : {}),
-      },
-      _sum: { amount: true },
-    });
-    const sumOf = (type: TransactionType) =>
-      rows.find((r) => r.type === type)?._sum.amount?.toNumber() ?? 0;
-    return sumOf('income') - sumOf('expense') - sumOf('transfer');
-  }
-
   // 월말 순자산 스냅샷 값 — 현금은 그 달 말까지의 거래로, 예적금 · 투자는 이력이 없어 지금 값으로(NetWorthSnapshotCronService).
   // 총자산과 cash_total 이 같은 월말 현금을 써야 저장한 월말 순자산 · 전월 대비가 어긋나지 않는다
   async snapshotTotals(
@@ -46,21 +20,6 @@ export class AssetService {
       this.nonCashTotals(userId),
     ]);
     return { cashTotal, totalAssets: cashTotal + savingsTotal + investTotal };
-  }
-
-  // 예적금 잔액 합 · 투자 총 평가액 (이력 없이 지금 값)
-  private async nonCashTotals(userId: number) {
-    const [savings, invest] = await Promise.all([
-      this.prisma.saving.findMany({
-        where: { user_id: userId, deleted_at: null },
-        select: { balance: true },
-      }),
-      this.prisma.investmentSummary.findUnique({ where: { user_id: userId } }),
-    ]);
-    return {
-      savingsTotal: savings.reduce((s, r) => s + r.balance.toNumber(), 0),
-      investTotal: invest?.total_krw.toNumber() ?? 0,
-    };
   }
 
   // 요약 — 총자산/순자산 + 전월 대비 증감 + 도넛 구성 + 유형별 집계
@@ -189,5 +148,46 @@ export class AssetService {
       })),
       { month, label: label(month), netWorth: live.netWorth, current: true },
     ];
+  }
+
+  // 'YYYY-MM' 다음달 1일 — 그 달 말까지 포함하는 배타적 상한 경계(스냅샷 컷오프)
+  private firstDayOfMonthAfter(month: string): Date {
+    const [y, m] = month.split('-').map(Number);
+    return new Date(Date.UTC(y, m, 1));
+  }
+
+  // 현금 흐름 합계(수입 - 지출 - 자산이동) — dateFilter 지정 시 해당 구간만. 월말 스냅샷 저장·실시간 델타 계산에 공용 사용
+  // 자산이동은 예적금 잔액·투자 예수금으로 옮겨 가 그쪽에서 세므로 현금에서 뺀다(가계부 잔액과 같은 식)
+  private async cashFlowSum(
+    userId: number,
+    dateFilter?: Prisma.DateTimeFilter,
+  ): Promise<number> {
+    const rows = await this.prisma.transaction.groupBy({
+      by: ['type'],
+      where: {
+        user_id: userId,
+        deleted_at: null,
+        ...(dateFilter ? { date: dateFilter } : {}),
+      },
+      _sum: { amount: true },
+    });
+    const sumOf = (type: TransactionType) =>
+      rows.find((r) => r.type === type)?._sum.amount?.toNumber() ?? 0;
+    return sumOf('income') - sumOf('expense') - sumOf('transfer');
+  }
+
+  // 예적금 잔액 합 · 투자 총 평가액 (이력 없이 지금 값)
+  private async nonCashTotals(userId: number) {
+    const [savings, invest] = await Promise.all([
+      this.prisma.saving.findMany({
+        where: { user_id: userId, deleted_at: null },
+        select: { balance: true },
+      }),
+      this.prisma.investmentSummary.findUnique({ where: { user_id: userId } }),
+    ]);
+    return {
+      savingsTotal: savings.reduce((s, r) => s + r.balance.toNumber(), 0),
+      investTotal: invest?.total_krw.toNumber() ?? 0,
+    };
   }
 }

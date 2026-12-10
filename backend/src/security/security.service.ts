@@ -13,23 +13,6 @@ export class SecurityService {
     private accessLog: AccessLogService,
   ) {}
 
-  private sessionDto(s: LoginSession, isCurrent: boolean) {
-    return {
-      id: s.id,
-      device: s.device,
-      deviceType: s.device_type,
-      location: s.location,
-      isCurrent,
-      status: s.status,
-      lastActiveAt: s.last_active_at.toISOString(),
-    };
-  }
-
-  // 요청 기기인지 — sid 가 있으면 sid, 없으면 is_current
-  private isRequester(s: LoginSession, sid: number | undefined): boolean {
-    return sid ? s.id === sid : s.is_current;
-  }
-
   // 활성 로그인 세션 목록 (요청 기기 먼저, 최근활동순)
   async sessions(userId: number, sid?: number) {
     const rows = await this.prisma.loginSession.findMany({
@@ -104,5 +87,22 @@ export class SecurityService {
       client,
     );
     return { revoked: ids.length };
+  }
+
+  private sessionDto(s: LoginSession, isCurrent: boolean) {
+    return {
+      id: s.id,
+      device: s.device,
+      deviceType: s.device_type,
+      location: s.location,
+      isCurrent,
+      status: s.status,
+      lastActiveAt: s.last_active_at.toISOString(),
+    };
+  }
+
+  // 요청 기기인지 — sid 가 있으면 sid, 없으면 is_current
+  private isRequester(s: LoginSession, sid: number | undefined): boolean {
+    return sid ? s.id === sid : s.is_current;
   }
 }

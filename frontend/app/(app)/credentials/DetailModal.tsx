@@ -21,6 +21,16 @@ function pwAutoHideMs(v: string | undefined): number | null {
   return null;
 }
 
+// 상세 한 줄 — 위에 라벨, 아래에 값(왼쪽)과 동작(오른쪽), 줄 사이는 머리카락 선
+function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1 py-3 border-b border-border-subtle">
+      <span className="text-[0.75rem] text-muted">{label}</span>
+      <div className="flex items-center gap-2 flex-wrap *:first:flex-1 *:first:min-w-0">{children}</div>
+    </div>
+  );
+}
+
 // 계정 상세 모달 — 열릴 때 reveal 로 원문을 받아 비밀번호 마스킹/표시/복사 (표시 시 설정한 시간 후 자동 숨김)
 export default function DetailModal({
   cred,
@@ -400,15 +410,5 @@ export default function DetailModal({
         </div>
       </div>
     </Modal>
-  );
-}
-
-// 상세 한 줄 — 위에 라벨, 아래에 값(왼쪽)과 동작(오른쪽), 줄 사이는 머리카락 선
-function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1 py-3 border-b border-border-subtle">
-      <span className="text-[0.75rem] text-muted">{label}</span>
-      <div className="flex items-center gap-2 flex-wrap *:first:flex-1 *:first:min-w-0">{children}</div>
-    </div>
   );
 }

@@ -12,6 +12,16 @@ import { useApiQuery } from '@/lib/query';
 import { useLastValue } from '@/lib/useLastValue';
 import { fileExt, fmtFileDate, formatBytes, isImage, isPdf, isText, type FileItem } from './shared';
 
+// 미리보기를 기다리는 동안 보여 주는 자리
+function Placeholder({ icon, text }: { icon: React.ReactNode; text: string }) {
+  return (
+    <div className="flex flex-col items-center gap-3 py-12 text-muted">
+      {icon}
+      <span className="text-[0.78rem]">{text}</span>
+    </div>
+  );
+}
+
 // 파일 보기 창 — 이미지 / PDF / 글자 파일(TXT · MD · CSV · JSON …)은 미리보기, 그 밖은 내려받기 안내
 export default function ViewerModal({
   file: current,
@@ -144,15 +154,5 @@ export default function ViewerModal({
         )}
       </div>
     </Modal>
-  );
-}
-
-// 미리보기를 기다리는 동안 보여 주는 자리
-function Placeholder({ icon, text }: { icon: React.ReactNode; text: string }) {
-  return (
-    <div className="flex flex-col items-center gap-3 py-12 text-muted">
-      {icon}
-      <span className="text-[0.78rem]">{text}</span>
-    </div>
   );
 }

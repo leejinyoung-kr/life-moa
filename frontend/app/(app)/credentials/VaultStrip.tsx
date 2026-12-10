@@ -8,6 +8,49 @@ import type { VaultStatus } from '@/lib/security';
 import Button from '@/components/ui/Button';
 import { IconLock, IconUnlock } from '@/components/icons';
 
+// 남은 시간 'm분 ss초'
+function formatRemain(ms: number): string {
+  const sec = Math.ceil(ms / 1000);
+  const m = Math.floor(sec / 60);
+  return m > 0 ? `${m}분 ${String(sec % 60).padStart(2, '0')}초` : `${sec}초`;
+}
+
+const TONE = {
+  open: { box: 'border-accent', icon: 'border-accent text-accent-dark' },
+  locked: { box: 'border-border', icon: 'border-border text-muted' },
+  off: { box: 'border-border', icon: 'border-border text-muted' },
+} as const;
+
+// 잠금 띠의 틀 — 둥근 아이콘 · 제목과 설명 · 오른쪽 동작
+function Strip({
+  tone,
+  icon,
+  title,
+  sub,
+  children,
+}: {
+  tone: keyof typeof TONE;
+  icon: React.ReactNode;
+  title: string;
+  sub: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={`flex items-center gap-3.5 flex-wrap px-4 py-3 mb-4 border rounded-ui ${TONE[tone].box}`}>
+      <span
+        className={`w-9 h-9 shrink-0 rounded-full border grid place-items-center [&_svg]:w-[18px] [&_svg]:h-[18px] ${TONE[tone].icon}`}
+      >
+        {icon}
+      </span>
+      <div className="flex-1 basis-55 flex flex-col leading-[1.4]">
+        <span className="font-semibold text-[0.875rem] text-primary">{title}</span>
+        <span className="text-[0.78rem] text-muted">{sub}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
 // 보관함 잠금 띠 — 마스터 잠금이 꺼짐 / 잠김 / 풀림 중 어느 쪽인지 보여 주고 풀기 · 잠그기를 한다
 export default function VaultStrip() {
   const statusQuery = useApiQuery<VaultStatus>(qk.security.vault(), '/security/vault');
@@ -79,48 +122,5 @@ export default function VaultStrip() {
         잠금 풀기
       </Button>
     </Strip>
-  );
-}
-
-// 남은 시간 'm분 ss초'
-function formatRemain(ms: number): string {
-  const sec = Math.ceil(ms / 1000);
-  const m = Math.floor(sec / 60);
-  return m > 0 ? `${m}분 ${String(sec % 60).padStart(2, '0')}초` : `${sec}초`;
-}
-
-const TONE = {
-  open: { box: 'border-accent', icon: 'border-accent text-accent-dark' },
-  locked: { box: 'border-border', icon: 'border-border text-muted' },
-  off: { box: 'border-border', icon: 'border-border text-muted' },
-} as const;
-
-// 잠금 띠의 틀 — 둥근 아이콘 · 제목과 설명 · 오른쪽 동작
-function Strip({
-  tone,
-  icon,
-  title,
-  sub,
-  children,
-}: {
-  tone: keyof typeof TONE;
-  icon: React.ReactNode;
-  title: string;
-  sub: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={`flex items-center gap-3.5 flex-wrap px-4 py-3 mb-4 border rounded-ui ${TONE[tone].box}`}>
-      <span
-        className={`w-9 h-9 shrink-0 rounded-full border grid place-items-center [&_svg]:w-[18px] [&_svg]:h-[18px] ${TONE[tone].icon}`}
-      >
-        {icon}
-      </span>
-      <div className="flex-1 basis-55 flex flex-col leading-[1.4]">
-        <span className="font-semibold text-[0.875rem] text-primary">{title}</span>
-        <span className="text-[0.78rem] text-muted">{sub}</span>
-      </div>
-      {children}
-    </div>
   );
 }

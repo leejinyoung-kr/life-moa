@@ -99,8 +99,10 @@ function parseDevice(ua = ''): {
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+
   // 로그인 허용 이메일 화이트리스트 (구글 전략과 동일 기준, 소문자) — env 가 1개 이상을 보장한다(비면 부팅 실패)
   private readonly allowedEmails = env.ALLOWED_EMAILS;
+
   // refresh 전용 시크릿 — access 와 분리해 refresh 토큰이 보호 API 에서 절대 검증되지 않게 한다
   private readonly refreshSecret = env.JWT_REFRESH_SECRET;
 
@@ -111,6 +113,272 @@ export class AuthService {
     private mail: MailService,
     private accessLog: AccessLogService,
   ) {}
+
+  // 데모 로그인 — 데모 고정 사용자로 세션 발급. DEMO_MODE 인스턴스에서만 컨트롤러가 등록된다(DemoAuthController)
+  async demoLogin(
+    client?: LoginClient,
+  ): Promise<{ access: string; refresh: string; refreshTtlMs: number }> {
+    const user = await this.prisma.user.upsert({
+      where: { email: DEMO_EMAIL },
+      update: {},
+      create: { email: DEMO_EMAIL, name: '데모 사용자' },
+    });
+    return this.issueTokens(user, client);
+  }
+
+  // 로컬 개발용 자동 로그인 — 고정 유저를 upsert 후 토큰 발급. NODE_ENV 가드는 컨트롤러에서 처리
+  async devLogin(
+    client?: LoginClient,
+  ): Promise<{ access: string; refresh: string; refreshTtlMs: number }> {
+    const email = DEV_EMAIL;
+    const user = await this.prisma.user.upsert({
+      where: { email },
+      update: {},
+      create: { email, name: 'Dev User' },
+    });
+    return this.issueTokens(user, client);
+  }
+
+  // Google 로그인 시 user upsert 후 access/refresh 토큰 발급. 클라이언트 정보가 있으면 세션 기록·신규 기기 감지
+  async login(
+    googleUser: GoogleUser,
+    client?: LoginClient,
+  ): Promise<{ access: string; refresh: string; refreshTtlMs: number }> {
+    // 이메일 코드로 먼저 만든 계정(google_id 없음)이면 구글 계정을 그 행에 잇는다 —
+    // 그대로 upsert 하면 같은 이메일로 새 행을 만들다 이메일 고유 제약에 걸린다. 구글 전략이 허용 목록을 이미 거쳤다
+    const byEmail = await this.prisma.user.findUnique({
+      where: { email: googleUser.email.toLowerCase() },
+    });
+    if (byEmail && !byEmail.google_id) {
+      await this.prisma.user.update({
+        where: { id: byEmail.id },
+        data: { google_id: googleUser.googleId },
+      });
+    }
+    const user = await this.prisma.user.upsert({
+      where: { google_id: googleUser.googleId },
+      update: {
+        email: googleUser.email,
+        name: googleUser.name,
+        picture: googleUser.picture,
+      },
+      create: {
+        google_id: googleUser.googleId,
+        email: googleUser.email,
+        name: googleUser.name,
+        picture: googleUser.picture,
+      },
+    });
+
+    return this.issueTokens(user, client);
+  }
+
+  // 이메일 코드 발송 — 화이트리스트 통과 + 발급 상한 이내일 때 6자리 코드를 메일로 보낸다.
+  // 이메일 허용 여부·상한 초과를 응답으로 노출하지 않음(열거 공격 차단) — 항상 동일 결과, 메일 발송은 기다리지 않는다
+  async requestEmailCode(rawEmail: string): Promise<{ ok: true }> {
+    const email = rawEmail.trim().toLowerCase();
+
+    // 허용 이메일만 실제 발송. 그 외엔 조용히 무시(응답은 동일)
+    if (this.isEmailAllowed(email) && this.mail.isEnabled) {
+      if (await this.emailCodeQuotaExceeded(email)) {
+        this.logger.warn(
+          `이메일 코드 발급 상한 초과 — 발송 생략 (to=${email})`,
+        );
+        return { ok: true };
+      }
+      const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+      // 이전 미사용 코드 무효화 후 새 코드 저장(해시만)
+      await this.prisma.emailLoginCode.updateMany({
+        where: { email, consumed_at: null },
+        data: { consumed_at: new Date() },
+      });
+      await this.prisma.emailLoginCode.create({
+        data: {
+          email,
+          code_hash: this.hashCode(code),
+          expires_at: new Date(Date.now() + EMAIL_CODE_TTL_MS),
+        },
+      });
+      // 응답 시간으로 허용 이메일이 드러나지 않게 SMTP 발송은 기다리지 않는다
+      void this.mail
+        .sendLoginCode(email, code)
+        .then((sent) => {
+          if (!sent) this.logger.warn(`이메일 코드 발송 실패 (to=${email})`);
+        })
+        .catch((e: unknown) =>
+          this.logger.warn(`이메일 코드 발송 오류 (to=${email}): ${String(e)}`),
+        );
+    } else if (!this.mail.isEnabled) {
+      this.logger.warn('SMTP 비활성 — 이메일 코드 발송 불가');
+    }
+
+    return { ok: true };
+  }
+
+  // 이메일 코드 검증 → 성공 시 사용자 조회/생성 후 토큰 발급. 실패는 사유와 무관하게 같은 400 문구
+  async verifyEmailCode(
+    rawEmail: string,
+    code: string,
+    client?: LoginClient,
+  ): Promise<{ access: string; refresh: string; refreshTtlMs: number }> {
+    const email = rawEmail.trim().toLowerCase();
+    const invalid = () => new BadRequestException(EMAIL_CODE_INVALID);
+    if (!this.isEmailAllowed(email)) throw invalid();
+
+    // 최신 미사용 코드 1건
+    const record = await this.prisma.emailLoginCode.findFirst({
+      where: { email, consumed_at: null },
+      orderBy: { created_at: 'desc' },
+    });
+    if (!record) throw invalid();
+
+    if (record.expires_at.getTime() < Date.now()) {
+      await this.prisma.emailLoginCode.update({
+        where: { id: record.id },
+        data: { consumed_at: new Date() },
+      });
+      throw invalid();
+    }
+
+    // 시도 횟수를 조건부로 먼저 올린다 — 동시 요청이 와도 상한을 넘겨 비교하지 못한다(원자적)
+    const counted = await this.prisma.emailLoginCode.updateMany({
+      where: {
+        id: record.id,
+        consumed_at: null,
+        attempts: { lt: EMAIL_CODE_MAX_ATTEMPTS },
+      },
+      data: { attempts: { increment: 1 } },
+    });
+    if (counted.count !== 1) {
+      await this.prisma.emailLoginCode.updateMany({
+        where: { id: record.id, consumed_at: null },
+        data: { consumed_at: new Date() },
+      });
+      throw invalid();
+    }
+
+    if (record.code_hash !== this.hashCode(code.trim())) throw invalid();
+
+    // 성공 — 코드를 조건부로 소비해 같은 코드로 동시에 두 번 로그인되지 않게 한다
+    const consumed = await this.prisma.emailLoginCode.updateMany({
+      where: { id: record.id, consumed_at: null },
+      data: { consumed_at: new Date() },
+    });
+    if (consumed.count !== 1) throw invalid();
+    const user = await this.prisma.user.upsert({
+      where: { email },
+      update: {},
+      create: { email, name: email.split('@')[0] },
+    });
+    return this.issueTokens(user, client);
+  }
+
+  // 갱신 토큰 검증 → 화이트리스트 확인 후 rotation. 이미 회전된 옛 토큰은 15초 안이면 그 새 토큰으로 잇고, 지났으면 세션을 끊는다
+  async refresh(
+    refreshToken: string,
+    client?: LoginClient,
+  ): Promise<IssuedTokens> {
+    if (!refreshToken) throw new UnauthorizedException('갱신 토큰이 없습니다.');
+    let payload: { sub: number; jti?: string; type?: string };
+    try {
+      payload = this.verifyRefresh(refreshToken);
+    } catch {
+      throw new UnauthorizedException('갱신 토큰이 유효하지 않습니다.');
+    }
+    if (payload.type !== 'refresh' || !payload.jti)
+      throw new UnauthorizedException('갱신 토큰이 아닙니다.');
+
+    const stored = await this.prisma.refreshToken.findUnique({
+      where: { jti: payload.jti },
+    });
+    if (stored?.user_id !== payload.sub) {
+      throw new UnauthorizedException('갱신 토큰이 유효하지 않습니다.');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+    });
+    if (!user) throw new UnauthorizedException('사용자를 찾을 수 없습니다.');
+    // 허용 목록에서 뺀 계정은 남은 갱신 토큰으로도 이어 가지 못한다 — 그 토큰을 폐기해 다시 오지 않게 한다
+    if (!this.canKeepSession(user.email)) {
+      await this.prisma.refreshToken.updateMany({
+        where: { id: stored.id, revoked_at: null },
+        data: { revoked_at: new Date() },
+      });
+      throw new UnauthorizedException('로그인이 허용되지 않은 계정입니다.');
+    }
+
+    if (!stored.revoked_at) {
+      const rotated = await this.rotate(stored, user);
+      if (rotated) return rotated;
+    }
+    // 이미 폐기된 토큰 — 같은 토큰으로 동시에 온 요청에 진 경우도 여기로 온다. 이긴 요청이 남긴 replaced_by 를 보려고 다시 읽는다
+    const latest = await this.prisma.refreshToken.findUnique({
+      where: { jti: payload.jti },
+    });
+    return this.reuseRotated(latest ?? stored, user, client);
+  }
+
+  // 로그아웃 — refresh 토큰과 회전으로 이어 받은 토큰까지 화이트리스트에서 폐기하고 이 기기의 푸시 구독을 지운다.
+  // 서명 · 만료 검증에 실패한 토큰으로는 서버 상태를 바꾸지 않는다(쿠키만 지운다)
+  async logout(refreshToken?: string): Promise<void> {
+    if (!refreshToken) return;
+    let payload: { jti?: string };
+    try {
+      payload = this.verifyRefresh(refreshToken);
+    } catch {
+      return;
+    }
+    if (!payload.jti) return;
+    const now = new Date();
+    let sessionId: number | null = null;
+    let jti: string | null = payload.jti;
+    // 다른 탭의 갱신이 먼저 회전시켰으면 옛 토큰만 폐기해서는 이어 받은 새 토큰이 살아 있다 — replaced_by 를 따라간다.
+    // 먼저 폐기하고 나서 읽어야, 그 사이 회전이 끼어도 replaced_by 가 정해진 뒤의 값을 본다
+    for (let i = 0; jti && i < LOGOUT_CHAIN_MAX; i++) {
+      await this.prisma.refreshToken.updateMany({
+        where: { jti, revoked_at: null },
+        data: { revoked_at: now },
+      });
+      const row: {
+        session_id: number | null;
+        replaced_by: string | null;
+      } | null = await this.prisma.refreshToken.findUnique({
+        where: { jti },
+        select: { session_id: true, replaced_by: true },
+      });
+      if (!row) break;
+      sessionId ??= row.session_id;
+      jti = row.replaced_by;
+    }
+    // 로그아웃한 기기로 알림이 계속 가지 않게 — 다시 로그인하면 앱이 구독을 다시 등록한다
+    if (sessionId) {
+      await this.prisma.pushSubscription.deleteMany({
+        where: { session_id: sessionId },
+      });
+    }
+  }
+
+  // 계정 영구 삭제 — 전 도메인 데이터 + 사용자 제거 (되돌릴 수 없음)
+  // access_log 는 user_id FK cascade 로 함께 삭제되므로 DB 기록 대신 서버 로그로 남긴다
+  async deleteAccount(userId: number): Promise<{ ok: true }> {
+    assertNotDemo('계정을 삭제');
+    this.logger.warn(`계정 영구 삭제: user_id=${userId}`);
+    const w = { where: { user_id: userId } };
+    await this.prisma.$transaction([
+      this.prisma.transaction.deleteMany(w),
+      this.prisma.saving.deleteMany(w),
+      this.prisma.subscription.deleteMany(w),
+      this.prisma.netWorthSnapshot.deleteMany(w),
+      this.prisma.userSettings.deleteMany(w),
+      this.prisma.notification.deleteMany(w),
+      this.prisma.calendarEvent.deleteMany(w),
+      this.prisma.loginSession.deleteMany(w),
+      // category 는 전역 공용 — 특정 유저 삭제로 지우지 않음 (created_by 만 남고 데이터 보존)
+      this.prisma.user.delete({ where: { id: userId } }),
+    ]);
+    return { ok: true };
+  }
 
   // 이메일이 화이트리스트에 있는지 — 목록 밖이면 거부(fail-closed)
   private isEmailAllowed(email: string): boolean {
@@ -183,65 +451,6 @@ export class AuthService {
     );
   }
 
-  // 데모 로그인 — 데모 고정 사용자로 세션 발급. DEMO_MODE 인스턴스에서만 컨트롤러가 등록된다(DemoAuthController)
-  async demoLogin(
-    client?: LoginClient,
-  ): Promise<{ access: string; refresh: string; refreshTtlMs: number }> {
-    const user = await this.prisma.user.upsert({
-      where: { email: DEMO_EMAIL },
-      update: {},
-      create: { email: DEMO_EMAIL, name: '데모 사용자' },
-    });
-    return this.issueTokens(user, client);
-  }
-
-  // 로컬 개발용 자동 로그인 — 고정 유저를 upsert 후 토큰 발급. NODE_ENV 가드는 컨트롤러에서 처리
-  async devLogin(
-    client?: LoginClient,
-  ): Promise<{ access: string; refresh: string; refreshTtlMs: number }> {
-    const email = DEV_EMAIL;
-    const user = await this.prisma.user.upsert({
-      where: { email },
-      update: {},
-      create: { email, name: 'Dev User' },
-    });
-    return this.issueTokens(user, client);
-  }
-
-  // Google 로그인 시 user upsert 후 access/refresh 토큰 발급. 클라이언트 정보가 있으면 세션 기록·신규 기기 감지
-  async login(
-    googleUser: GoogleUser,
-    client?: LoginClient,
-  ): Promise<{ access: string; refresh: string; refreshTtlMs: number }> {
-    // 이메일 코드로 먼저 만든 계정(google_id 없음)이면 구글 계정을 그 행에 잇는다 —
-    // 그대로 upsert 하면 같은 이메일로 새 행을 만들다 이메일 고유 제약에 걸린다. 구글 전략이 허용 목록을 이미 거쳤다
-    const byEmail = await this.prisma.user.findUnique({
-      where: { email: googleUser.email.toLowerCase() },
-    });
-    if (byEmail && !byEmail.google_id) {
-      await this.prisma.user.update({
-        where: { id: byEmail.id },
-        data: { google_id: googleUser.googleId },
-      });
-    }
-    const user = await this.prisma.user.upsert({
-      where: { google_id: googleUser.googleId },
-      update: {
-        email: googleUser.email,
-        name: googleUser.name,
-        picture: googleUser.picture,
-      },
-      create: {
-        google_id: googleUser.googleId,
-        email: googleUser.email,
-        name: googleUser.name,
-        picture: googleUser.picture,
-      },
-    });
-
-    return this.issueTokens(user, client);
-  }
-
   // access/refresh 발급 공통 로직 — 세션 기록 후 refresh 화이트리스트에 jti 등록. 구글·이메일 로그인 공유
   private async issueTokens(
     user: User,
@@ -265,48 +474,6 @@ export class AuthService {
     };
   }
 
-  // 이메일 코드 발송 — 화이트리스트 통과 + 발급 상한 이내일 때 6자리 코드를 메일로 보낸다.
-  // 이메일 허용 여부·상한 초과를 응답으로 노출하지 않음(열거 공격 차단) — 항상 동일 결과, 메일 발송은 기다리지 않는다
-  async requestEmailCode(rawEmail: string): Promise<{ ok: true }> {
-    const email = rawEmail.trim().toLowerCase();
-
-    // 허용 이메일만 실제 발송. 그 외엔 조용히 무시(응답은 동일)
-    if (this.isEmailAllowed(email) && this.mail.isEnabled) {
-      if (await this.emailCodeQuotaExceeded(email)) {
-        this.logger.warn(
-          `이메일 코드 발급 상한 초과 — 발송 생략 (to=${email})`,
-        );
-        return { ok: true };
-      }
-      const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
-      // 이전 미사용 코드 무효화 후 새 코드 저장(해시만)
-      await this.prisma.emailLoginCode.updateMany({
-        where: { email, consumed_at: null },
-        data: { consumed_at: new Date() },
-      });
-      await this.prisma.emailLoginCode.create({
-        data: {
-          email,
-          code_hash: this.hashCode(code),
-          expires_at: new Date(Date.now() + EMAIL_CODE_TTL_MS),
-        },
-      });
-      // 응답 시간으로 허용 이메일이 드러나지 않게 SMTP 발송은 기다리지 않는다
-      void this.mail
-        .sendLoginCode(email, code)
-        .then((sent) => {
-          if (!sent) this.logger.warn(`이메일 코드 발송 실패 (to=${email})`);
-        })
-        .catch((e: unknown) =>
-          this.logger.warn(`이메일 코드 발송 오류 (to=${email}): ${String(e)}`),
-        );
-    } else if (!this.mail.isEnabled) {
-      this.logger.warn('SMTP 비활성 — 이메일 코드 발송 불가');
-    }
-
-    return { ok: true };
-  }
-
   // 이메일 단위 발급 상한(1시간·24시간) 초과 여부 — 무효화된 코드도 발급 횟수에 센다
   private async emailCodeQuotaExceeded(email: string): Promise<boolean> {
     const now = Date.now();
@@ -319,64 +486,6 @@ export class AuthService {
       }),
     ]);
     return hourly >= EMAIL_CODE_HOURLY_MAX || daily >= EMAIL_CODE_DAILY_MAX;
-  }
-
-  // 이메일 코드 검증 → 성공 시 사용자 조회/생성 후 토큰 발급. 실패는 사유와 무관하게 같은 400 문구
-  async verifyEmailCode(
-    rawEmail: string,
-    code: string,
-    client?: LoginClient,
-  ): Promise<{ access: string; refresh: string; refreshTtlMs: number }> {
-    const email = rawEmail.trim().toLowerCase();
-    const invalid = () => new BadRequestException(EMAIL_CODE_INVALID);
-    if (!this.isEmailAllowed(email)) throw invalid();
-
-    // 최신 미사용 코드 1건
-    const record = await this.prisma.emailLoginCode.findFirst({
-      where: { email, consumed_at: null },
-      orderBy: { created_at: 'desc' },
-    });
-    if (!record) throw invalid();
-
-    if (record.expires_at.getTime() < Date.now()) {
-      await this.prisma.emailLoginCode.update({
-        where: { id: record.id },
-        data: { consumed_at: new Date() },
-      });
-      throw invalid();
-    }
-
-    // 시도 횟수를 조건부로 먼저 올린다 — 동시 요청이 와도 상한을 넘겨 비교하지 못한다(원자적)
-    const counted = await this.prisma.emailLoginCode.updateMany({
-      where: {
-        id: record.id,
-        consumed_at: null,
-        attempts: { lt: EMAIL_CODE_MAX_ATTEMPTS },
-      },
-      data: { attempts: { increment: 1 } },
-    });
-    if (counted.count !== 1) {
-      await this.prisma.emailLoginCode.updateMany({
-        where: { id: record.id, consumed_at: null },
-        data: { consumed_at: new Date() },
-      });
-      throw invalid();
-    }
-
-    if (record.code_hash !== this.hashCode(code.trim())) throw invalid();
-
-    // 성공 — 코드를 조건부로 소비해 같은 코드로 동시에 두 번 로그인되지 않게 한다
-    const consumed = await this.prisma.emailLoginCode.updateMany({
-      where: { id: record.id, consumed_at: null },
-      data: { consumed_at: new Date() },
-    });
-    if (consumed.count !== 1) throw invalid();
-    const user = await this.prisma.user.upsert({
-      where: { email },
-      update: {},
-      create: { email, name: email.split('@')[0] },
-    });
-    return this.issueTokens(user, client);
   }
 
   // 로그인 세션 기록 — 동일 기기/IP면 활동시각 갱신, 새 조합이면 세션 생성 + (첫 로그인 제외) 새 기기 알림. 발급될 refresh 토큰과 연결할 세션 id 반환
@@ -443,52 +552,6 @@ export class AuthService {
     }
 
     return created.id;
-  }
-
-  // 갱신 토큰 검증 → 화이트리스트 확인 후 rotation. 이미 회전된 옛 토큰은 15초 안이면 그 새 토큰으로 잇고, 지났으면 세션을 끊는다
-  async refresh(
-    refreshToken: string,
-    client?: LoginClient,
-  ): Promise<IssuedTokens> {
-    if (!refreshToken) throw new UnauthorizedException('갱신 토큰이 없습니다.');
-    let payload: { sub: number; jti?: string; type?: string };
-    try {
-      payload = this.verifyRefresh(refreshToken);
-    } catch {
-      throw new UnauthorizedException('갱신 토큰이 유효하지 않습니다.');
-    }
-    if (payload.type !== 'refresh' || !payload.jti)
-      throw new UnauthorizedException('갱신 토큰이 아닙니다.');
-
-    const stored = await this.prisma.refreshToken.findUnique({
-      where: { jti: payload.jti },
-    });
-    if (!stored || stored.user_id !== payload.sub) {
-      throw new UnauthorizedException('갱신 토큰이 유효하지 않습니다.');
-    }
-
-    const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
-    });
-    if (!user) throw new UnauthorizedException('사용자를 찾을 수 없습니다.');
-    // 허용 목록에서 뺀 계정은 남은 갱신 토큰으로도 이어 가지 못한다 — 그 토큰을 폐기해 다시 오지 않게 한다
-    if (!this.canKeepSession(user.email)) {
-      await this.prisma.refreshToken.updateMany({
-        where: { id: stored.id, revoked_at: null },
-        data: { revoked_at: new Date() },
-      });
-      throw new UnauthorizedException('로그인이 허용되지 않은 계정입니다.');
-    }
-
-    if (!stored.revoked_at) {
-      const rotated = await this.rotate(stored, user);
-      if (rotated) return rotated;
-    }
-    // 이미 폐기된 토큰 — 같은 토큰으로 동시에 온 요청에 진 경우도 여기로 온다. 이긴 요청이 남긴 replaced_by 를 보려고 다시 읽는다
-    const latest = await this.prisma.refreshToken.findUnique({
-      where: { jti: payload.jti },
-    });
-    return this.reuseRotated(latest ?? stored, user, client);
   }
 
   // 회전 — 아직 폐기 안 된 행만 폐기하고(CAS) 1행을 바꾼 요청만 새 토큰을 받는다. 진 요청(동시 갱신)은 null
@@ -634,66 +697,5 @@ export class AuthService {
     } catch (e) {
       this.logger.warn(`재사용 차단 알림 실패: ${(e as Error).message}`);
     }
-  }
-
-  // 로그아웃 — refresh 토큰과 회전으로 이어 받은 토큰까지 화이트리스트에서 폐기하고 이 기기의 푸시 구독을 지운다.
-  // 서명 · 만료 검증에 실패한 토큰으로는 서버 상태를 바꾸지 않는다(쿠키만 지운다)
-  async logout(refreshToken?: string): Promise<void> {
-    if (!refreshToken) return;
-    let payload: { jti?: string };
-    try {
-      payload = this.verifyRefresh(refreshToken);
-    } catch {
-      return;
-    }
-    if (!payload.jti) return;
-    const now = new Date();
-    let sessionId: number | null = null;
-    let jti: string | null = payload.jti;
-    // 다른 탭의 갱신이 먼저 회전시켰으면 옛 토큰만 폐기해서는 이어 받은 새 토큰이 살아 있다 — replaced_by 를 따라간다.
-    // 먼저 폐기하고 나서 읽어야, 그 사이 회전이 끼어도 replaced_by 가 정해진 뒤의 값을 본다
-    for (let i = 0; jti && i < LOGOUT_CHAIN_MAX; i++) {
-      await this.prisma.refreshToken.updateMany({
-        where: { jti, revoked_at: null },
-        data: { revoked_at: now },
-      });
-      const row: {
-        session_id: number | null;
-        replaced_by: string | null;
-      } | null = await this.prisma.refreshToken.findUnique({
-        where: { jti },
-        select: { session_id: true, replaced_by: true },
-      });
-      if (!row) break;
-      sessionId ??= row.session_id;
-      jti = row.replaced_by;
-    }
-    // 로그아웃한 기기로 알림이 계속 가지 않게 — 다시 로그인하면 앱이 구독을 다시 등록한다
-    if (sessionId) {
-      await this.prisma.pushSubscription.deleteMany({
-        where: { session_id: sessionId },
-      });
-    }
-  }
-
-  // 계정 영구 삭제 — 전 도메인 데이터 + 사용자 제거 (되돌릴 수 없음)
-  // access_log 는 user_id FK cascade 로 함께 삭제되므로 DB 기록 대신 서버 로그로 남긴다
-  async deleteAccount(userId: number): Promise<{ ok: true }> {
-    assertNotDemo('계정을 삭제');
-    this.logger.warn(`계정 영구 삭제: user_id=${userId}`);
-    const w = { where: { user_id: userId } };
-    await this.prisma.$transaction([
-      this.prisma.transaction.deleteMany(w),
-      this.prisma.saving.deleteMany(w),
-      this.prisma.subscription.deleteMany(w),
-      this.prisma.netWorthSnapshot.deleteMany(w),
-      this.prisma.userSettings.deleteMany(w),
-      this.prisma.notification.deleteMany(w),
-      this.prisma.calendarEvent.deleteMany(w),
-      this.prisma.loginSession.deleteMany(w),
-      // category 는 전역 공용 — 특정 유저 삭제로 지우지 않음 (created_by 만 남고 데이터 보존)
-      this.prisma.user.delete({ where: { id: userId } }),
-    ]);
-    return { ok: true };
   }
 }

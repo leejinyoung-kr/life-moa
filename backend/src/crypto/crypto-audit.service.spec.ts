@@ -46,7 +46,7 @@ class MemoryStore implements CipherStore {
     const label = `${col.table}.${col.column}`;
     const row = this.rows(label).find((r) => r.id === id);
     if (row) this.beforeReplace?.(label, row);
-    if (!row || row.value !== prev) return Promise.resolve(false);
+    if (row?.value !== prev) return Promise.resolve(false);
     row.value = next;
     return Promise.resolve(true);
   }

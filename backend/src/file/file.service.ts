@@ -274,11 +274,6 @@ export class FileService {
     }
   }
 
-  // archiver 8 은 ESM 전용이라 쓸 때만 불러온다 (jest 가 모듈을 읽다 깨지지 않게, 테스트는 이 메서드를 바꿔 끼운다)
-  protected loadArchiver() {
-    return import('archiver');
-  }
-
   // ZIP 계획이 받을 수 있는 크기인지 — 비었거나 상한을 넘으면 400
   assertZippable(plan: { entries: ZipEntry[]; totalBytes: number }) {
     if (plan.entries.length === 0) {
@@ -287,43 +282,6 @@ export class FileService {
     if (plan.totalBytes > ZIP_MAX_BYTES) {
       throw new BadRequestException(
         '한 번에 받을 수 있는 용량(2GB)을 넘습니다. 하위 폴더별로 나눠 받으세요.',
-      );
-    }
-  }
-
-  // 루트까지 올라가며 브레드크럼 배열 생성
-  private async buildBreadcrumb(userId: number, folderId: number) {
-    const crumbs: { id: number; name: string }[] = [];
-    let currentId: number | null = folderId;
-
-    while (currentId !== null) {
-      // 반복마다 currentId 를 folder 에서 다시 받아 TS 가 타입을 못 정한다(any) — 쓰는 칸만 적어 둔다
-      const folder: {
-        id: number;
-        name: string;
-        parent_id: number | null;
-      } | null = await this.prisma.storageFolder.findFirst({
-        where: { id: currentId, user_id: userId, deleted_at: null },
-      });
-      if (!folder) break;
-      crumbs.unshift({ id: folder.id, name: folder.name });
-      currentId = folder.parent_id;
-    }
-
-    return crumbs;
-  }
-
-  // 저장 한도(STORAGE_QUOTA_MB) 검사 — 지금 쓰는 용량 + 올릴 크기가 한도를 넘으면 거부. 한도가 없으면 통과
-  private async assertQuota(userId: number, incoming: number): Promise<void> {
-    if (!env.STORAGE_QUOTA_MB) return;
-    const limit = env.STORAGE_QUOTA_MB * 1024 * 1024;
-    const used = await this.prisma.storageFile.aggregate({
-      where: { user_id: userId, deleted_at: null },
-      _sum: { size: true },
-    });
-    if (Number(used._sum.size ?? 0) + incoming > limit) {
-      throw new BadRequestException(
-        `저장 한도(${env.STORAGE_QUOTA_MB}MB)를 넘습니다. 파일을 지우고 다시 올리세요.`,
       );
     }
   }
@@ -413,33 +371,6 @@ export class FileService {
       deduped: !!dup,
       createdAt: saved.created_at.toISOString(),
     };
-  }
-
-  // 설정(notif_upload)이 켜진 사용자에게만 업로드 완료 알림 생성 + 푸시. 알림 실패가 업로드 자체를 막지 않도록 격리
-  private async notifyUploadComplete(
-    userId: number,
-    fileName: string,
-  ): Promise<void> {
-    try {
-      const settings = await this.prisma.userSettings.findUnique({
-        where: { user_id: userId },
-        select: { notif_upload: true },
-      });
-      if (!settings?.notif_upload) return;
-      await this.notification.createWithPush(
-        userId,
-        {
-          group: 'system',
-          tone: 'info',
-          title: `${fileName} 업로드 완료`,
-          description: '파일 보관함에 업로드가 완료됐습니다.',
-          source: '파일 보관함',
-        },
-        { url: '/files' },
-      );
-    } catch {
-      // 알림/푸시 실패는 업로드 성공 자체에 영향 없음
-    }
   }
 
   // presigned 다운로드/미리보기 URL 발급 (5분 유효)
@@ -685,6 +616,75 @@ export class FileService {
         metadata: { keys, error: (e as Error).message },
       });
       return 0;
+    }
+  }
+
+  // archiver 8 은 ESM 전용이라 쓸 때만 불러온다 (jest 가 모듈을 읽다 깨지지 않게, 테스트는 이 메서드를 바꿔 끼운다)
+  protected loadArchiver() {
+    return import('archiver');
+  }
+
+  // 루트까지 올라가며 브레드크럼 배열 생성
+  private async buildBreadcrumb(userId: number, folderId: number) {
+    const crumbs: { id: number; name: string }[] = [];
+    let currentId: number | null = folderId;
+
+    while (currentId !== null) {
+      // 반복마다 currentId 를 folder 에서 다시 받아 TS 가 타입을 못 정한다(any) — 쓰는 칸만 적어 둔다
+      const folder: {
+        id: number;
+        name: string;
+        parent_id: number | null;
+      } | null = await this.prisma.storageFolder.findFirst({
+        where: { id: currentId, user_id: userId, deleted_at: null },
+      });
+      if (!folder) break;
+      crumbs.unshift({ id: folder.id, name: folder.name });
+      currentId = folder.parent_id;
+    }
+
+    return crumbs;
+  }
+
+  // 저장 한도(STORAGE_QUOTA_MB) 검사 — 지금 쓰는 용량 + 올릴 크기가 한도를 넘으면 거부. 한도가 없으면 통과
+  private async assertQuota(userId: number, incoming: number): Promise<void> {
+    if (!env.STORAGE_QUOTA_MB) return;
+    const limit = env.STORAGE_QUOTA_MB * 1024 * 1024;
+    const used = await this.prisma.storageFile.aggregate({
+      where: { user_id: userId, deleted_at: null },
+      _sum: { size: true },
+    });
+    if (Number(used._sum.size ?? 0) + incoming > limit) {
+      throw new BadRequestException(
+        `저장 한도(${env.STORAGE_QUOTA_MB}MB)를 넘습니다. 파일을 지우고 다시 올리세요.`,
+      );
+    }
+  }
+
+  // 설정(notif_upload)이 켜진 사용자에게만 업로드 완료 알림 생성 + 푸시. 알림 실패가 업로드 자체를 막지 않도록 격리
+  private async notifyUploadComplete(
+    userId: number,
+    fileName: string,
+  ): Promise<void> {
+    try {
+      const settings = await this.prisma.userSettings.findUnique({
+        where: { user_id: userId },
+        select: { notif_upload: true },
+      });
+      if (!settings?.notif_upload) return;
+      await this.notification.createWithPush(
+        userId,
+        {
+          group: 'system',
+          tone: 'info',
+          title: `${fileName} 업로드 완료`,
+          description: '파일 보관함에 업로드가 완료됐습니다.',
+          source: '파일 보관함',
+        },
+        { url: '/files' },
+      );
+    } catch {
+      // 알림/푸시 실패는 업로드 성공 자체에 영향 없음
     }
   }
 

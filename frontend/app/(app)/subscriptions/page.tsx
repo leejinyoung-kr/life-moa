@@ -62,10 +62,13 @@ const STATUS_TONE: Record<SubscriptionStatus, 'success' | 'warning' | 'neutral'>
 };
 
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
+
 // 마지막 사용이 이만큼(일) 넘게 지나면 "안 쓴 구독"으로 센다
 const STALE_DAYS = 90;
+
 // 결제일이 이 일수 이내면 경고색
 const SOON_DAYS = 3;
+
 // 카테고리 목록이 오기 전 빈 배열 — 렌더마다 새 배열이 되지 않게
 const NO_CATS: Category[] = [];
 
@@ -78,6 +81,260 @@ function amountText(sub: Subscription) {
 function daysAgo(lastUsedAt: string | null): number | null {
   const d = daysUntil(lastUsedAt);
   return d === null ? null : Math.max(0, -d);
+}
+
+// 구독 추가·수정 모달
+function SubscriptionModal({
+  state,
+  subCats,
+  payCats,
+  onClose,
+  onSaved,
+}: {
+  state: { open: boolean; mode: 'add' | 'edit'; editing?: Subscription };
+  subCats: Category[];
+  payCats: Category[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const e = state.editing;
+  // 카테고리 · 결제수단 선택지 — 사용 중인 것 + 기존 값(비활성이어도)
+  const catOptions = useMemo(() => activeWith(subCats, e?.category), [subCats, e]);
+  const payOptions = useMemo(() => activeWith(payCats, e?.payMethod), [payCats, e]);
+  const [name, setName] = useState('');
+  // 비어 있으면 아직 고르지 않은 것 — 선택지 첫 항목을 쓴다 (목록이 모달보다 늦게 와도 맞게)
+  const [category, setCategory] = useState('');
+  const [amount, setAmount] = useState('');
+  const [currency, setCurrency] = useState<'KRW' | 'USD'>('KRW');
+  const [cycle, setCycle] = useState<SubscriptionCycle>('monthly');
+  const [nextPaymentDate, setNextPaymentDate] = useState('');
+  const [status, setStatus] = useState<SubscriptionStatus>('active');
+  // 비어 있으면 선택지 첫 항목 — 카테고리와 같은 방식
+  const [payMethod, setPayMethod] = useState('');
+  const [autoLedger, setAutoLedger] = useState(true);
+  const [lastUsedAt, setLastUsedAt] = useState('');
+  const [memo, setMemo] = useState('');
+  const [saving, setSaving] = useState(false);
+  const { errors, setErrors, clearError, reset } = useFormErrors();
+
+  useEffect(() => {
+    if (!state.open) return;
+    reset();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 모달 열릴 때 폼 초기화
+    setName(e?.name ?? '');
+    setCategory(e?.category ?? '');
+    setAmount(e ? String(e.amount) : '');
+    setCurrency(e?.currency ?? 'KRW');
+    setCycle(e?.cycle ?? 'monthly');
+    setNextPaymentDate(e?.nextPaymentDate ?? localDate());
+    setStatus(e?.status ?? 'active');
+    setPayMethod(e?.payMethod ?? '');
+    setAutoLedger(e?.autoLedger ?? true);
+    setLastUsedAt(e?.lastUsedAt ?? '');
+    setMemo(e?.memo ?? '');
+  }, [state.open, e, reset]);
+
+  function validate() {
+    const err: Record<string, string> = {};
+    if (!name.trim()) err.name = '서비스명을 입력하세요.';
+    if (!amount || Number(amount) <= 0) err.amount = '금액을 입력하세요.';
+    if (!nextPaymentDate) err.nextPaymentDate = '다음 결제일을 선택하세요.';
+    setErrors(err);
+    return !Object.keys(err).length;
+  }
+
+  const chosenCategory = category || catOptions[0]?.code || '';
+  const chosenPay = payMethod || payOptions[0]?.code || '';
+
+  async function handleSave() {
+    if (!validate()) return;
+    setSaving(true);
+    try {
+      const payload = {
+        name,
+        category: chosenCategory,
+        amount: Number(amount),
+        currency,
+        cycle,
+        status,
+        nextPaymentDate,
+        payMethod: chosenPay,
+        autoLedger,
+        // 비운 날짜는 null 로 보내야 서버가 지운다(undefined 는 「그대로」)
+        lastUsedAt: lastUsedAt || null,
+        memo: state.mode === 'edit' ? memo : memo || undefined,
+      };
+      if (state.mode === 'edit' && e) await api.put(`/subscriptions/${e.id}`, payload);
+      else await api.post('/subscriptions', payload);
+      notify.upserted(state.mode, '구독');
+      onSaved();
+    } catch {
+      notify.saveFailed();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={state.open}
+      onClose={onClose}
+      title={state.mode === 'edit' ? '구독 수정' : '구독 추가'}
+      footer={<ModalFooter onClose={onClose} onSave={handleSave} saving={saving} />}
+    >
+      <FormGroup no={1} title="무엇을" first>
+        <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
+          <Field label="서비스명" required error={errors.name}>
+            <input
+              type="text"
+              className="input"
+              placeholder="예: 넷플릭스"
+              value={name}
+              onChange={(ev) => {
+                setName(ev.target.value);
+                clearError('name');
+              }}
+            />
+          </Field>
+          <Field label="카테고리">
+            <select
+              className="input"
+              aria-label="카테고리"
+              value={chosenCategory}
+              onChange={(ev) => setCategory(ev.target.value)}
+            >
+              {/* 코드 관리에서 지운 값이면 그대로 노출 */}
+              {chosenCategory && !catOptions.some((c) => c.code === chosenCategory) && (
+                <option value={chosenCategory}>{chosenCategory}</option>
+              )}
+              {catOptions.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <FieldGroup label="상태">
+          <Segmented
+            variant="joined"
+            fill
+            label="상태"
+            value={status}
+            onChange={setStatus}
+            items={[
+              { value: 'active', label: STATUS_LABEL.active },
+              { value: 'trial', label: STATUS_LABEL.trial },
+              { value: 'paused', label: STATUS_LABEL.paused },
+            ]}
+          />
+        </FieldGroup>
+      </FormGroup>
+      <FormGroup no={2} title="결제">
+        <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
+          <Field label="금액" required error={errors.amount}>
+            <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-1.5">
+              <input
+                type="number"
+                className="input text-right"
+                placeholder="0"
+                aria-label="금액"
+                value={amount}
+                onChange={(ev) => {
+                  setAmount(ev.target.value);
+                  clearError('amount');
+                }}
+              />
+              <select
+                className="input"
+                aria-label="통화"
+                value={currency}
+                onChange={(ev) => setCurrency(ev.target.value as 'KRW' | 'USD')}
+              >
+                {(Object.keys(SUB_CURRENCY_LABEL) as ('KRW' | 'USD')[]).map((c) => (
+                  <option key={c} value={c}>
+                    {SUB_CURRENCY_LABEL[c]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </Field>
+          <Field label="결제수단">
+            <select
+              className="input"
+              aria-label="결제수단"
+              value={chosenPay}
+              onChange={(ev) => setPayMethod(ev.target.value)}
+            >
+              {/* 코드 관리에 없는 값(지운 코드 · 바꾸기 전 이름)이면 그대로 노출 */}
+              {chosenPay && !payOptions.some((m) => m.code === chosenPay) && (
+                <option value={chosenPay}>{chosenPay}</option>
+              )}
+              {payOptions.map((m) => (
+                <option key={m.code} value={m.code}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <FieldGroup label="주기" required>
+            <Segmented
+              variant="joined"
+              fill
+              label="결제 주기"
+              value={cycle}
+              onChange={setCycle}
+              items={[
+                { value: 'weekly', label: '매주' },
+                { value: 'monthly', label: '매월' },
+                { value: 'yearly', label: '매년' },
+              ]}
+            />
+          </FieldGroup>
+          <Field label="다음 결제일" required error={errors.nextPaymentDate}>
+            <input
+              type="date"
+              className="input"
+              aria-label="다음 결제일"
+              value={nextPaymentDate}
+              onChange={(ev) => {
+                setNextPaymentDate(ev.target.value);
+                clearError('nextPaymentDate');
+              }}
+            />
+          </Field>
+          <Field label="마지막 사용일 (선택)">
+            <input
+              type="date"
+              className="input"
+              aria-label="마지막 사용일"
+              value={lastUsedAt}
+              onChange={(ev) => setLastUsedAt(ev.target.value)}
+            />
+          </Field>
+          <Field label="메모 (선택)">
+            <input
+              type="text"
+              className="input"
+              placeholder="추가 정보"
+              value={memo}
+              onChange={(ev) => setMemo(ev.target.value)}
+            />
+          </Field>
+        </div>
+      </FormGroup>
+
+      <div className="flex items-center gap-3 pt-4 border-t border-border-subtle">
+        <div className="flex-1 flex flex-col">
+          <span className="text-[0.875rem] text-primary">가계부 자동 등록</span>
+          <span className="text-[0.78rem] text-muted">
+            결제일 아침 8시에 가계부에 지출로 넣고 메모도 옮깁니다{currency === 'USD' && ' — 그때 환율로 원화 환산'}
+          </span>
+        </div>
+        <Toggle on={autoLedger} onToggle={() => setAutoLedger(!autoLedger)} label="가계부 자동 등록" />
+      </div>
+    </Modal>
+  );
 }
 
 export default function SubscriptionsPage() {
@@ -468,259 +725,5 @@ export default function SubscriptionsPage() {
         }}
       />
     </AppShell>
-  );
-}
-
-// 구독 추가·수정 모달
-function SubscriptionModal({
-  state,
-  subCats,
-  payCats,
-  onClose,
-  onSaved,
-}: {
-  state: { open: boolean; mode: 'add' | 'edit'; editing?: Subscription };
-  subCats: Category[];
-  payCats: Category[];
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const e = state.editing;
-  // 카테고리 · 결제수단 선택지 — 사용 중인 것 + 기존 값(비활성이어도)
-  const catOptions = useMemo(() => activeWith(subCats, e?.category), [subCats, e]);
-  const payOptions = useMemo(() => activeWith(payCats, e?.payMethod), [payCats, e]);
-  const [name, setName] = useState('');
-  // 비어 있으면 아직 고르지 않은 것 — 선택지 첫 항목을 쓴다 (목록이 모달보다 늦게 와도 맞게)
-  const [category, setCategory] = useState('');
-  const [amount, setAmount] = useState('');
-  const [currency, setCurrency] = useState<'KRW' | 'USD'>('KRW');
-  const [cycle, setCycle] = useState<SubscriptionCycle>('monthly');
-  const [nextPaymentDate, setNextPaymentDate] = useState('');
-  const [status, setStatus] = useState<SubscriptionStatus>('active');
-  // 비어 있으면 선택지 첫 항목 — 카테고리와 같은 방식
-  const [payMethod, setPayMethod] = useState('');
-  const [autoLedger, setAutoLedger] = useState(true);
-  const [lastUsedAt, setLastUsedAt] = useState('');
-  const [memo, setMemo] = useState('');
-  const [saving, setSaving] = useState(false);
-  const { errors, setErrors, clearError, reset } = useFormErrors();
-
-  useEffect(() => {
-    if (!state.open) return;
-    reset();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 모달 열릴 때 폼 초기화
-    setName(e?.name ?? '');
-    setCategory(e?.category ?? '');
-    setAmount(e ? String(e.amount) : '');
-    setCurrency(e?.currency ?? 'KRW');
-    setCycle(e?.cycle ?? 'monthly');
-    setNextPaymentDate(e?.nextPaymentDate ?? localDate());
-    setStatus(e?.status ?? 'active');
-    setPayMethod(e?.payMethod ?? '');
-    setAutoLedger(e?.autoLedger ?? true);
-    setLastUsedAt(e?.lastUsedAt ?? '');
-    setMemo(e?.memo ?? '');
-  }, [state.open, e, reset]);
-
-  function validate() {
-    const err: Record<string, string> = {};
-    if (!name.trim()) err.name = '서비스명을 입력하세요.';
-    if (!amount || Number(amount) <= 0) err.amount = '금액을 입력하세요.';
-    if (!nextPaymentDate) err.nextPaymentDate = '다음 결제일을 선택하세요.';
-    setErrors(err);
-    return !Object.keys(err).length;
-  }
-
-  const chosenCategory = category || catOptions[0]?.code || '';
-  const chosenPay = payMethod || payOptions[0]?.code || '';
-
-  async function handleSave() {
-    if (!validate()) return;
-    setSaving(true);
-    try {
-      const payload = {
-        name,
-        category: chosenCategory,
-        amount: Number(amount),
-        currency,
-        cycle,
-        status,
-        nextPaymentDate,
-        payMethod: chosenPay,
-        autoLedger,
-        // 비운 날짜는 null 로 보내야 서버가 지운다(undefined 는 「그대로」)
-        lastUsedAt: lastUsedAt || null,
-        memo: state.mode === 'edit' ? memo : memo || undefined,
-      };
-      if (state.mode === 'edit' && e) await api.put(`/subscriptions/${e.id}`, payload);
-      else await api.post('/subscriptions', payload);
-      notify.upserted(state.mode, '구독');
-      onSaved();
-    } catch {
-      notify.saveFailed();
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Modal
-      open={state.open}
-      onClose={onClose}
-      title={state.mode === 'edit' ? '구독 수정' : '구독 추가'}
-      footer={<ModalFooter onClose={onClose} onSave={handleSave} saving={saving} />}
-    >
-      <FormGroup no={1} title="무엇을" first>
-        <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
-          <Field label="서비스명" required error={errors.name}>
-            <input
-              type="text"
-              className="input"
-              placeholder="예: 넷플릭스"
-              value={name}
-              onChange={(ev) => {
-                setName(ev.target.value);
-                clearError('name');
-              }}
-            />
-          </Field>
-          <Field label="카테고리">
-            <select
-              className="input"
-              aria-label="카테고리"
-              value={chosenCategory}
-              onChange={(ev) => setCategory(ev.target.value)}
-            >
-              {/* 코드 관리에서 지운 값이면 그대로 노출 */}
-              {chosenCategory && !catOptions.some((c) => c.code === chosenCategory) && (
-                <option value={chosenCategory}>{chosenCategory}</option>
-              )}
-              {catOptions.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
-        <FieldGroup label="상태">
-          <Segmented
-            variant="joined"
-            fill
-            label="상태"
-            value={status}
-            onChange={setStatus}
-            items={[
-              { value: 'active', label: STATUS_LABEL.active },
-              { value: 'trial', label: STATUS_LABEL.trial },
-              { value: 'paused', label: STATUS_LABEL.paused },
-            ]}
-          />
-        </FieldGroup>
-      </FormGroup>
-      <FormGroup no={2} title="결제">
-        <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
-          <Field label="금액" required error={errors.amount}>
-            <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-1.5">
-              <input
-                type="number"
-                className="input text-right"
-                placeholder="0"
-                aria-label="금액"
-                value={amount}
-                onChange={(ev) => {
-                  setAmount(ev.target.value);
-                  clearError('amount');
-                }}
-              />
-              <select
-                className="input"
-                aria-label="통화"
-                value={currency}
-                onChange={(ev) => setCurrency(ev.target.value as 'KRW' | 'USD')}
-              >
-                {(Object.keys(SUB_CURRENCY_LABEL) as ('KRW' | 'USD')[]).map((c) => (
-                  <option key={c} value={c}>
-                    {SUB_CURRENCY_LABEL[c]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </Field>
-          <Field label="결제수단">
-            <select
-              className="input"
-              aria-label="결제수단"
-              value={chosenPay}
-              onChange={(ev) => setPayMethod(ev.target.value)}
-            >
-              {/* 코드 관리에 없는 값(지운 코드 · 바꾸기 전 이름)이면 그대로 노출 */}
-              {chosenPay && !payOptions.some((m) => m.code === chosenPay) && (
-                <option value={chosenPay}>{chosenPay}</option>
-              )}
-              {payOptions.map((m) => (
-                <option key={m.code} value={m.code}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <FieldGroup label="주기" required>
-            <Segmented
-              variant="joined"
-              fill
-              label="결제 주기"
-              value={cycle}
-              onChange={setCycle}
-              items={[
-                { value: 'weekly', label: '매주' },
-                { value: 'monthly', label: '매월' },
-                { value: 'yearly', label: '매년' },
-              ]}
-            />
-          </FieldGroup>
-          <Field label="다음 결제일" required error={errors.nextPaymentDate}>
-            <input
-              type="date"
-              className="input"
-              aria-label="다음 결제일"
-              value={nextPaymentDate}
-              onChange={(ev) => {
-                setNextPaymentDate(ev.target.value);
-                clearError('nextPaymentDate');
-              }}
-            />
-          </Field>
-          <Field label="마지막 사용일 (선택)">
-            <input
-              type="date"
-              className="input"
-              aria-label="마지막 사용일"
-              value={lastUsedAt}
-              onChange={(ev) => setLastUsedAt(ev.target.value)}
-            />
-          </Field>
-          <Field label="메모 (선택)">
-            <input
-              type="text"
-              className="input"
-              placeholder="추가 정보"
-              value={memo}
-              onChange={(ev) => setMemo(ev.target.value)}
-            />
-          </Field>
-        </div>
-      </FormGroup>
-
-      <div className="flex items-center gap-3 pt-4 border-t border-border-subtle">
-        <div className="flex-1 flex flex-col">
-          <span className="text-[0.875rem] text-primary">가계부 자동 등록</span>
-          <span className="text-[0.78rem] text-muted">
-            결제일 아침 8시에 가계부에 지출로 넣고 메모도 옮깁니다{currency === 'USD' && ' — 그때 환율로 원화 환산'}
-          </span>
-        </div>
-        <Toggle on={autoLedger} onToggle={() => setAutoLedger(!autoLedger)} label="가계부 자동 등록" />
-      </div>
-    </Modal>
   );
 }

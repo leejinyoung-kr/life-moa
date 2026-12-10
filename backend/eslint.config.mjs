@@ -30,6 +30,39 @@ export default tseslint.config(
       '@typescript-eslint/no-floating-promises': 'warn',
       '@typescript-eslint/no-unsafe-argument': 'warn',
       "prettier/prettier": ["error", { endOfLine: "auto" }],
+      // 옛 문법 · 폐기 API · 선언 순서 — young-core spec/structure.md 6 · 7 · 8절
+      // 쓰는 것을 먼저 선언한다 — 도우미 위, 주인공(export) 아래. 타입은 어디 있어도 된다
+      '@typescript-eslint/no-use-before-define': [
+        'error',
+        {
+          functions: true,
+          classes: true,
+          variables: true,
+          typedefs: false,
+          ignoreTypeReferences: true,
+        },
+      ],
+      '@typescript-eslint/no-deprecated': 'error',
+      '@typescript-eslint/prefer-optional-chain': 'error',
+      // 빈 문자열 · false 를 거르려고 일부러 || 를 쓰는 곳이 있다 — 그 둘은 검사하지 않는다
+      '@typescript-eslint/prefer-nullish-coalescing': [
+        'error',
+        { ignorePrimitives: { string: true, boolean: true } },
+      ],
+      // 클래스 안: 상수 → 필드 → 생성자 → public → protected → private
+      '@typescript-eslint/member-ordering': [
+        'error',
+        {
+          default: [
+            'static-field',
+            'instance-field',
+            'constructor',
+            'public-method',
+            'protected-method',
+            'private-method',
+          ],
+        },
+      ],
     },
   },
   {

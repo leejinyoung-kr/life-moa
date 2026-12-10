@@ -39,24 +39,6 @@ export class SubscriptionService {
     private exchangeRate: ExchangeRateService,
   ) {}
 
-  // 엔티티 → 응답 DTO (Decimal→number, Date→문자열)
-  private toDto(s: Subscription) {
-    return {
-      id: s.id,
-      name: s.name,
-      category: s.category,
-      amount: s.amount.toNumber(),
-      currency: s.currency,
-      cycle: s.cycle,
-      status: s.status,
-      nextPaymentDate: toDateStr(s.next_payment_date),
-      payMethod: s.pay_method,
-      autoLedger: s.auto_ledger,
-      lastUsedAt: toDateStr(s.last_used_at),
-      memo: s.memo,
-    };
-  }
-
   // 구독 목록 (해지=soft delete 제외) — 서비스명/카테고리 검색.
   // page 지정 시 서버 페이징, 없으면 전체 배열.
   async findAll(userId: number, query: QuerySubscriptionDto = {}) {
@@ -177,15 +159,6 @@ export class SubscriptionService {
     return this.toDto(created);
   }
 
-  // 본인 소유 + 미해지 확인 후 반환
-  private async findOwned(userId: number, id: number): Promise<Subscription> {
-    const row = await this.prisma.subscription.findFirst({
-      where: { id, user_id: userId, deleted_at: null },
-    });
-    if (!row) throw new NotFoundException('구독을 찾을 수 없습니다.');
-    return row;
-  }
-
   // 구독 수정 — 결제일을 바꾼 경우에만 원래 결제일(billing_day)도 새 날짜로 맞춘다
   // (수정 폼은 결제일을 늘 함께 보내므로, 말일로 줄어든 날짜를 그대로 보냈을 때 원래 결제일을 잃지 않게)
   // 일시정지를 풀 때 결제일이 지나 있으면 오늘 이후 첫 결제일로 넘긴다 — 쉬는 동안의 결제일이 가계부에 자동 등록되지 않게
@@ -246,5 +219,32 @@ export class SubscriptionService {
       data: { deleted_at: new Date() },
     });
     return { id };
+  }
+
+  // 엔티티 → 응답 DTO (Decimal→number, Date→문자열)
+  private toDto(s: Subscription) {
+    return {
+      id: s.id,
+      name: s.name,
+      category: s.category,
+      amount: s.amount.toNumber(),
+      currency: s.currency,
+      cycle: s.cycle,
+      status: s.status,
+      nextPaymentDate: toDateStr(s.next_payment_date),
+      payMethod: s.pay_method,
+      autoLedger: s.auto_ledger,
+      lastUsedAt: toDateStr(s.last_used_at),
+      memo: s.memo,
+    };
+  }
+
+  // 본인 소유 + 미해지 확인 후 반환
+  private async findOwned(userId: number, id: number): Promise<Subscription> {
+    const row = await this.prisma.subscription.findFirst({
+      where: { id, user_id: userId, deleted_at: null },
+    });
+    if (!row) throw new NotFoundException('구독을 찾을 수 없습니다.');
+    return row;
   }
 }

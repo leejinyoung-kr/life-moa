@@ -24,67 +24,6 @@ import { UpdateRecurringScheduleDto } from './dto/update-recurring-schedule.dto'
 export class RecurringScheduleService {
   constructor(private prisma: PrismaService) {}
 
-  // 엔티티 → 프론트 응답 DTO. nextRunDate는 처리 기준선(last_period) 다음 회차 — 목록에 "다음 실행일" 표시용
-  private toDto(s: RecurringSchedule) {
-    const rule = s.rule as unknown as RRule;
-    let nextRunDate: string | null = null;
-    if (s.active && rule?.cycle) {
-      const mark = markOf(s.last_period);
-      let scanned = 0;
-      for (const occ of occurrences(s.start_date, rule)) {
-        if (++scanned > NEXT_RUN_SCAN_MAX) break;
-        if (mark && occ.date <= mark) continue;
-        nextRunDate = toDateStr(occ.date);
-        break;
-      }
-    }
-    return {
-      id: s.id,
-      kind: s.kind,
-      rule: s.rule,
-      startDate: s.start_date.toISOString().slice(0, 10),
-      lastPeriod: s.last_period,
-      active: s.active,
-      nextRunDate,
-      txType: s.tx_type,
-      title: s.title,
-      category: s.category,
-      amount: s.amount ? s.amount.toNumber() : null,
-      payMethod: s.pay_method,
-      memo: s.memo,
-      targetType: s.target_type,
-      targetId: s.target_id,
-    };
-  }
-
-  // 반복 규칙 검증 — 저장 전에 주기별 필수 칸 · 범위를 본다. 잘못된 규칙이 저장되면 목록 · 예약 작업이 그 행에서 실패한다
-  private validate(dto: { rule?: Record<string, unknown> }) {
-    const rule = dto.rule;
-    if (!rule?.cycle)
-      throw new BadRequestException('반복 규칙(주기)이 필요합니다.');
-    const { cycle, day, month, weekendAdjust } = rule;
-    const intIn = (v: unknown, min: number, max: number) =>
-      Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
-    const bad = (msg: string) => new BadRequestException(msg);
-    if (!['daily', 'weekly', 'monthly', 'yearly'].includes(cycle as string))
-      throw bad('반복 주기는 daily · weekly · monthly · yearly 중 하나입니다.');
-    if (cycle === 'weekly' && !intIn(day, 0, 6))
-      throw bad('매주 규칙은 요일(0 ~ 6)이 필요합니다.');
-    if (
-      (cycle === 'monthly' || cycle === 'yearly') &&
-      day !== undefined &&
-      !intIn(day, 1, 31)
-    )
-      throw bad('날짜는 1 ~ 31 이어야 합니다.');
-    if (cycle === 'yearly' && month !== undefined && !intIn(month, 1, 12))
-      throw bad('월은 1 ~ 12 이어야 합니다.');
-    if (
-      weekendAdjust !== undefined &&
-      !['none', 'before', 'after'].includes(weekendAdjust as string)
-    )
-      throw bad('주말 보정은 none · before · after 중 하나입니다.');
-  }
-
   // 자동이체 설정 목록 — kind 지정 시 해당 종류만
   async findAll(userId: number, query: QueryRecurringScheduleDto) {
     const rows = await this.prisma.recurringSchedule.findMany({
@@ -122,18 +61,6 @@ export class RecurringScheduleService {
       },
     });
     return this.toDto(created);
-  }
-
-  // 본인 소유 + 미삭제 확인
-  private async findOwned(
-    userId: number,
-    id: number,
-  ): Promise<RecurringSchedule> {
-    const row = await this.prisma.recurringSchedule.findFirst({
-      where: { id, user_id: userId, deleted_at: null },
-    });
-    if (!row) throw new NotFoundException('자동이체 설정을 찾을 수 없습니다.');
-    return row;
   }
 
   // 자동이체 설정 수정 — 규칙 · 시작일이 바뀌면 처리 기준선을 어제로 당겨, 새 규칙은 오늘 회차부터 만든다(과거 회차를 새 규칙으로 다시 만들지 않는다)
@@ -208,5 +135,78 @@ export class RecurringScheduleService {
       data: { deleted_at: new Date() },
     });
     return { id };
+  }
+
+  // 엔티티 → 프론트 응답 DTO. nextRunDate는 처리 기준선(last_period) 다음 회차 — 목록에 "다음 실행일" 표시용
+  private toDto(s: RecurringSchedule) {
+    const rule = s.rule as unknown as RRule;
+    let nextRunDate: string | null = null;
+    if (s.active && rule?.cycle) {
+      const mark = markOf(s.last_period);
+      let scanned = 0;
+      for (const occ of occurrences(s.start_date, rule)) {
+        if (++scanned > NEXT_RUN_SCAN_MAX) break;
+        if (mark && occ.date <= mark) continue;
+        nextRunDate = toDateStr(occ.date);
+        break;
+      }
+    }
+    return {
+      id: s.id,
+      kind: s.kind,
+      rule: s.rule,
+      startDate: s.start_date.toISOString().slice(0, 10),
+      lastPeriod: s.last_period,
+      active: s.active,
+      nextRunDate,
+      txType: s.tx_type,
+      title: s.title,
+      category: s.category,
+      amount: s.amount ? s.amount.toNumber() : null,
+      payMethod: s.pay_method,
+      memo: s.memo,
+      targetType: s.target_type,
+      targetId: s.target_id,
+    };
+  }
+
+  // 반복 규칙 검증 — 저장 전에 주기별 필수 칸 · 범위를 본다. 잘못된 규칙이 저장되면 목록 · 예약 작업이 그 행에서 실패한다
+  private validate(dto: { rule?: Record<string, unknown> }) {
+    const rule = dto.rule;
+    if (!rule?.cycle)
+      throw new BadRequestException('반복 규칙(주기)이 필요합니다.');
+    const { cycle, day, month, weekendAdjust } = rule;
+    const intIn = (v: unknown, min: number, max: number) =>
+      Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+    const bad = (msg: string) => new BadRequestException(msg);
+    if (!['daily', 'weekly', 'monthly', 'yearly'].includes(cycle as string))
+      throw bad('반복 주기는 daily · weekly · monthly · yearly 중 하나입니다.');
+    if (cycle === 'weekly' && !intIn(day, 0, 6))
+      throw bad('매주 규칙은 요일(0 ~ 6)이 필요합니다.');
+    if (
+      (cycle === 'monthly' || cycle === 'yearly') &&
+      day !== undefined &&
+      !intIn(day, 1, 31)
+    )
+      throw bad('날짜는 1 ~ 31 이어야 합니다.');
+    if (cycle === 'yearly' && month !== undefined && !intIn(month, 1, 12))
+      throw bad('월은 1 ~ 12 이어야 합니다.');
+    if (
+      weekendAdjust !== undefined &&
+      !['none', 'before', 'after'].includes(weekendAdjust as string)
+    )
+      throw bad('주말 보정은 none · before · after 중 하나입니다.');
+  }
+
+  // 본인 소유 + 미삭제 확인
+  private async findOwned(
+    userId: number,
+    id: number,
+  ): Promise<RecurringSchedule> {
+    const row = await this.prisma.recurringSchedule.findFirst({
+      where: { id, user_id: userId, deleted_at: null },
+    });
+    if (!row) throw new NotFoundException('자동이체 설정을 찾을 수 없습니다.');
+    return row;
   }
 }

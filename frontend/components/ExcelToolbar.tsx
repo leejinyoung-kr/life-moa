@@ -8,6 +8,15 @@ import { Download, FileSpreadsheet, Upload } from 'lucide-react';
 const ITEM =
   'inline-flex items-center gap-1.5 h-full px-2.5 text-[0.8125rem] text-secondary whitespace-nowrap cursor-pointer transition-colors hover:bg-hover hover:text-primary [&_svg]:w-3.5 [&_svg]:h-3.5';
 
+// 묶음 안 한 칸 버튼
+function ExcelItem({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" className={ITEM} title={title} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+
 export default function ExcelToolbar({
   onDownloadTemplate,
   onUpload,
@@ -39,14 +48,5 @@ export default function ExcelToolbar({
         <span className="max-md:sr-only">내려받기</span>
       </ExcelItem>
     </div>
-  );
-}
-
-// 묶음 안 한 칸 버튼
-function ExcelItem({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" className={ITEM} title={title} onClick={onClick}>
-      {children}
-    </button>
   );
 }

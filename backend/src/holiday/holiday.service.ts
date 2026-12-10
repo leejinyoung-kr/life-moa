@@ -23,6 +23,15 @@ interface SpcdeResponse {
   };
 }
 
+// YYYYMMDD(숫자/문자) → UTC Date
+function parseLocdate(locdate: number | string): Date {
+  const s = String(locdate);
+  const y = Number(s.slice(0, 4));
+  const m = Number(s.slice(4, 6));
+  const d = Number(s.slice(6, 8));
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
 @Injectable()
 export class HolidayService {
   private readonly logger = new Logger(HolidayService.name);
@@ -129,13 +138,4 @@ export class HolidayService {
       isSubstitute: String(it.dateName).includes('대체'),
     }));
   }
-}
-
-// YYYYMMDD(숫자/문자) → UTC Date
-function parseLocdate(locdate: number | string): Date {
-  const s = String(locdate);
-  const y = Number(s.slice(0, 4));
-  const m = Number(s.slice(4, 6));
-  const d = Number(s.slice(6, 8));
-  return new Date(Date.UTC(y, m - 1, d));
 }
