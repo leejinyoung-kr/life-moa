@@ -6,15 +6,10 @@
 // ── 타입 ────────────────────────────────────────────────────────
 
 // /categories API 응답 DTO
-export interface Category {
-  id: number;
-  domain: string;
-  code: string;
-  label: string;
-  parentCode: string | null; // 소분류면 대분류 code, 대분류·단일계층이면 null
-  sortOrder: number;
-  isActive: boolean;
-}
+import type { TransactionType, TransferTarget } from '@/api/transaction';
+import type { RecurringCycle, RecurringRule, WeekendAdjust } from '@/api/recurringSchedule';
+import type { Saving, SavingType } from '@/api/saving';
+import type { Category } from '@/api/category';
 
 // 선택지 — 사용 중인 항목 뒤에 기존 값(비활성이어도)을 붙인다. 수정 창을 열고 저장만 해도 값이 바뀌지 않고, 기본값([0])은 늘 사용 중인 항목
 export function activeWith(all: Category[], ...keep: (string | null | undefined)[]): Category[] {
@@ -58,112 +53,6 @@ export function enumOptions<T extends string>(
 // 고정 값의 화면 라벨 — 코드 관리 라벨(비활성 포함), 없으면 고정 라벨
 export function enumLabel<T extends string>(fixed: Record<T, string>, all: Category[], value: T): string {
   return all.find((c) => c.code === value)?.label ?? fixed[value] ?? value;
-}
-
-export type TransactionType = 'income' | 'expense' | 'transfer';
-export type RecurringCycle = 'daily' | 'monthly' | 'weekly' | 'yearly';
-export type WeekendAdjust = 'none' | 'before' | 'after';
-// 자산이동(transfer) 누적 대상 — 거래 저장 시 지정하면 대상 잔액에 자동 반영됨
-export type TransferTarget = 'saving' | 'investment';
-
-export interface RecurringRule {
-  cycle: RecurringCycle;
-  /** 매월·매년: 1-31일(그 달의 며칠), 매주: 0(일)~6(토), 매일: 미사용 */
-  day: number;
-  /** 매년에서만 사용(1-12). 미지정 시 시작일의 월을 그대로 따름 */
-  month?: number;
-  weekendAdjust: WeekendAdjust;
-}
-
-export interface Transaction {
-  id: number;
-  type: TransactionType;
-  date: string; // YYYY-MM-DD
-  title: string;
-  category: string; // 코드
-  amount: number;
-  payMethod: string;
-  memo: string | null;
-  recurringScheduleId: number | null; // 자동이체 설정으로 생성된 회차면 그 설정 id
-  subscriptionId: number | null; // 구독 결제일이 지나 자동 등록된 내역이면 그 구독 id
-  targetType: TransferTarget | null; // 자산이동 누적 대상 종류 (transfer 전용)
-  targetId: number | null; // 자산이동 누적 대상 id
-}
-
-// 거래 즐겨찾기 — 수입/지출만, 날짜 없이 저장해 두고 오늘 날짜로 불러온다
-export interface TransactionFavorite {
-  id: number;
-  type: 'income' | 'expense';
-  title: string;
-  category: string; // 코드
-  amount: number;
-  payMethod: string;
-  memo: string | null;
-}
-
-export interface TransactionSummary {
-  month: string | null;
-  income: number;
-  expense: number;
-  transfer: number;
-  realSpend: number;
-  balance: number;
-}
-
-export interface TrendBucket {
-  month: string;
-  label: string;
-  total: number;
-}
-
-// 한 달 지출 대분류 상위 5 — ratio 는 그 달 지출 전체 대비 0 ~ 1
-export interface CategoryTop {
-  month: string;
-  months: string[]; // 지출이 있는 달(이번 달 제외, 최근 순) — 달 선택 목록
-  total: number;
-  items: { code: string; label: string; amount: number; ratio: number }[];
-}
-
-export type SavingType = 'savings' | 'deposit' | 'subscription' | 'etc';
-
-export interface Saving {
-  id: number;
-  bank: string;
-  name: string;
-  type: SavingType;
-  interestRate: number;
-  monthlyAmount: number;
-  startDate: string;
-  maturityDate: string | null;
-  balance: number;
-  memo: string | null;
-}
-
-export interface SavingSummary {
-  totalBalance: number;
-  monthlyDeposit: number;
-  avgRate: number;
-  maturityNear: number;
-}
-
-// 자동이체 설정(자동 생성 규칙) — 거래(kind=transaction). GET /recurring-schedules 응답 DTO
-export interface RecurringSchedule {
-  id: number;
-  kind: 'transaction';
-  rule: RecurringRule;
-  startDate: string; // YYYY-MM-DD
-  lastPeriod: string | null;
-  active: boolean;
-  nextRunDate: string | null; // 다음 실행(생성) 예정일 — 목록 표시용
-
-  txType: TransactionType | null;
-  title: string | null;
-  category: string | null;
-  amount: number | null;
-  payMethod: string | null;
-  memo: string | null;
-  targetType: TransferTarget | null;
-  targetId: number | null;
 }
 
 // ── 라벨맵 (코드 ↔ 화면 표시) ────────────────────────────────────

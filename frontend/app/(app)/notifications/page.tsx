@@ -7,8 +7,8 @@
  */
 import { useMemo, useState } from 'react';
 import { notify } from '@/lib/toast';
-import { useApiQuery, useInvalidate, type Paginated } from '@/lib/query';
-import { qk } from '@/lib/queryKeys';
+import { useApiQuery, useInvalidate } from '@/queries/query';
+import { qk } from '@/queries/keys';
 import AppShell from '@/components/AppShell';
 import PageHeader from '@/components/PageHeader';
 import Modal from '@/components/Modal';
@@ -23,19 +23,19 @@ import SelectAllBar from '@/components/SelectAllBar';
 import { Card } from '@/components/ui/Card';
 import { useConfirm } from '@/components/ConfirmModal';
 import { IconCheck, IconChevronRight, IconClose } from '@/components/icons';
-import { api } from '@/lib/api';
 import {
-  NOTI_TABS,
-  SOURCE_ICON,
-  SOURCE_LINK,
-  FALLBACK_SOURCE_ICON,
-  relativeTime,
-  type Noti,
-  type NotiTone,
-} from '@/lib/notification';
+  deleteAllNotifications,
+  deleteNotifications,
+  getNotifications,
+  getUnreadCount,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '@/api/notification';
+import { NOTI_TABS, SOURCE_ICON, SOURCE_LINK, FALLBACK_SOURCE_ICON, relativeTime } from '@/lib/notification';
 import { usePagination } from '@/lib/usePagination';
 import { useRowSelection } from '@/lib/useRowSelection';
 import { useLastValue } from '@/lib/useLastValue';
+import type { Noti, NotiTone } from '@/api/notification';
 
 // tone → 종류 아이콘 색 (info 는 muted)
 const ICON_TONE: Record<NotiTone, string> = {
@@ -74,11 +74,8 @@ export default function NotificationsPage() {
     params.set('limit', String(limit));
     return params.toString();
   }, [tab, page, limit]);
-  const itemsQuery = useApiQuery<Paginated<Noti>>(
-    qk.notifications.list({ tab, page, limit }),
-    `/notifications?${listQs}`,
-  );
-  const unreadQuery = useApiQuery<{ count: number }>(qk.notifications.unread(), '/notifications/unread-count');
+  const itemsQuery = useApiQuery(qk.notifications.list({ tab, page, limit }), () => getNotifications(listQs));
+  const unreadQuery = useApiQuery(qk.notifications.unread(), getUnreadCount);
   const items = useMemo(() => itemsQuery.data?.items ?? [], [itemsQuery.data]);
   const total = itemsQuery.data?.total ?? 0;
   const unreadCount = unreadQuery.data?.count ?? 0;
@@ -99,7 +96,7 @@ export default function NotificationsPage() {
     setDetail(n);
     if (n.read) return;
     try {
-      await api.put(`/notifications/${n.id}/read`, {});
+      await markNotificationRead(n.id);
       reload();
     } catch (e) {
       notify.error((e as Error).message);
@@ -111,7 +108,7 @@ export default function NotificationsPage() {
     if (!selected.size) return;
     if (!(await confirm(`선택한 알림 ${selected.size}건을 삭제할까요?`, 'danger'))) return;
     try {
-      await api.del('/notifications/bulk', { ids: [...selected] });
+      await deleteNotifications([...selected]);
       notify.deleted(`알림 ${selected.size}건`);
       clear();
       reload();
@@ -125,7 +122,7 @@ export default function NotificationsPage() {
     if (!total) return;
     if (!(await confirm('모든 알림을 삭제할까요?', 'danger'))) return;
     try {
-      await api.del('/notifications');
+      await deleteAllNotifications();
       notify.deleted('모든 알림');
       clear();
       reload();
@@ -137,7 +134,7 @@ export default function NotificationsPage() {
   // 전체 읽음 처리
   async function handleMarkAllRead() {
     try {
-      await api.put('/notifications/read-all', {});
+      await markAllNotificationsRead();
       notify.success('모든 알림을 읽음 처리했습니다.');
       reload();
     } catch {

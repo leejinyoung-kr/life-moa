@@ -7,11 +7,12 @@
  */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { setAccessToken } from '@/lib/api';
+import { setAccessToken } from '@/api/auth';
+import { requestEmailCode, verifyEmailCode } from '@/api/auth';
 import Button from '@/components/ui/Button';
 import ErrorBanner from '@/components/ErrorBanner';
 
-export default function EmailLoginForm({ apiBase }: { apiBase: string }) {
+export default function EmailLoginForm() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<'email' | 'code'>('email');
@@ -27,13 +28,7 @@ export default function EmailLoginForm({ apiBase }: { apiBase: string }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`${apiBase}/auth/email/request`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ email: email.trim() }),
-      });
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? '요청에 실패했습니다.');
+      await requestEmailCode(email.trim());
       setStep('code');
       setInfo('등록된 계정이라면 인증코드가 메일로 발송되었습니다. (유효 5분)');
     } catch (err) {
@@ -49,14 +44,8 @@ export default function EmailLoginForm({ apiBase }: { apiBase: string }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`${apiBase}/auth/email/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ email: email.trim(), code: code.trim() }),
-      });
-      const body = (await res.json().catch(() => null)) as { token?: string; message?: string } | null;
-      if (!res.ok || !body?.token) throw new Error(body?.message ?? '인증에 실패했습니다.');
+      const body = await verifyEmailCode(email.trim(), code.trim());
+      if (!body?.token) throw new Error('인증에 실패했습니다.');
       setAccessToken(body.token);
       router.replace('/dashboard');
     } catch (err) {

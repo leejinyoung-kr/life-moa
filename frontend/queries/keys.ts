@@ -1,7 +1,7 @@
 /**
  * React Query 쿼리 키 팩토리.
  * 키를 한 곳에 모아 무효화(invalidateQueries) 시 오타·불일치를 막는다.
- * 사용: useApiQuery(qk.credentials.list(), '/credentials')
+ * 사용: useApiQuery(qk.credentials.list(), () => getCredentials(qs))
  *      invalidate(qk.credentials.all)  // 계정 관련 전체 무효화
  */
 export const qk = {

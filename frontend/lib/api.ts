@@ -5,9 +5,12 @@
  * 갱신도 실패하면 토큰 제거 후 로그인 페이지로 보낸다.
  */
 
+import { API_PREFIX, paths } from '@/api/paths';
 import { clearVaultToken, getVaultToken, requestVaultUnlock } from './vault';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000' + API_PREFIX;
+// 로그인 화면이 여는 백엔드 주소 — 브라우저를 통째로 보내는 로그인 링크 · 로그인 전 요청이 쓴다
+export const LOGIN_API_BASE = (process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:8000') + API_PREFIX;
 
 // 메모리에 보관 중인 access 토큰 (새로고침 시 사라짐 — ensureSession 으로 복구)
 let accessToken: string | null = null;
@@ -60,7 +63,7 @@ let refreshing: Promise<boolean> | null = null;
 async function refreshOnce(): Promise<{ ok: boolean; status: number }> {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
+    res = await fetch(`${API_BASE}${paths.auth.refresh}`, { method: 'POST', credentials: 'include' });
   } catch {
     return { ok: false, status: 0 };
   }
@@ -311,12 +314,25 @@ export async function apiLogout(): Promise<void> {
   clearVaultToken();
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' });
+    res = await fetch(`${API_BASE}${paths.auth.logout}`, { method: 'POST', credentials: 'include' });
   } catch {
     throw new Error('서버에 연결하지 못해 로그아웃하지 못했습니다.');
   }
   if (!res.ok) throw new Error(`로그아웃에 실패했습니다 (${res.status}).`);
   setAccessToken(null);
+}
+
+// 로그인 전 요청 — 토큰 없이, 서버가 주는 refresh 쿠키를 받게 credentials 포함. 오류 응답이면 서버 message(없으면 fallback)로 던지고, 본문이 없으면 null
+export async function loginPost<T>(path: string, body: unknown, fallback: string): Promise<T | null> {
+  const res = await fetch(`${LOGIN_API_BASE}${path}`, {
+    method: 'POST',
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => null)) as (T & { message?: string }) | null;
+  if (!res.ok) throw new Error(data?.message ?? fallback);
+  return data;
 }
 
 export const api = {

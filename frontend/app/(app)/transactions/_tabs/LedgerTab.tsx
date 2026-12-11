@@ -53,10 +53,36 @@ import {
   IconCreditCard,
 } from '@/components/icons';
 import { notify } from '@/lib/toast';
-import { api } from '@/lib/api';
-import { useApiQuery, useInvalidate, type Paginated } from '@/lib/query';
+import { getAllSavings } from '@/api/saving';
+import {
+  createRecurringSchedule,
+  deleteRecurringSchedule,
+  getRecurringSchedules,
+  toggleRecurringSchedule,
+  updateRecurringSchedule,
+} from '@/api/recurringSchedule';
+import {
+  createTransaction,
+  deleteTransaction,
+  deleteTransactions,
+  exportTransactions,
+  getCategoryTop,
+  getMonthlyTrend,
+  getTransactions,
+  getTransactionSummary,
+  importTransactions,
+  updateTransaction,
+} from '@/api/transaction';
+import {
+  createTransactionFavorite,
+  deleteTransactionFavorite,
+  getTransactionFavorites,
+  reorderTransactionFavorites,
+  updateTransactionFavorite,
+} from '@/api/transactionFavorite';
+import { useApiQuery, useInvalidate } from '@/queries/query';
 import { useFormErrors } from '@/lib/useFormErrors';
-import { qk } from '@/lib/queryKeys';
+import { qk } from '@/queries/keys';
 import { downloadTransactionTemplate } from '@/lib/excel';
 import { usePagination } from '@/lib/usePagination';
 import { useRowSelection } from '@/lib/useRowSelection';
@@ -86,20 +112,12 @@ import {
   monthLabel,
   activeWith,
   categoryOptions,
-  type Category,
-  type Transaction,
-  type TransactionFavorite,
-  type TransactionSummary,
-  type TrendBucket,
-  type CategoryTop,
-  type TransactionType,
-  type RecurringCycle,
-  type WeekendAdjust,
-  type TransferTarget,
-  type Saving,
-  type RecurringSchedule,
 } from '@/lib/finance';
 import { AMT_COLOR, toDay, monthsAgo, useAddTrigger, ruleDayFor } from '../_shared';
+import type { Transaction, TransactionType, TransferTarget } from '@/api/transaction';
+import type { TransactionFavorite } from '@/api/transactionFavorite';
+import type { RecurringCycle, RecurringSchedule, WeekendAdjust } from '@/api/recurringSchedule';
+import type { Category } from '@/api/category';
 
 // prefill: 내역 복사(handleDuplicate) 등으로 추가 모달을 미리 채울 때 사용
 type LedgerDraft = {
@@ -321,7 +339,7 @@ function FavoriteManageModal({
     setPending({ base: favorites, list: next });
     setBusy(true);
     try {
-      await api.put('/transaction-favorites/order', { ids: next.map((f) => f.id) });
+      await reorderTransactionFavorites(next.map((f) => f.id));
       onChanged();
     } catch {
       setPending(null);
@@ -335,7 +353,7 @@ function FavoriteManageModal({
     if (!(await confirm(`즐겨찾기 '${f.title}'을(를) 삭제할까요? 이미 기록한 내역은 그대로 둡니다.`, 'danger'))) return;
     setBusy(true);
     try {
-      await api.del(`/transaction-favorites/${f.id}`);
+      await deleteTransactionFavorite(f.id);
       notify.deleted('즐겨찾기');
       onChanged();
     } catch {
@@ -476,8 +494,8 @@ function FavoriteFormModal({
         payMethod,
         memo: memo || undefined,
       };
-      if (e) await api.put(`/transaction-favorites/${e.id}`, payload);
-      else await api.post('/transaction-favorites', payload);
+      if (e) await updateTransactionFavorite(e.id, payload);
+      else await createTransactionFavorite(payload);
       notify.upserted(e ? 'edit' : 'add', '즐겨찾기');
       onSaved();
     } catch (ex) {
@@ -646,7 +664,7 @@ function LedgerModal({
   const listsReady = leaves.length > 0 && payMethodCats.length > 0 && bankCats.length > 0;
   const targetPickerOpen = state.open && type === 'transfer';
   // 이동 대상 후보 — 자산이동일 때만 조회(연동 없이 단순 기록도 허용하므로 항상 강제하지 않음)
-  const savingsQuery = useApiQuery<Saving[]>(qk.savings.list('transfer-target'), '/savings', {
+  const savingsQuery = useApiQuery(qk.savings.list('transfer-target'), getAllSavings, {
     enabled: targetPickerOpen && targetType === 'saving',
   });
   const targetItems: { id: number; label: string }[] =
@@ -768,8 +786,8 @@ function LedgerModal({
         memo: state.mode === 'edit' ? memo : memo || undefined,
         ...targetPayload(type, targetType, targetId, state.mode === 'edit' && e?.targetId != null),
       };
-      if (state.mode === 'edit' && e) await api.put(`/transactions/${e.id}`, payload);
-      else await api.post('/transactions', payload);
+      if (state.mode === 'edit' && e) await updateTransaction(e.id, payload);
+      else await createTransaction(payload);
       notify.upserted(state.mode, '항목');
       onSaved();
     } catch {
@@ -989,7 +1007,7 @@ function RecurringTransactionModal({
   const { errors, setErrors, clearError, reset } = useFormErrors();
 
   const targetPickerOpen = state.open && type === 'transfer';
-  const savingsQuery = useApiQuery<Saving[]>(qk.savings.list('transfer-target'), '/savings', {
+  const savingsQuery = useApiQuery(qk.savings.list('transfer-target'), getAllSavings, {
     enabled: targetPickerOpen && targetType === 'saving',
   });
   const targetItems: { id: number; label: string }[] =
@@ -1100,8 +1118,8 @@ function RecurringTransactionModal({
         memo: r ? memo : memo || undefined,
         ...targetPayload(type, targetType, targetId, r?.targetId != null),
       };
-      if (r) await api.put(`/recurring-schedules/${r.id}`, payload);
-      else await api.post('/recurring-schedules', payload);
+      if (r) await updateRecurringSchedule(r.id, payload);
+      else await createRecurringSchedule(payload);
       notify.upserted(r ? 'edit' : 'add', '자동이체 설정');
       onSaved();
     } catch {
@@ -1451,34 +1469,22 @@ export default function LedgerTab({
   }, [applied, page, limit]);
   const month = applied.to.slice(0, 7);
 
-  const rowsQuery = useApiQuery<
-    Paginated<Transaction> & { sumIncome: number; sumExpense: number; sumTransfer: number }
-  >(qk.transactions.list({ ...applied, page, limit }), `/transactions?${listQs}`);
-  const summaryQuery = useApiQuery<TransactionSummary>(
-    qk.transactions.summary(month),
-    `/transactions/summary?month=${month}`,
-  );
-  const trendQuery = useApiQuery<TrendBucket[]>(
-    qk.transactions.monthlyTrend(month),
-    `/transactions/monthly-trend?month=${month}`,
-  );
+  const rowsQuery = useApiQuery(qk.transactions.list({ ...applied, page, limit }), () => getTransactions(listQs));
+  const summaryQuery = useApiQuery(qk.transactions.summary(month), () => getTransactionSummary(month));
+  const trendQuery = useApiQuery(qk.transactions.monthlyTrend(month), () => getMonthlyTrend(month));
   // 카테고리 상위 5 — 조회 기간과 따로, 처음엔 지난달. 고르지 않았으면 그릴 때마다 지난달을 다시 계산해 달이 바뀌면 새 달로 받는다
   const lastMonth = shiftMonth(kstMonth(), -1);
   const [pickedTopMonth, setPickedTopMonth] = useState<string | null>(null);
   const topMonth = pickedTopMonth ?? lastMonth;
-  const topQuery = useApiQuery<CategoryTop>(
-    qk.transactions.categoryTop(topMonth),
-    `/transactions/category-top?month=${topMonth}`,
-  );
+  const topQuery = useApiQuery(qk.transactions.categoryTop(topMonth), () => getCategoryTop(topMonth));
   // 달을 바꿔 받는 동안 이전 결과와 선택박스를 그대로 둔다
   const top = useLastValue(topQuery.data ?? null);
   // 고른 달을 아직 받는 중 — 이전 달 결과를 새 달로 읽지 않게 흐리게 하고 알린다
   const topStale = !!top && top.month !== topMonth;
   // 지출이 있는 달만 연도별로 — 고른 달이 목록 밖으로 밀려도(그 달 지출을 다 지운 경우) 선택박스와 본문이 어긋나지 않게 끼워 둔다
   const topMonthGroups = monthGroups(top?.months ?? [], lastMonth, topMonth);
-  const recurringQuery = useApiQuery<RecurringSchedule[]>(
-    qk.recurringSchedules.list('transaction'),
-    '/recurring-schedules?kind=transaction',
+  const recurringQuery = useApiQuery(qk.recurringSchedules.list('transaction'), () =>
+    getRecurringSchedules('transaction'),
   );
   const rows = useMemo(() => rowsQuery.data?.items ?? [], [rowsQuery.data]);
   const total = rowsQuery.data?.total ?? 0;
@@ -1507,7 +1513,7 @@ export default function LedgerTab({
   const reloadRecurring = () => invalidate(qk.recurringSchedules.all);
 
   // 즐겨찾기 — 즐겨찾기 줄·관리 창에서 직접 등록/수정한다 (내역 행에서 등록하지 않음)
-  const favoritesQuery = useApiQuery<TransactionFavorite[]>(qk.transactionFavorites.list(), '/transaction-favorites');
+  const favoritesQuery = useApiQuery(qk.transactionFavorites.list(), getTransactionFavorites);
   const favorites = useMemo(() => favoritesQuery.data ?? [], [favoritesQuery.data]);
   const [favManageOpen, setFavManageOpen] = useState(false);
   const [favForm, setFavForm] = useState<FavoriteFormState>({ open: false });
@@ -1532,7 +1538,7 @@ export default function LedgerTab({
 
   async function handleToggleRecurring(id: number) {
     try {
-      await api.patch(`/recurring-schedules/${id}/toggle`, {});
+      await toggleRecurringSchedule(id);
       reloadRecurring();
     } catch {
       notify.saveFailed();
@@ -1542,7 +1548,7 @@ export default function LedgerTab({
   async function handleRemoveRecurring(id: number) {
     if (!(await confirm('이 자동이체 설정을 삭제할까요? 이미 생성된 거래는 유지됩니다.', 'danger'))) return;
     try {
-      await api.del(`/recurring-schedules/${id}`);
+      await deleteRecurringSchedule(id);
       notify.deleted('자동이체 설정');
       reloadRecurring();
     } catch {
@@ -1553,7 +1559,7 @@ export default function LedgerTab({
   async function handleRemove(id: number) {
     if (!(await confirm('이 내역을 삭제할까요?', 'danger'))) return;
     try {
-      await api.del(`/transactions/${id}`);
+      await deleteTransaction(id);
       notify.deleted('내역');
       clear();
       reload();
@@ -1585,7 +1591,7 @@ export default function LedgerTab({
     if (selected.size === 0) return;
     if (!(await confirm(`선택한 ${selected.size}건을 삭제할까요?`, 'danger'))) return;
     try {
-      await api.del('/transactions/bulk', { ids: [...selected] });
+      await deleteTransactions([...selected]);
       notify.deleted(`${selected.size}건`);
       clear();
       reload();
@@ -1611,10 +1617,7 @@ export default function LedgerTab({
     ev.target.value = '';
     if (!file) return;
     try {
-      const res = await api.upload<{ imported: number; failed: number; errors: { row: number; message: string }[] }>(
-        '/transactions/import',
-        file,
-      );
+      const res = await importTransactions(file);
       if (res.failed > 0) {
         notify.excelPartial(
           res.imported,
@@ -1641,7 +1644,7 @@ export default function LedgerTab({
     if (applied.cat) params.set('category', applied.cat);
     if (applied.q) params.set('q', applied.q);
     try {
-      await api.download(`/transactions/export?${params.toString()}`, '가계부.xlsx');
+      await exportTransactions(params.toString());
       notify.success('다운로드가 완료됐습니다.');
     } catch (err) {
       notify.error((err as Error).message || '다운로드에 실패했습니다.');

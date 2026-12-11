@@ -2,16 +2,17 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { notify, copyToClipboard } from '@/lib/toast';
-import { api } from '@/lib/api';
+import { getBackupCodes, getTotp, revealCredential, saveBackupCodes } from '@/api/credential';
 import { getVaultToken } from '@/lib/vault';
 import { useLastValue } from '@/lib/useLastValue';
-import { fmtCredDate, type Credential, type CredentialSecret, type TotpCode, type BackupCodes } from '@/lib/credential';
+import { fmtCredDate } from '@/lib/credential';
 import Modal from '@/components/Modal';
 import Button from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import IconButton from '@/components/ui/IconButton';
 import { IconCopy, IconEye, IconClock, IconClose } from '@/components/icons';
 import ServiceTile from './ServiceTile';
+import type { Credential, CredentialSecret, TotpCode } from '@/api/credential';
 
 // 설정의 pwAutoHide(10s|30s|1m|none) → ms. none/누락 시 null(자동 숨김 안 함)
 function pwAutoHideMs(v: string | undefined): number | null {
@@ -81,8 +82,7 @@ export default function DetailModal({
     let active = true;
     let watch: ReturnType<typeof setInterval> | undefined;
     const vaultAtSend = !!getVaultToken();
-    api
-      .get<CredentialSecret>(`/credentials/${cred.id}/reveal`)
+    revealCredential(cred.id)
       .then((s) => {
         if (!active) return;
         // 마스터 잠금을 쓰는 경우(보낼 때나 받을 때 잠금 해제 토큰이 있음)만 — 자동 잠금 · 「지금 잠그기」 로 토큰이 사라지면 평문을 버린다.
@@ -122,8 +122,7 @@ export default function DetailModal({
     let active = true;
     let next: ReturnType<typeof setTimeout> | undefined;
     const fetchCode = () =>
-      api
-        .get<TotpCode>(`/credentials/${cred.id}/totp`)
+      getTotp(cred.id)
         .then((t) => {
           if (!active) return;
           setTotp(t);
@@ -180,7 +179,7 @@ export default function DetailModal({
     setBackupBusy(true);
     const id = cred.id;
     try {
-      const updated = await api.put<Credential>(`/credentials/${id}/backup-codes`, { codes });
+      const updated = await saveBackupCodes(id, codes);
       // 목록은 창을 닫았어도 새로 받는다 — 다시 열었을 때 옛 상태(코드 없음 · 교체 경고)가 보이지 않게
       onChanged();
       notify.success('백업코드를 저장했습니다.');
@@ -202,7 +201,7 @@ export default function DetailModal({
     const id = cred.id;
     const vaultAtSend = !!getVaultToken();
     try {
-      const r = await api.get<BackupCodes>(`/credentials/${id}/backup-codes`);
+      const r = await getBackupCodes(id);
       if (currentId.current !== id) return;
       // 응답이 오는 사이 보관함이 잠겼으면 받은 코드를 화면에 두지 않는다
       if (vaultAtSend && !getVaultToken()) return;

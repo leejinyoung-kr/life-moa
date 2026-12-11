@@ -6,6 +6,7 @@ import EmailLoginForm from './EmailLoginForm';
 import DemoLoginButton from './DemoLoginButton';
 import { IS_DEMO } from '@/lib/demo';
 import LoginGate from './LoginGate';
+import { loginLinks } from '@/api/auth';
 import Wordmark from '@/components/Wordmark';
 import Button from '@/components/ui/Button';
 import ErrorBanner from '@/components/ErrorBanner';
@@ -43,7 +44,6 @@ function GoogleIcon() {
 }
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:8000';
   // 허용되지 않은 계정 로그인 시 백엔드가 ?error=not_allowed 로 리다이렉트
   const isNotAllowed = (await searchParams).error === 'not_allowed';
 
@@ -89,15 +89,15 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
                   샘플 데이터가 담긴 데모 계정입니다. 로그인 없이 바로 둘러볼 수 있습니다.
                 </span>
               </div>
-              <DemoLoginButton apiBase={`${backendUrl}/api/v1`} />
+              <DemoLoginButton />
             </div>
           ) : (
             <div className="flex flex-col gap-2.5">
-              <Button href={`${backendUrl}/api/v1/auth/google`} variant="ghost" size="lg" className="w-full">
+              <Button href={loginLinks.google} variant="ghost" size="lg" className="w-full">
                 <GoogleIcon />
                 Google 계정으로 계속하기
               </Button>
-              <EmailLoginForm apiBase={`${backendUrl}/api/v1`} />
+              <EmailLoginForm />
             </div>
           )}
 
@@ -105,7 +105,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           {process.env.NODE_ENV !== 'production' && (
             <div className="flex items-center gap-3 pt-3.5 border-t border-dashed border-border">
               <span className="flex-1 text-[0.78rem] text-muted">로컬 개발 환경에서만 보입니다.</span>
-              <Button href={`${backendUrl}/api/v1/auth/dev-login`} variant="ghost">
+              <Button href={loginLinks.devLogin} variant="ghost">
                 로컬 개발 로그인 (dev-login)
               </Button>
             </div>

@@ -16,50 +16,9 @@ import {
   IconRefresh,
   IconAlertTriangle,
 } from '@/components/icons';
+import type { AccessAction, SessionDeviceType } from '@/api/security';
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
-
-export type SessionDeviceType = 'desktop' | 'mobile' | 'unknown';
-export type SessionStatus = 'active' | 'unverified';
-
-export interface LoginSession {
-  id: number;
-  device: string;
-  deviceType: SessionDeviceType;
-  location: string;
-  isCurrent: boolean;
-  status: SessionStatus;
-  lastActiveAt: string; // ISO
-}
-
-// 접근 감사 로그 동작 (백엔드 enum AccessAction 과 같다)
-export type AccessAction =
-  | 'cred_reveal'
-  | 'cred_totp'
-  | 'cred_backup'
-  | 'backup_codes_generate'
-  | 'vault_unlock'
-  | 'vault_disable'
-  | 'session_revoke'
-  | 'data_export'
-  | 'refresh_grace'
-  | 'refresh_reuse';
-
-export interface AccessLogEntry {
-  id: number;
-  action: AccessAction;
-  targetType: string;
-  targetId: number;
-  targetName: string;
-  ip: string | null;
-  userAgent: string | null;
-  at: string; // ISO
-}
-
-export interface VaultStatus {
-  enabled: boolean;
-  timeoutMin: number;
-}
 
 // 접근 동작 → 라벨/아이콘
 export const ACCESS_ACTION_META: Record<AccessAction, { label: string; Icon: IconComponent }> = {

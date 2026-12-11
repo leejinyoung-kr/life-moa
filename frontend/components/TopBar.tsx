@@ -12,7 +12,7 @@ import GlobalSearch from './GlobalSearch';
 import Wordmark from './Wordmark';
 import IconButton from './ui/IconButton';
 import { IconBell, IconMoon, IconSun } from './icons';
-import { qk } from '@/lib/queryKeys';
+import { qk } from '@/queries/keys';
 import { useUnreadCount } from '@/lib/useUnreadCount';
 import { useTheme } from '@/lib/useTheme';
 

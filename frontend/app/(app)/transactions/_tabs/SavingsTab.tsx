@@ -15,11 +15,11 @@ import { useConfirm } from '@/components/ConfirmModal';
 import { IconBank, IconWon, IconTrendUp, IconAlertTriangle, IconEdit, IconCopy, IconTrash } from '@/components/icons';
 import { notify } from '@/lib/toast';
 import { useFormErrors } from '@/lib/useFormErrors';
-import { api } from '@/lib/api';
+import { createSaving, deleteSaving, deleteSavings, getSavings, getSavingSummary, updateSaving } from '@/api/saving';
 import { usePagination } from '@/lib/usePagination';
 import { useRowSelection } from '@/lib/useRowSelection';
-import { useApiQuery, useInvalidate, type Paginated } from '@/lib/query';
-import { qk } from '@/lib/queryKeys';
+import { useApiQuery, useInvalidate } from '@/queries/query';
+import { qk } from '@/queries/keys';
 import MobileCard, { MobileCardList } from '@/components/MobileCard';
 import TableEmptyRow from '@/components/TableEmptyRow';
 import FilterPanel from '@/components/FilterPanel';
@@ -32,13 +32,11 @@ import {
   dotDate,
   daysUntil,
   calcMaturityAmount,
-  type Category,
-  type Saving,
-  type SavingSummary,
-  type SavingType,
 } from '@/lib/finance';
 import { toDay, useAddTrigger } from '../_shared';
 import { UnitInput } from './modalParts';
+import type { Saving, SavingType } from '@/api/saving';
+import type { Category } from '@/api/category';
 
 type ModalState = { open: boolean; mode: 'add' | 'edit'; editing?: Saving; prefill?: Saving };
 
@@ -117,8 +115,8 @@ function SavingsModal({
         balance: balance ? Number(balance) : undefined,
         memo: memo || undefined,
       };
-      if (state.mode === 'edit' && e) await api.put(`/savings/${e.id}`, payload);
-      else await api.post('/savings', payload);
+      if (state.mode === 'edit' && e) await updateSaving(e.id, payload);
+      else await createSaving(payload);
       notify.upserted(state.mode, '예적금');
       onSaved();
     } catch {
@@ -275,8 +273,8 @@ export default function SavingsTab({
     params.set('limit', String(limit));
     return params.toString();
   }, [applied, page, limit]);
-  const rowsQuery = useApiQuery<Paginated<Saving>>(qk.savings.list({ ...applied, page, limit }), `/savings?${listQs}`);
-  const summaryQuery = useApiQuery<SavingSummary>(['savings', 'summary'], '/savings/summary');
+  const rowsQuery = useApiQuery(qk.savings.list({ ...applied, page, limit }), () => getSavings(listQs));
+  const summaryQuery = useApiQuery(['savings', 'summary'], getSavingSummary);
   const rows = useMemo(() => rowsQuery.data?.items ?? [], [rowsQuery.data]);
   const total = rowsQuery.data?.total ?? 0;
   const summary = summaryQuery.data ?? null;
@@ -294,7 +292,7 @@ export default function SavingsTab({
       : '이 예적금을 삭제할까요?';
     if (!(await confirm(message, 'danger'))) return;
     try {
-      await api.del(`/savings/${id}`);
+      await deleteSaving(id);
       notify.deleted('예적금');
       clear();
       reload();
@@ -312,7 +310,7 @@ export default function SavingsTab({
     if (selected.size === 0) return;
     if (!(await confirm(`선택한 ${selected.size}건을 삭제할까요?`, 'danger'))) return;
     try {
-      await api.del('/savings/bulk', { ids: [...selected] });
+      await deleteSavings([...selected]);
       notify.deleted(`${selected.size}건`);
       clear();
       reload();

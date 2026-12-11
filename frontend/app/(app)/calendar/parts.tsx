@@ -3,7 +3,7 @@
  * 유형은 색만이 아니라 모양으로도 구분한다 (구독 결제 채운 원 · 입금/만기 네모 · 서류 만료 마름모 · 할일 빈 원 · 공휴일 빨간 빈 원).
  */
 import { IconBell } from '@/components/icons';
-import type { EvType } from '@/lib/calendar';
+import type { EvType } from '@/api/calendar';
 
 // 유형별 표식 모양 (md 9px / sm 5px — 휴대폰 날짜 칸의 점)
 const MARK: Record<EvType, { md: string; sm: string }> = {

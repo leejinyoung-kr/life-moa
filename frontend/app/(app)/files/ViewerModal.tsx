@@ -3,14 +3,15 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { notify } from '@/lib/toast';
-import { api } from '@/lib/api';
+import { getFileText, getFileUrl } from '@/api/file';
 import Modal from '@/components/Modal';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import { IconClose, IconDownload, IconDoc, IconImage } from '@/components/icons';
-import { useApiQuery } from '@/lib/query';
+import { useApiQuery } from '@/queries/query';
 import { useLastValue } from '@/lib/useLastValue';
-import { fileExt, fmtFileDate, formatBytes, isImage, isPdf, isText, type FileItem } from './shared';
+import { fileExt, fmtFileDate, formatBytes, isImage, isPdf, isText } from './shared';
+import type { FileItem } from '@/api/file';
 
 // 미리보기를 기다리는 동안 보여 주는 자리
 function Placeholder({ icon, text }: { icon: React.ReactNode; text: string }) {
@@ -39,22 +40,17 @@ export default function ViewerModal({
   const [loadedPreview, setLoadedPreview] = useState<{ id: number; url: string } | null>(null);
   // 글자 파일은 서버가 앞부분(최대 512KB)을 글자로 돌려준다 — B2 를 직접 읽으면 CORS · 인코딩 문제가 있어서
   const textMode = !!file && isText(file.mimeType, file.name);
-  const textQuery = useApiQuery<{ text: string; truncated: boolean }>(
-    ['file-text', file?.id],
-    `/files/${file?.id}/text`,
-    {
-      enabled: textMode,
-      staleTime: 60 * 1000,
-      retry: false,
-    },
-  );
+  const textQuery = useApiQuery(['file-text', file?.id], () => getFileText(file?.id ?? 0), {
+    enabled: textMode,
+    staleTime: 60 * 1000,
+    retry: false,
+  });
 
   useEffect(() => {
     if (!file) return;
     if (!isImage(file.mimeType) && !isPdf(file.mimeType)) return;
     let cancelled = false;
-    api
-      .get<{ url: string }>(`/files/${file.id}/url?disposition=inline`)
+    getFileUrl(file.id, true)
       .then(({ url }) => {
         if (!cancelled) setLoadedPreview({ id: file.id, url });
       })

@@ -4,12 +4,8 @@
  * VAPID 키가 서버에 없으면(enabled=false) 모든 함수가 조용히 실패(no-op)한다.
  */
 
-import { api } from './api';
-
-interface PublicKeyRes {
-  enabled: boolean;
-  publicKey: string | null;
-}
+import type { PublicKeyRes } from '@/api/push';
+import { getPushPublicKey, requestTestPush, subscribePush, unsubscribePush } from '@/api/push';
 
 // Base64URL VAPID 키 → Uint8Array (PushManager.subscribe applicationServerKey 형식)
 function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
@@ -32,7 +28,7 @@ export function isPushSupported(): boolean {
 // 서버에서 VAPID 공개키/활성여부 조회
 export async function fetchPushStatus(): Promise<PublicKeyRes> {
   try {
-    return await api.get<PublicKeyRes>('/push/public-key');
+    return await getPushPublicKey();
   } catch {
     return { enabled: false, publicKey: null };
   }
@@ -64,7 +60,7 @@ export async function enablePush(): Promise<boolean> {
     applicationServerKey: urlBase64ToUint8Array(status.publicKey),
   });
 
-  await api.post('/push/subscribe', sub.toJSON());
+  await subscribePush(sub.toJSON());
   return true;
 }
 
@@ -78,7 +74,7 @@ export async function syncPushSubscription(): Promise<void> {
   synced = true;
   try {
     const sub = await getCurrentSubscription();
-    if (sub) await api.post('/push/subscribe', sub.toJSON());
+    if (sub) await subscribePush(sub.toJSON());
   } catch {
     synced = false;
   }
@@ -91,7 +87,7 @@ export function resetPushSync(): void {
 
 // 테스트 푸시 발송 — 본인 모든 기기로 더미 알림. 서버활성/구독수 반환(진단용)
 export async function sendTestPush(): Promise<{ enabled: boolean; subscriptions: number }> {
-  return api.post<{ enabled: boolean; subscriptions: number }>('/push/test', {});
+  return requestTestPush();
 }
 
 // 푸시 구독 해제 — 브라우저 구독 취소 + 서버 삭제
@@ -100,5 +96,5 @@ export async function disablePush(): Promise<void> {
   if (!sub) return;
   const endpoint = sub.endpoint;
   await sub.unsubscribe().catch(() => {});
-  await api.post('/push/unsubscribe', { endpoint }).catch(() => {});
+  await unsubscribePush(endpoint).catch(() => {});
 }

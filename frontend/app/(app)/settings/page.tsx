@@ -7,8 +7,8 @@
 import { useEffect, useState } from 'react';
 import { notify } from '@/lib/toast';
 import { eulreul } from '@/lib/korean';
-import { useApiQuery } from '@/lib/query';
-import { qk } from '@/lib/queryKeys';
+import { useApiQuery } from '@/queries/query';
+import { qk } from '@/queries/keys';
 import AppShell from '@/components/AppShell';
 import PageHeader from '@/components/PageHeader';
 import { IconArchive, IconDownload, IconSend, IconUpload } from '@/components/icons';
@@ -19,7 +19,11 @@ import { useConfirm } from '@/components/ConfirmModal';
 import Button, { buttonClasses } from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import Toggle from '@/components/ui/Toggle';
-import { api, apiDownload, setAccessToken } from '@/lib/api';
+import { setAccessToken } from '@/api/auth';
+import { deleteAccount } from '@/api/auth';
+import { exportAllBackup, exportCredentialsBackup, importCredentialsBackup } from '@/api/backup';
+import { getSettings } from '@/api/settings';
+import { exportTransactions } from '@/api/transaction';
 import { clearVaultToken } from '@/lib/vault';
 import { leaveToLogin } from '@/lib/signout';
 import {
@@ -30,13 +34,13 @@ import {
   disablePush,
   sendTestPush,
 } from '@/lib/push';
-import type { Settings } from '@/lib/settings';
+
 import { SettingGroup, SettingRow } from '@/components/SettingGroup';
 import { useSettingsPatch } from '@/lib/useSettingsPatch';
 
 export default function SettingsPage() {
   const { confirm, confirmElement } = useConfirm();
-  const settingsQuery = useApiQuery<Settings>(qk.settings.detail(), '/settings');
+  const settingsQuery = useApiQuery(qk.settings.detail(), getSettings);
   const s = settingsQuery.data ?? null;
   const error = settingsQuery.error?.message ?? null;
 
@@ -48,7 +52,7 @@ export default function SettingsPage() {
     if (!(await confirm('계정 백업 JSON 을 현재 보관함에 추가할까요? 덮어쓰지 않고 추가됩니다.', 'primary', '추가')))
       return;
     try {
-      const r = await api.upload<{ imported: number; skipped: number; errors: string[] }>('/import/credentials', file);
+      const r = await importCredentialsBackup(file);
       if (r.errors.length) notify.error(`${r.imported}건 복원 · ${r.skipped}건 건너뜀 (형식 오류 포함)`);
       else if (r.skipped) notify.success(`${r.imported}건 복원, ${r.skipped}건 건너뜀`);
       else notify.success(`계정 ${r.imported}건을 복원했습니다.`);
@@ -57,10 +61,10 @@ export default function SettingsPage() {
     }
   }
 
-  // 데이터 내보내기 — 인증 첨부 후 파일 다운로드
-  async function exportData(path: string, filename: string) {
+  // 데이터 내보내기 — 받은 내려받기 함수를 실행하고 결과를 알린다
+  async function exportData(download: () => Promise<void>) {
     try {
-      await apiDownload(path, filename);
+      await download();
       notify.downloaded();
     } catch {
       notify.error('내보내기에 실패했습니다.');
@@ -72,7 +76,7 @@ export default function SettingsPage() {
     if (!(await confirm('계정을 영구 삭제할까요? 모든 데이터가 사라지며 되돌릴 수 없습니다.', 'danger', '계정 삭제')))
       return;
     try {
-      await api.del('/auth/me');
+      await deleteAccount();
       setAccessToken(null);
       clearVaultToken();
       // 전체를 새로 불러 지운 계정의 캐시를 버린다(알림은 새 화면에 남지 않아 로그인 화면이 곧 확인이다)
@@ -276,7 +280,7 @@ export default function SettingsPage() {
         <div className="flex flex-col gap-6 min-w-0">
           <SettingGroup title="데이터">
             <SettingRow stack label="가계부 데이터" desc="전체 거래 내역을 엑셀(.xlsx)로 다운로드">
-              <Button variant="ghost" size="sm" onClick={() => exportData('/transactions/export', '가계부.xlsx')}>
+              <Button variant="ghost" size="sm" onClick={() => exportData(() => exportTransactions())}>
                 <IconDownload />
                 엑셀 다운로드
               </Button>
@@ -286,7 +290,7 @@ export default function SettingsPage() {
               label="계정 보관함"
               desc="암호화된 JSON 으로 백업합니다. 복원은 같은 계정의 백업만, 현재 보관함에 추가됩니다 (덮어쓰지 않음)."
             >
-              <Button variant="ghost" size="sm" onClick={() => exportData('/export/credentials', '계정백업.json')}>
+              <Button variant="ghost" size="sm" onClick={() => exportData(exportCredentialsBackup)}>
                 <IconDownload />
                 JSON 백업
               </Button>
@@ -297,7 +301,7 @@ export default function SettingsPage() {
               </label>
             </SettingRow>
             <SettingRow stack label="전체 백업" desc="모든 데이터·메모를 ZIP으로 다운로드">
-              <Button variant="ghost" size="sm" onClick={() => exportData('/export/backup', '생활모아-백업.zip')}>
+              <Button variant="ghost" size="sm" onClick={() => exportData(exportAllBackup)}>
                 <IconArchive />
                 ZIP 다운로드
               </Button>

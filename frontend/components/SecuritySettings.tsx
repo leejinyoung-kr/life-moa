@@ -5,18 +5,20 @@
  * 설정 화면의 보안 탭에 있던 것을 보안 화면으로 옮겼다. 설정값은 /settings, 잠금은 /security/vault 와 연동한다.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { getSettings } from '@/api/settings';
+import { disableVault, getVaultStatus, setupVault } from '@/api/security';
 import { notify } from '@/lib/toast';
-import { useApiQuery, useInvalidate } from '@/lib/query';
-import { qk } from '@/lib/queryKeys';
+import { useApiQuery, useInvalidate } from '@/queries/query';
+import { qk } from '@/queries/keys';
 import { clearVaultToken } from '@/lib/vault';
 import { useSettingsPatch } from '@/lib/useSettingsPatch';
-import { SESSION_EXPIRY_OPTIONS, PW_AUTO_HIDE_OPTIONS, type Settings } from '@/lib/settings';
-import type { VaultStatus } from '@/lib/security';
+import { SESSION_EXPIRY_OPTIONS, PW_AUTO_HIDE_OPTIONS } from '@/lib/settings';
+
 import { SettingGroup, SettingRow } from '@/components/SettingGroup';
 import { IconLock } from '@/components/icons';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
+import type { VaultStatus } from '@/api/security';
 
 // 자동잠금 시간 옵션 (분)
 const VAULT_TIMEOUT_OPTIONS = [
@@ -30,7 +32,7 @@ const VAULT_TIMEOUT_OPTIONS = [
 // 세션 자동 만료 선택 행 — 로그인 기기 카드 맨 아래에 놓는다
 export function SessionExpiryRow() {
   const patch = useSettingsPatch();
-  const s = useApiQuery<Settings>(qk.settings.detail(), '/settings').data ?? null;
+  const s = useApiQuery(qk.settings.detail(), getSettings).data ?? null;
   return (
     <SettingRow label="세션 자동 만료" desc="비활성 시간 후 자동 로그아웃">
       <select
@@ -54,7 +56,7 @@ export function SessionExpiryRow() {
 export default function SecuritySettings() {
   const patch = useSettingsPatch();
   const invalidate = useInvalidate();
-  const s = useApiQuery<Settings>(qk.settings.detail(), '/settings').data ?? null;
+  const s = useApiQuery(qk.settings.detail(), getSettings).data ?? null;
 
   // 마스터 잠금
   const [vault, setVault] = useState<VaultStatus | null>(null);
@@ -65,7 +67,7 @@ export default function SecuritySettings() {
   // 마스터 잠금 상태 로드
   const loadVault = useCallback(async () => {
     try {
-      const v = await api.get<VaultStatus>('/security/vault');
+      const v = await getVaultStatus();
       setVault(v);
       setVaultTimeout(v.timeoutMin);
     } catch {
@@ -82,7 +84,7 @@ export default function SecuritySettings() {
     if (!vaultPw || vaultSaving) return;
     setVaultSaving(true);
     try {
-      await api.post('/security/vault/setup', { password: vaultPw, timeoutMin: vaultTimeout });
+      await setupVault(vaultPw, vaultTimeout);
       setVaultPw('');
       notify.success('마스터 잠금을 설정했습니다.');
       loadVault();
@@ -99,7 +101,7 @@ export default function SecuritySettings() {
     if (!vaultPw || vaultSaving) return;
     setVaultSaving(true);
     try {
-      await api.post('/security/vault/disable', { password: vaultPw });
+      await disableVault(vaultPw);
       setVaultPw('');
       clearVaultToken();
       notify.success('마스터 잠금을 해제했습니다.');

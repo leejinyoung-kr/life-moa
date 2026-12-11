@@ -1,9 +1,8 @@
 'use client';
 
 /**
- * React Query 얇은 래퍼 — 기존 lib/api 위에 올린다.
- * 페이지는 useState+useEffect+load() 대신 useApiQuery/useApiMutation 으로 전환한다.
- * api.ts 가 401(refresh)·423(잠금해제) 를 이미 처리하므로 여기선 캐싱/무효화만 더한다.
+ * React Query 얇은 래퍼 — api/<기능>.ts 함수 위에 올린다 (화면 → 이 훅 → api 함수 → lib/api).
+ * lib/api.ts 가 401(refresh)·423(잠금해제) 를 이미 처리하므로 여기선 캐싱/무효화만 더한다.
  */
 import {
   useQuery,
@@ -13,26 +12,16 @@ import {
   type UseQueryOptions,
   type UseMutationOptions,
 } from '@tanstack/react-query';
-import { api } from './api';
 
-// 서버 페이지네이션 응답 형태 — 백엔드 Paginated<T> 와 1:1.
-// 추가 집계(no2fa·doneCount·sum 등)는 호출부에서 교집합 타입으로 확장한다.
-export interface Paginated<T> {
-  items: T[];
-  total: number;
-  page: number;
-  limit: number;
-}
-
-// GET 쿼리 — 키 + 경로만 주면 캐싱·중복제거·로딩/에러 제공
+// GET 쿼리 — 키 + api 함수를 주면 캐싱·중복제거·로딩/에러 제공
 export function useApiQuery<T>(
   key: QueryKey,
-  path: string,
+  fetcher: () => Promise<T>,
   options?: Omit<UseQueryOptions<T, Error, T, QueryKey>, 'queryKey' | 'queryFn'>,
 ) {
   return useQuery<T, Error>({
     queryKey: key,
-    queryFn: () => api.get<T>(path),
+    queryFn: fetcher,
     ...options,
   });
 }

@@ -53,12 +53,16 @@ frontend/
 │   ├── TopBar.tsx         # 상단 헤더 (다크 토글·미읽음 폴링)
 │   ├── VaultUnlockModal.tsx # 마스터 잠금 해제 모달 (423 자동)
 │   └── icons.tsx          # SVG 아이콘 모음
+├── api/
+│   ├── paths.ts           # 백엔드 API 경로 전체
+│   └── <기능>.ts          # 응답 타입 + 호출 함수 (화면은 이것만 부른다)
+├── queries/
+│   ├── query.ts           # useApiQuery / useApiMutation / useInvalidate
+│   └── keys.ts            # 쿼리 키 팩토리 (전 도메인)
 └── lib/
-    ├── api.ts             # fetch 래퍼 (401 refresh·423 vault·x-vault-token)
-    ├── query.ts           # useApiQuery / useApiMutation / useInvalidate
-    ├── queryKeys.ts       # 쿼리 키 팩토리 (전 도메인)
+    ├── api.ts             # fetch 래퍼 (401 refresh·423 vault·x-vault-token) — api/ 만 부른다
     ├── vault.ts           # 마스터 잠금 토큰 (메모리)
-    └── ...                # 도메인별 타입·유틸
+    └── ...                # 화면 도우미 (형식 · 라벨 · 메뉴 경로)
 ```
 
 > 서버 데이터는 전부 **React Query**(useApiQuery/useApiMutation)로 다룹니다. 페이지에 다시 들어오면 30초 캐시를 쓰고, 저장 뒤에는 invalidate 로 자동 갱신합니다.

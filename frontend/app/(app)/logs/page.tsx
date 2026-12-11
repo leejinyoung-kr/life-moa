@@ -12,25 +12,14 @@ import ListToolbar from '@/components/ListToolbar';
 import ErrorBanner from '@/components/ErrorBanner';
 import EmptyState from '@/components/EmptyState';
 import { IconCaret } from '@/components/icons';
-import { useApiQuery } from '@/lib/query';
-import { qk } from '@/lib/queryKeys';
+import { useApiQuery } from '@/queries/query';
+import { qk } from '@/queries/keys';
 import { usePagination } from '@/lib/usePagination';
 import { localDate } from '@/lib/finance';
 import FilterPanel from '@/components/FilterPanel';
 import { Card } from '@/components/ui/Card';
-
-type LogLevel = 'info' | 'warn' | 'error';
-type LogCategory = 'recurring_buy' | 'recurring_tx' | 'cron' | 'asset' | 'file' | 'security' | 'notification';
-
-interface SystemLog {
-  id: number;
-  user_id: number | null;
-  level: LogLevel;
-  category: LogCategory;
-  message: string;
-  metadata: Record<string, unknown> | null;
-  created_at: string;
-}
+import type { LogCategory, LogLevel } from '@/api/systemLog';
+import { getSystemLogs } from '@/api/systemLog';
 
 const CATEGORY_LABEL: Record<LogCategory, string> = {
   recurring_buy: '반복매수',
@@ -163,10 +152,7 @@ export default function LogsPage() {
 
   const qs = useMemo(() => new URLSearchParams(queryParams).toString(), [queryParams]);
 
-  const logsQuery = useApiQuery<{ items: SystemLog[]; total: number }>(
-    qk.systemLogs.list(queryParams),
-    `/system-logs?${qs}`,
-  );
+  const logsQuery = useApiQuery(qk.systemLogs.list(queryParams), () => getSystemLogs(qs));
   const items = logsQuery.data?.items ?? [];
   const total = logsQuery.data?.total ?? 0;
   const totalPages = Math.ceil(total / limit) || 1;

@@ -1,30 +1,4 @@
-/**
- * 캘린더 공통 타입 · 유형 라벨/옵션 · 범례.
- * 백엔드 응답 DTO(/calendar)와 1:1 대응한다.
- */
-
-export type EvType = 'pay' | 'due' | 'exp' | 'task' | 'holiday';
-export type VirtSource = 'subscription' | 'saving' | 'holiday';
-export type RecurFreq = 'none' | 'weekly' | 'monthly' | 'yearly';
-
-export interface CalEvent {
-  id: number;
-  date: string; // YYYY-MM-DD — 반복 일정이면 이번 발생일
-  type: EvType;
-  title: string;
-  memo: string | null;
-  virtual: boolean; // true = 다른 테이블에서 연동된 가상 이벤트
-  startDate?: string; // 실제 일정의 원래 날짜 (반복 일정이면 첫 회차) — 수정 폼 기준
-  sourceType?: VirtSource; // 연동 원본 테이블
-  recurFreq?: RecurFreq;
-  recurUntil?: string | null;
-  isLunar?: boolean;
-  lunarMonth?: number | null;
-  lunarDay?: number | null;
-  lunarLeap?: boolean;
-  notify?: boolean; // 당일 오전 9시 알림(푸시) — 직접 등록한 일정만
-}
-
+import type { EvType, RecurFreq, VirtSource } from '@/api/calendar';
 export const RECUR_FREQ_LABEL: Record<RecurFreq, string> = {
   none: '반복 없음',
   weekly: '매주',
@@ -51,10 +25,6 @@ export const VIRT_SOURCE_META: Record<VirtSource, { label: string; path: string 
   saving: { label: '예적금', path: '/transactions?tab=savings' },
   holiday: { label: '공휴일', path: '' },
 };
-
-export interface UpcomingEvent extends CalEvent {
-  daysUntil: number;
-}
 
 export const EV_TYPE_LABEL: Record<EvType, string> = {
   pay: '구독 결제',

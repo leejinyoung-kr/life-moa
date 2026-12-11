@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import ConfirmModal from './ConfirmModal';
 import ErrorBanner from './ErrorBanner';
 import { IconLock } from './icons';
-import { api } from '@/lib/api';
+import { unlockVault } from '@/api/security';
 import { registerVaultUnlock, setVaultToken } from '@/lib/vault';
 
 export default function VaultUnlockModal() {
@@ -49,7 +49,7 @@ export default function VaultUnlockModal() {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.post<{ token: string; expiresIn: number }>('/security/vault/unlock', { password });
+      const r = await unlockVault(password);
       setVaultToken(r.token, r.expiresIn);
       finish(true);
     } catch (e) {

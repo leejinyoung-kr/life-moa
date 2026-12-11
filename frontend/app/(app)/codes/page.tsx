@@ -24,15 +24,14 @@ import Segmented from '@/components/ui/Segmented';
 import DragScroll from '@/components/DragScroll';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { IconBan, IconDrag, IconEdit, IconPlay, IconPlus, IconRefresh, IconTrash } from '@/components/icons';
-import { api } from '@/lib/api';
-import { useApiQuery } from '@/lib/query';
+import { createCategory, deleteCategory, getCodeItems, seedCategories, updateCategory } from '@/api/category';
+import { useApiQuery } from '@/queries/query';
 import { PageLoading } from '@/components/QueryState';
-
-type Domain = 'transaction' | 'pay_method' | 'subscription' | 'saving' | 'bank' | 'credential_cat';
+import type { CategoryDomain, CodeItem } from '@/api/category';
 
 // 자산 유형(asset)은 순자산 계산에 고정돼 어느 화면도 읽지 않아 탭에서 뺐다 — DB 행 · enum 은 남아 있다 (2026-10-20)
 // 예적금 유형은 값이 백엔드 enum 이라 이름 · 순서 · 숨김만 반영된다. 투자 유형은 2026-11 투자 기능을 주식모아로 옮기며 뺐다 (ADR 0011)
-const DOMAINS: { key: Domain; label: string; desc: string }[] = [
+const DOMAINS: { key: CategoryDomain; label: string; desc: string }[] = [
   { key: 'transaction', label: '가계부 카테고리', desc: '수입/지출 내역의 카테고리' },
   { key: 'pay_method', label: '결제수단', desc: '카드·계좌·간편결제 등 — 가계부 · 구독' },
   { key: 'subscription', label: '구독 카테고리', desc: 'OTT·음악·클라우드 등' },
@@ -40,16 +39,6 @@ const DOMAINS: { key: Domain; label: string; desc: string }[] = [
   { key: 'bank', label: '은행/기관', desc: '예적금·계좌의 은행/금융기관' },
   { key: 'credential_cat', label: '계정 카테고리', desc: '개발·금융·소셜 등' },
 ];
-
-interface CodeItem {
-  id: number;
-  domain: string;
-  code: string;
-  label: string;
-  parentCode: string | null; // 소분류면 대분류 code (가계부 도메인 2계층)
-  sortOrder: number;
-  isActive: boolean;
-}
 
 const NEW_PARENT = '__new__';
 
@@ -154,13 +143,13 @@ function SortableRow({
 // 추가 폼에서 "새 대분류" 선택값
 
 export default function CodesPage() {
-  const [domain, setDomain] = useState<Domain>('transaction');
+  const [domain, setDomain] = useState<CategoryDomain>('transaction');
   // 가계부 도메인만 2계층(대분류→소분류) — 그룹 렌더 + 추가 시 대분류 선택
   const hierDomain = domain === 'transaction';
   // 종류마다 따로 캐시한다 — 탭을 바꾸면 이전 종류 목록이 남지 않고, 늦게 온 이전 응답이 덮어쓰지도 않는다.
   // 키는 다른 화면(가계부 · 구독 · 계정)이 읽는 것과 같아서, 여기서 고치면 그 화면들도 새로 읽는다
   const queryKey = ['categories', domain] as const;
-  const query = useApiQuery<CodeItem[]>(queryKey, `/categories?domain=${domain}`);
+  const query = useApiQuery(queryKey, () => getCodeItems(domain));
   const items = query.data ?? [];
   const loading = query.isPending;
   const qc = useQueryClient();
@@ -193,7 +182,7 @@ export default function CodesPage() {
       try {
         // 하나가 먼저 실패해도 묶음의 나머지 요청이 다 끝난 뒤에 다음 저장으로 넘어간다 — 늦은 요청이 새 순서를 덮지 않게
         const results = await Promise.allSettled(
-          updates.map((it) => api.patch(`/categories/${it.id}`, { sortOrder: it.sortOrder })),
+          updates.map((it) => updateCategory(it.id, { sortOrder: it.sortOrder })),
         );
         if (results.some((r) => r.status === 'rejected')) notify.error('순서 저장에 실패했습니다.');
         else notify.success('순서가 변경됐습니다.');
@@ -268,7 +257,7 @@ export default function CodesPage() {
     try {
       // 가계부 도메인에서 대분류 선택 시 소분류로 등록(parentCode), "새 대분류"면 대분류로 등록
       const parentCode = hierDomain && newParent !== NEW_PARENT ? newParent : undefined;
-      await api.post('/categories', {
+      await createCategory({
         domain,
         code: newCode.trim().toLowerCase().replace(/\s+/g, '_'),
         label: newLabel.trim(),
@@ -289,7 +278,7 @@ export default function CodesPage() {
   async function saveEdit(id: number) {
     if (!editLabel.trim()) return;
     try {
-      await api.patch(`/categories/${id}`, { label: editLabel.trim() });
+      await updateCategory(id, { label: editLabel.trim() });
       notify.success('수정됐습니다.');
       setEditingId(null);
       load();
@@ -301,7 +290,7 @@ export default function CodesPage() {
   // 활성/비활성 토글
   async function toggleActive(id: number, isActive: boolean) {
     try {
-      await api.patch(`/categories/${id}`, { isActive: !isActive });
+      await updateCategory(id, { isActive: !isActive });
       notify.success(isActive ? '비활성화했습니다.' : '활성화했습니다.');
       load();
     } catch {
@@ -313,7 +302,7 @@ export default function CodesPage() {
   async function remove(id: number) {
     if (!(await confirm('이 항목을 삭제할까요?', 'danger'))) return;
     try {
-      await api.del(`/categories/${id}`);
+      await deleteCategory(id);
       notify.success('삭제됐습니다.');
       load();
     } catch {
@@ -325,7 +314,7 @@ export default function CodesPage() {
   async function handleSeed() {
     if (!(await confirm('기본 항목으로 복원할까요? 기존 항목은 유지됩니다.', 'primary', '복원'))) return;
     try {
-      await api.post(`/categories/seed?domain=${domain}`, {});
+      await seedCategories(domain);
       notify.success('기본값이 복원됐습니다.');
       load();
     } catch {

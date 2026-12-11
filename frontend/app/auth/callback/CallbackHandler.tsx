@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { ensureSession } from '@/lib/api';
+import { ensureSession } from '@/api/auth';
 
 // 로그인 콜백 — 서버가 심은 refresh 쿠키로 access 를 받아 대시보드로 보낸다 (access 는 URL 에 싣지 않는다)
 export default function CallbackHandler() {

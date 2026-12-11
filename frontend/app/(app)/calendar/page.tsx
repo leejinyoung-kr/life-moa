@@ -22,10 +22,10 @@ import {
 } from '@/components/icons';
 import { notify } from '@/lib/toast';
 import { withEulReul } from '@/lib/korean';
-import { useApiQuery, useInvalidate } from '@/lib/query';
+import { useApiQuery, useInvalidate } from '@/queries/query';
 import { useFormErrors } from '@/lib/useFormErrors';
 import { useLastValue } from '@/lib/useLastValue';
-import { qk } from '@/lib/queryKeys';
+import { qk } from '@/queries/keys';
 import { clickable } from '@/lib/a11y';
 import AppShell from '@/components/AppShell';
 import PageHeader from '@/components/PageHeader';
@@ -39,8 +39,9 @@ import Toggle from '@/components/ui/Toggle';
 import { Card, CardHeader, CardTitle, CardBody } from '@/components/ui/Card';
 import { Field, FieldGroup, ModalFooter } from '@/components/ui/Field';
 import { useConfirm } from '@/components/ConfirmModal';
-import { api } from '@/lib/api';
-import type { Settings } from '@/lib/settings';
+import { createEvent, deleteEvent, getEvents, updateEvent } from '@/api/calendar';
+import { getSettings, updateSettings } from '@/api/settings';
+
 import { localDate } from '@/lib/finance';
 import {
   EV_TYPE_LABEL,
@@ -51,12 +52,10 @@ import {
   RECUR_FREQ_LABEL,
   RECUR_FREQ_OPTIONS,
   LUNAR_RECUR_FREQ_OPTIONS,
-  type CalEvent,
-  type EvType,
-  type RecurFreq,
 } from '@/lib/calendar';
 import { TypeMark, CHIP_TONE, NotifyCheckbox } from './parts';
 import BulkEventModal from './BulkEventModal';
+import type { CalEvent, EvType, RecurFreq } from '@/api/calendar';
 
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -308,7 +307,7 @@ function EventFormModal({
     try {
       if (editing) {
         // 수정은 비운 칸을 null 로 보내 지운다 (undefined 는 서버에서 '그대로 둠')
-        await api.put(`/calendar/${editing.id}`, {
+        await updateEvent(editing.id, {
           title: title.trim(),
           date,
           type,
@@ -320,7 +319,7 @@ function EventFormModal({
         });
         notify.updated('일정');
       } else {
-        await api.post('/calendar', {
+        await createEvent({
           title: title.trim(),
           date,
           type,
@@ -471,10 +470,10 @@ export default function CalendarPage() {
 
   // 현재 view 월의 일정 (React Query 캐시)
   const month = view ? `${view.year}-${pad(view.month + 1)}` : null;
-  const eventsQuery = useApiQuery<CalEvent[]>(qk.calendar.list(month ?? undefined), `/calendar?month=${month}`, {
+  const eventsQuery = useApiQuery(qk.calendar.list(month ?? undefined), () => getEvents(month), {
     enabled: !!month,
   });
-  const settingsQuery = useApiQuery<Settings>(qk.settings.detail(), '/settings');
+  const settingsQuery = useApiQuery(qk.settings.detail(), getSettings);
   const showHolidays = settingsQuery.data?.showHolidays ?? true;
   const eventsByDate = useMemo(() => {
     const map: Record<string, CalEvent[]> = {};
@@ -514,8 +513,7 @@ export default function CalendarPage() {
         : '이 일정을 삭제할까요?';
     if (!(await confirm(msg, 'danger'))) return;
     try {
-      const query = isRecurring ? `?occurrenceDate=${ev.date}` : '';
-      await api.del(`/calendar/${ev.id}${query}`);
+      await deleteEvent(ev.id, isRecurring ? ev.date : undefined);
       notify.deleted(label);
       setDetailEvent(null);
       reload();
@@ -534,7 +532,7 @@ export default function CalendarPage() {
   // 공휴일 표시 on/off (설정에 저장 — 캘린더 응답이 이 값을 반영하므로 함께 무효화)
   async function handleToggleHolidays() {
     try {
-      await api.put('/settings', { showHolidays: !showHolidays });
+      await updateSettings({ showHolidays: !showHolidays });
       invalidate(qk.settings.detail());
       reload();
     } catch (err) {

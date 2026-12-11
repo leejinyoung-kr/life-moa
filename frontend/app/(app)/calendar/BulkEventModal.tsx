@@ -9,14 +9,15 @@ import { useEffect, useState } from 'react';
 import { IconClose, IconPlus } from '@/components/icons';
 import { notify } from '@/lib/toast';
 import { localDate } from '@/lib/finance';
-import { api } from '@/lib/api';
-import { EV_TYPE_OPTIONS, type EvType } from '@/lib/calendar';
+import { createEvents } from '@/api/calendar';
+import { EV_TYPE_OPTIONS } from '@/lib/calendar';
 import Modal from '@/components/Modal';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import Segmented from '@/components/ui/Segmented';
 import { FieldGroup, ModalFooter } from '@/components/ui/Field';
 import { NotifyCheckbox, TypeMark } from './parts';
+import type { EvType } from '@/api/calendar';
 
 // 서버 한도와 같다 (BulkCreateEventDto ArrayMaxSize)
 const MAX_ROWS = 50;
@@ -112,7 +113,7 @@ export default function BulkEventModal({
     setError('');
     setSaving(true);
     try {
-      await api.post('/calendar/bulk', {
+      await createEvents({
         events: filled.map((r) => ({ title: r.title.trim(), date: r.date, type, notify: notifyOn })),
       });
       notify.success(`일정 ${filled.length}건이 추가됐습니다.`);

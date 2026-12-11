@@ -7,10 +7,10 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { notify } from '@/lib/toast';
-import { useApiQuery, useInvalidate, type Paginated } from '@/lib/query';
+import { useApiQuery, useInvalidate } from '@/queries/query';
 import { useFormErrors } from '@/lib/useFormErrors';
 import { usePagination } from '@/lib/usePagination';
-import { qk } from '@/lib/queryKeys';
+import { qk } from '@/queries/keys';
 import AppShell from '@/components/AppShell';
 import PageHeader from '@/components/PageHeader';
 import { useConfirm } from '@/components/ConfirmModal';
@@ -42,17 +42,19 @@ import {
   IconCube,
   IconClock,
 } from '@/components/icons';
-import { api } from '@/lib/api';
-import { won, usd, dotDate, daysUntil, localDate, activeWith, type Category } from '@/lib/finance';
+import { getCategories } from '@/api/category';
 import {
-  CYCLE_LABEL,
-  STATUS_LABEL,
-  SUB_CURRENCY_LABEL,
-  type Subscription,
-  type SubscriptionSummary,
-  type SubscriptionCycle,
-  type SubscriptionStatus,
-} from '@/lib/subscription';
+  createSubscription,
+  deleteSubscription,
+  getAllSubscriptions,
+  getSubscriptions,
+  getSubscriptionSummary,
+  updateSubscription,
+} from '@/api/subscription';
+import { won, usd, dotDate, daysUntil, localDate, activeWith } from '@/lib/finance';
+import { CYCLE_LABEL, STATUS_LABEL, SUB_CURRENCY_LABEL } from '@/lib/subscription';
+import type { Subscription, SubscriptionCycle, SubscriptionStatus } from '@/api/subscription';
+import type { Category } from '@/api/category';
 
 // 상태 → Badge tone
 const STATUS_TONE: Record<SubscriptionStatus, 'success' | 'warning' | 'neutral'> = {
@@ -164,8 +166,8 @@ function SubscriptionModal({
         lastUsedAt: lastUsedAt || null,
         memo: state.mode === 'edit' ? memo : memo || undefined,
       };
-      if (state.mode === 'edit' && e) await api.put(`/subscriptions/${e.id}`, payload);
-      else await api.post('/subscriptions', payload);
+      if (state.mode === 'edit' && e) await updateSubscription(e.id, payload);
+      else await createSubscription(payload);
       notify.upserted(state.mode, '구독');
       onSaved();
     } catch {
@@ -351,11 +353,11 @@ export default function SubscriptionsPage() {
   // mutation 후 구독 관련 쿼리 무효화
   const bump = () => invalidate(qk.subscriptions.all);
   // 구독 카테고리 — 코드 관리(subscription), 비활성 포함 전체. 구독에는 code 가 저장되고 화면은 라벨로 보인다
-  const catQuery = useApiQuery<Category[]>(['categories', 'subscription'], '/categories?domain=subscription');
+  const catQuery = useApiQuery(['categories', 'subscription'], () => getCategories('subscription'));
   const subCats = catQuery.data ?? NO_CATS;
   const catLabel = useMemo(() => Object.fromEntries(subCats.map((c) => [c.code, c.label])), [subCats]);
   // 결제수단 — 코드 관리(pay_method, 가계부와 같은 목록). 구독에는 code 가 저장된다 (ADR 0009)
-  const payQuery = useApiQuery<Category[]>(['categories', 'pay_method'], '/categories?domain=pay_method');
+  const payQuery = useApiQuery(['categories', 'pay_method'], () => getCategories('pay_method'));
   const payCats = payQuery.data ?? NO_CATS;
   const payLabel = useMemo(() => Object.fromEntries(payCats.map((c) => [c.code, c.label])), [payCats]);
 
@@ -380,13 +382,12 @@ export default function SubscriptionsPage() {
     params.set('limit', String(limit));
     return params.toString();
   }, [search, page, limit]);
-  const subsQuery = useApiQuery<Paginated<Subscription>>(
-    qk.subscriptions.list({ q: search.trim(), page, limit }),
-    `/subscriptions?${listQs}`,
+  const subsQuery = useApiQuery(qk.subscriptions.list({ q: search.trim(), page, limit }), () =>
+    getSubscriptions(listQs),
   );
-  const summaryQuery = useApiQuery<SubscriptionSummary>(['subscriptions', 'summary'], '/subscriptions/summary');
+  const summaryQuery = useApiQuery(['subscriptions', 'summary'], getSubscriptionSummary);
   // 결제 순서 띠 · 안 쓴 구독 수는 페이지와 무관하게 전체가 필요하다 (page 를 안 주면 전체 배열)
-  const allQuery = useApiQuery<Subscription[]>(qk.subscriptions.list({ all: true }), '/subscriptions');
+  const allQuery = useApiQuery(qk.subscriptions.list({ all: true }), getAllSubscriptions);
   const subs = useMemo(() => subsQuery.data?.items ?? [], [subsQuery.data]);
   const allSubs = useMemo(() => allQuery.data ?? [], [allQuery.data]);
   const total = subsQuery.data?.total ?? 0;
@@ -397,7 +398,7 @@ export default function SubscriptionsPage() {
   async function handleCancel(id: number) {
     if (!(await confirm('이 구독을 해지할까요? 목록에서 사라집니다.', 'danger', '해지'))) return;
     try {
-      await api.del(`/subscriptions/${id}`);
+      await deleteSubscription(id);
       notify.success('구독이 해지됐습니다.');
       bump();
     } catch {

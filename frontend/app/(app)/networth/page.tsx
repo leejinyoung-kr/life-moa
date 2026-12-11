@@ -7,19 +7,12 @@ import ErrorBanner from '@/components/ErrorBanner';
 import BarChart from '@/components/BarChart';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { IconChevronRight } from '@/components/icons';
-import { useApiQuery } from '@/lib/query';
-import { qk } from '@/lib/queryKeys';
+import { useApiQuery } from '@/queries/query';
+import { qk } from '@/queries/keys';
 import { won, manwon } from '@/lib/finance';
-import {
-  ASSET_TYPE_COLOR,
-  BY_TYPE_NAME,
-  ASSET_TYPE_ORDER,
-  investmentSubText,
-  type AssetType,
-  type NetWorthSummary,
-  type TrendPoint,
-  type ByTypeItem,
-} from '@/lib/networth';
+import { ASSET_TYPE_COLOR, BY_TYPE_NAME, ASSET_TYPE_ORDER, investmentSubText } from '@/lib/networth';
+import type { AssetType, ByTypeItem, NetWorthSummary } from '@/api/asset';
+import { getAssetTrend, getNetWorthSummary } from '@/api/asset';
 
 // 자산 구성 줄을 누르면 열 가계부 탭 — 현금성 자산은 수입/지출 내역에서 나온다. 투자는 주식모아에서 받은 값이라 열 탭이 없다
 const ASSET_TYPE_TAB: Partial<Record<AssetType, string>> = { cash: 'ledger', savings: 'savings' };
@@ -36,8 +29,8 @@ const ROW_CLASS = 'flex items-center gap-3 px-5 py-3 min-h-14 border-b border-bo
 
 export default function NetworthPage() {
   // 순자산 데이터 (React Query 캐시)
-  const summaryQuery = useApiQuery<NetWorthSummary>(qk.assets.networth(), '/assets/summary');
-  const trendQuery = useApiQuery<TrendPoint[]>(['assets', 'trend'], '/assets/trend');
+  const summaryQuery = useApiQuery(qk.assets.networth(), getNetWorthSummary);
+  const trendQuery = useApiQuery(['assets', 'trend'], getAssetTrend);
   const summary = summaryQuery.data ?? null;
   const trend = trendQuery.data ?? [];
   const error = (summaryQuery.error ?? trendQuery.error)?.message ?? null;

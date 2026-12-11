@@ -16,28 +16,20 @@ import { IconEye, IconLock, IconMonitor, IconUnlock } from '@/components/icons';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
-import { api } from '@/lib/api';
+import { getAccessLogs, getSessions, getVaultStatus, revokeAllSessions, revokeSession } from '@/api/security';
 import { notify } from '@/lib/toast';
-import { useApiQuery, useInvalidate } from '@/lib/query';
-import { qk } from '@/lib/queryKeys';
+import { useApiQuery, useInvalidate } from '@/queries/query';
+import { qk } from '@/queries/keys';
 import { relativeTime } from '@/lib/notification';
-import {
-  DEVICE_ICON,
-  ACCESS_ACTION_META,
-  accessTargetLabel,
-  accessIpLabel,
-  type LoginSession,
-  type AccessLogEntry,
-  type VaultStatus,
-} from '@/lib/security';
+import { DEVICE_ICON, ACCESS_ACTION_META, accessTargetLabel, accessIpLabel } from '@/lib/security';
 
 export default function SecurityPage() {
   const { confirm, confirmElement } = useConfirm();
   const invalidate = useInvalidate();
 
-  const sessionsQuery = useApiQuery<LoginSession[]>(qk.security.sessions(), '/security/sessions');
-  const logsQuery = useApiQuery<AccessLogEntry[]>(qk.security.accessLogs(10), '/security/access-logs?limit=10');
-  const vaultQuery = useApiQuery<VaultStatus>(qk.security.vault(), '/security/vault');
+  const sessionsQuery = useApiQuery(qk.security.sessions(), getSessions);
+  const logsQuery = useApiQuery(qk.security.accessLogs(10), () => getAccessLogs(10));
+  const vaultQuery = useApiQuery(qk.security.vault(), getVaultStatus);
 
   const sessions = sessionsQuery.data ?? [];
   const logs = logsQuery.data ?? [];
@@ -47,7 +39,7 @@ export default function SecurityPage() {
   // 단일 세션 로그아웃/차단
   async function handleRevokeSession(id: number) {
     try {
-      await api.post(`/security/sessions/${id}/revoke`, {});
+      await revokeSession(id);
       invalidate(qk.security.all);
     } catch (e) {
       notify.error((e as Error).message);
@@ -58,7 +50,7 @@ export default function SecurityPage() {
   async function handleRevokeAll() {
     if (!(await confirm('현재 기기를 제외한 모든 세션을 로그아웃할까요?', 'danger', '전체 로그아웃'))) return;
     try {
-      await api.post('/security/sessions/revoke-all', {});
+      await revokeAllSessions();
       invalidate(qk.security.all);
     } catch (e) {
       notify.error((e as Error).message);

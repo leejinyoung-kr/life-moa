@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useApiQuery } from '@/lib/query';
-import { qk } from '@/lib/queryKeys';
+import { useApiQuery } from '@/queries/query';
+import { qk } from '@/queries/keys';
 import { clearVaultToken, getVaultRemainingMs, requestVaultUnlock } from '@/lib/vault';
-import type { VaultStatus } from '@/lib/security';
+
 import Button from '@/components/ui/Button';
 import { IconLock, IconUnlock } from '@/components/icons';
+import { getVaultStatus } from '@/api/security';
 
 // 남은 시간 'm분 ss초'
 function formatRemain(ms: number): string {
@@ -53,7 +54,7 @@ function Strip({
 
 // 보관함 잠금 띠 — 마스터 잠금이 꺼짐 / 잠김 / 풀림 중 어느 쪽인지 보여 주고 풀기 · 잠그기를 한다
 export default function VaultStrip() {
-  const statusQuery = useApiQuery<VaultStatus>(qk.security.vault(), '/security/vault');
+  const statusQuery = useApiQuery(qk.security.vault(), getVaultStatus);
   const [remainMs, setRemainMs] = useState(() => getVaultRemainingMs());
   const unlocked = remainMs > 0;
 

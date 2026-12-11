@@ -6,10 +6,9 @@
  */
 import { useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { updateSettings } from '@/api/settings';
 import { notify } from '@/lib/toast';
-import { qk } from '@/lib/queryKeys';
-import type { Settings } from '@/lib/settings';
+import { qk } from '@/queries/keys';
 
 // 저장 요청 번호 · 진행 중 개수 — 스위치를 연달아 바꿔 요청이 겹치면 늦게 온 옛 응답이 새 값을 덮지 않게 한다
 let lastSeq = 0;
@@ -25,7 +24,7 @@ export function useSettingsPatch() {
       if (inFlight > 0) overlapped = true;
       inFlight += 1;
       try {
-        const data = await api.put<Settings>('/settings', partial);
+        const data = await updateSettings(partial);
         // 마지막 요청의 응답만 캐시에 바로 넣는다. 겹쳤으면 서버 순서를 알 수 없어 다 끝난 뒤 다시 읽는다
         if (seq === lastSeq) qc.setQueryData(qk.settings.detail(), data);
         if (successMsg !== null) notify.success(successMsg ?? '저장됐습니다.');

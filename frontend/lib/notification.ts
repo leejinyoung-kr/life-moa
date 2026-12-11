@@ -4,22 +4,9 @@
  */
 import type { ComponentType, SVGProps } from 'react';
 import { IconBank, IconBell, IconFolder, IconKey, IconRepeat, IconShield, IconTrendUp } from '@/components/icons';
+import type { NotiGroup } from '@/api/notification';
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
-
-export type NotiGroup = 'ledger' | 'system';
-export type NotiTone = 'warning' | 'success' | 'info';
-
-export interface Noti {
-  id: number;
-  group: NotiGroup;
-  tone: NotiTone;
-  title: string;
-  desc: string;
-  source: string;
-  read: boolean;
-  occurredAt: string; // ISO
-}
 
 // 필터 탭 (kind 로 필터링)
 export const NOTI_TABS: { label: string; kind: 'all' | NotiGroup }[] = [

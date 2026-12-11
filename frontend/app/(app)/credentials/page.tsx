@@ -7,8 +7,8 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { notify, copyToClipboard } from '@/lib/toast';
-import { useApiQuery, useInvalidate, type Paginated } from '@/lib/query';
-import { qk } from '@/lib/queryKeys';
+import { useApiQuery, useInvalidate } from '@/queries/query';
+import { qk } from '@/queries/keys';
 import AppShell from '@/components/AppShell';
 import PageHeader from '@/components/PageHeader';
 import ErrorBanner from '@/components/ErrorBanner';
@@ -21,9 +21,18 @@ import IconButton from '@/components/ui/IconButton';
 import { usePagination } from '@/lib/usePagination';
 import { useRowSelection } from '@/lib/useRowSelection';
 import { IconEdit, IconTrash, IconCopy, IconAlertTriangle, IconPlus } from '@/components/icons';
-import { api, apiDownload } from '@/lib/api';
-import { fmtCredDate, type Credential } from '@/lib/credential';
-import type { Settings } from '@/lib/settings';
+import {
+  deleteCredential,
+  deleteCredentials,
+  downloadCredentialTemplate,
+  exportCredentials,
+  getCredential,
+  getCredentials,
+  importCredentials,
+} from '@/api/credential';
+import { getSettings } from '@/api/settings';
+import { fmtCredDate } from '@/lib/credential';
+
 import MobileCard, { MobileCardList } from '@/components/MobileCard';
 import TableEmptyRow from '@/components/TableEmptyRow';
 import ExcelToolbar from '@/components/ExcelToolbar';
@@ -33,6 +42,7 @@ import VaultStrip from './VaultStrip';
 import DetailModal from './DetailModal';
 import EditModal, { type EditState } from './EditModal';
 import { useCredentialCategories } from './useCredentialCategories';
+import type { Credential } from '@/api/credential';
 
 // 평문 엑셀을 받기 전에 그대로 입력해야 하는 낱말 (실수로 누르는 것 막기)
 const EXPORT_WORD = '내려받기';
@@ -69,12 +79,11 @@ export default function CredentialsPage() {
     params.set('limit', String(limit));
     return params.toString();
   }, [query, category, page, limit]);
-  const listQuery = useApiQuery<Paginated<Credential> & { no2fa: number }>(
-    qk.credentials.list({ q: query.trim(), category, page, limit }),
-    `/credentials?${listQs}`,
+  const listQuery = useApiQuery(qk.credentials.list({ q: query.trim(), category, page, limit }), () =>
+    getCredentials(listQs),
   );
   // 비밀번호 자동 숨김 시간 설정값 — 상세 모달에 전달
-  const settingsQuery = useApiQuery<Settings>(qk.settings.detail(), '/settings');
+  const settingsQuery = useApiQuery(qk.settings.detail(), getSettings);
   const pwAutoHide = settingsQuery.data?.pwAutoHide;
   const rows = useMemo(() => listQuery.data?.items ?? [], [listQuery.data]);
   const total = listQuery.data?.total ?? 0;
@@ -88,8 +97,7 @@ export default function CredentialsPage() {
     if (typeof window === 'undefined') return;
     const focusId = Number(new URLSearchParams(window.location.search).get('focus'));
     if (!focusId) return;
-    api
-      .get<Credential>(`/credentials/${focusId}`)
+    getCredential(focusId)
       .then(setDetail)
       .catch(() => {});
     // 한 번 열고 쿼리 제거 (재오픈 방지)
@@ -104,7 +112,7 @@ export default function CredentialsPage() {
   async function handleRemove(c: Credential) {
     if (!(await confirm(`'${c.name}' 계정을 삭제할까요?`, 'danger'))) return;
     try {
-      await api.del(`/credentials/${c.id}`);
+      await deleteCredential(c.id);
       notify.deleted('계정');
       setDetail(null);
       clear();
@@ -118,7 +126,7 @@ export default function CredentialsPage() {
     if (selected.size === 0) return;
     if (!(await confirm(`선택한 ${selected.size}건을 삭제할까요?`, 'danger'))) return;
     try {
-      await api.del('/credentials/bulk', { ids: [...selected] });
+      await deleteCredentials([...selected]);
       notify.deleted(`${selected.size}건`);
       clear();
       reload();
@@ -130,7 +138,7 @@ export default function CredentialsPage() {
   // 엑셀 양식 다운로드
   async function handleDownloadTemplate() {
     try {
-      await apiDownload('/credentials/template', '계정양식.xlsx');
+      await downloadCredentialTemplate();
       notify.excelDownloaded();
     } catch {
       notify.error('양식 다운로드에 실패했습니다.');
@@ -147,7 +155,7 @@ export default function CredentialsPage() {
   async function handleDownloadData() {
     setExporting(true);
     try {
-      await apiDownload('/credentials/export', '계정.xlsx');
+      await exportCredentials();
       notify.excelDownloaded();
       setExportOpen(false);
     } catch {
@@ -163,7 +171,7 @@ export default function CredentialsPage() {
     e.target.value = '';
     if (!file) return;
     try {
-      const r = await api.upload<{ imported: number; failed: number }>('/credentials/import', file);
+      const r = await importCredentials(file);
       if (r.failed) notify.excelPartial(r.imported, r.failed);
       else notify.excelUploaded(r.imported);
       reload();

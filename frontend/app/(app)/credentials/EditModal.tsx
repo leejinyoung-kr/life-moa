@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { notify } from '@/lib/toast';
-import { api } from '@/lib/api';
-import { pwStrength, generatePassword, type Credential } from '@/lib/credential';
+import { createCredential, updateCredential } from '@/api/credential';
+import { pwStrength, generatePassword } from '@/lib/credential';
 import { useFormErrors } from '@/lib/useFormErrors';
 import Modal from '@/components/Modal';
 import Button from '@/components/ui/Button';
@@ -11,6 +11,7 @@ import IconButton from '@/components/ui/IconButton';
 import { Field, FormGroup, ModalFooter } from '@/components/ui/Field';
 import { IconEye } from '@/components/icons';
 import { useCredentialCategories } from './useCredentialCategories';
+import type { Credential } from '@/api/credential';
 
 export type EditState = { open: boolean; mode: 'add' | 'edit'; editing: Credential | null };
 
@@ -87,8 +88,8 @@ export default function EditModal({
     };
     setSaving(true);
     try {
-      if (isEdit && editing) await api.put(`/credentials/${editing.id}`, body);
-      else await api.post('/credentials', body);
+      if (isEdit && editing) await updateCredential(editing.id, body);
+      else await createCredential(body);
       notify.upserted(isEdit ? 'edit' : 'add', '계정');
       onSaved();
     } catch {

@@ -1,4 +1,7 @@
 import { CategoryDomain } from '@prisma/client';
+
+// 컨트롤러가 조회 조건 타입으로 쓴다 — 컨트롤러는 @prisma/client 를 직접 import 하지 않는다
+export { CategoryDomain };
 import {
   IsEnum,
   IsInt,

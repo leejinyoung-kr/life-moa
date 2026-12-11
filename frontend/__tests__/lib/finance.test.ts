@@ -14,9 +14,9 @@ import {
   categoryOptions,
   enumOptions,
   enumLabel,
-  type RecurringRule,
-  type Category,
 } from '../../lib/finance';
+import type { RecurringRule } from '@/api/recurringSchedule';
+import type { Category } from '@/api/category';
 
 // 테스트용 카테고리 행
 const cat = (code: string, isActive: boolean, parentCode: string | null = null): Category => ({

@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { useApiQuery } from '@/lib/query';
+import { useApiQuery } from '@/queries/query';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import MoreMenu, { type MoreMenuItem } from '@/components/ui/MoreMenu';
@@ -17,15 +17,9 @@ import {
   IconDownload,
   IconChevronRight,
 } from '@/components/icons';
-import {
-  fileExt,
-  fmtFileDate,
-  formatBytes,
-  isImage,
-  type BreadcrumbItem,
-  type ShownFile,
-  type ShownFolder,
-} from './shared';
+import { fileExt, fmtFileDate, formatBytes, isImage, type ShownFile, type ShownFolder } from './shared';
+import type { BreadcrumbItem } from '@/api/file';
+import { getFileUrl } from '@/api/file';
 
 // 확장자 표식 · 아이콘을 고르는 종류
 function FileGlyph({ mime, size }: { mime: string; size: number }) {
@@ -38,7 +32,7 @@ function FileGlyph({ mime, size }: { mime: string; size: number }) {
 
 // 이미지 파일의 미리보기 주소 — 조회 때마다 만료되는 주소라 4분만 캐시한다
 function useThumbUrl(file: ShownFile) {
-  const q = useApiQuery<{ url: string }>(['file-thumb', file.id], `/files/${file.id}/url?disposition=inline`, {
+  const q = useApiQuery(['file-thumb', file.id], () => getFileUrl(file.id, true), {
     enabled: isImage(file.mimeType),
     staleTime: 4 * 60 * 1000,
     retry: false,

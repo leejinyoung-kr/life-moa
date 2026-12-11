@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ensureSession } from '@/lib/api';
+import { ensureSession } from '@/api/auth';
 
 export default function LoginGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();

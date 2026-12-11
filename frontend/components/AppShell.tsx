@@ -13,7 +13,7 @@ import BottomNav from './BottomNav';
 import MoreSheet from './MoreSheet';
 import VaultUnlockModal from './VaultUnlockModal';
 import DemoBand from './DemoBand';
-import { api } from '@/lib/api';
+import { logout } from '@/api/auth';
 import { resetPushSync, syncPushSubscription } from '@/lib/push';
 import { leaveToLogin } from '@/lib/signout';
 import { notify } from '@/lib/toast';
@@ -44,7 +44,7 @@ export default function AppShell({ activePath, onLogout, bare, children }: AppSh
     onLogout ??
     (async () => {
       try {
-        await api.logout();
+        await logout();
       } catch (e) {
         notify.error(`${(e as Error).message} 다시 시도하세요.`);
         return;

@@ -7,18 +7,11 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useApiQuery } from '@/lib/query';
+import { useApiQuery } from '@/queries/query';
 import { RECENT_SEARCH_KEY } from '@/lib/signout';
 import { IconClock, IconKey, IconSearch, IconWon } from './icons';
-
-type SearchType = 'tx' | 'cred';
-
-interface SearchEntry {
-  type: SearchType;
-  title: string;
-  sub: string;
-  href: string;
-}
+import type { SearchEntry, SearchType } from '@/api/search';
+import { searchAll } from '@/api/search';
 
 // 타입 코드 → 한글 라벨
 const TYPE_LABEL: Record<SearchType, string> = { tx: '가계부', cred: '계정' };
@@ -144,7 +137,7 @@ export default function GlobalSearch() {
 
   // 통합 검색 — 디바운스된 검색어가 있을 때만 조회(React Query 캐시)
   const results =
-    useApiQuery<SearchEntry[]>(['search', debounced], `/search?q=${encodeURIComponent(debounced)}`, {
+    useApiQuery(['search', debounced], () => searchAll(debounced), {
       enabled: debounced.length > 0,
     }).data ?? [];
 

@@ -7,13 +7,14 @@
  */
 import { useState } from 'react';
 import Link from 'next/link';
-import { useApiQuery } from '@/lib/query';
-import { qk } from '@/lib/queryKeys';
-import type { Settings } from '@/lib/settings';
+import { useApiQuery } from '@/queries/query';
+import { qk } from '@/queries/keys';
+
 import { NAV, type NavSection } from '@/lib/nav';
 import { useUnreadCount } from '@/lib/useUnreadCount';
 import { IconCaret, IconLogout } from './icons';
 import Wordmark from './Wordmark';
+import { getSettings } from '@/api/settings';
 
 // 메뉴 줄 오른쪽 개수 배지 (안 읽은 알림)
 function CountBadge({ count }: { count: number }) {
@@ -61,7 +62,7 @@ export function NavLink({
 // 로그인 사용자 + 로그아웃 — 이니셜 · 이름 · 이메일 · 로그아웃 아이콘을 한 직사각형 버튼으로 묶어 어디를 눌러도 로그아웃
 export function UserLine({ onLogout, size = 'md' }: { onLogout?: () => void; size?: 'md' | 'lg' }) {
   // 설정의 표시 이름을 쓴다 — 설정 화면과 같은 캐시라 거기서 저장하면 바로 바뀐다 (없으면 계정 이름)
-  const s = useApiQuery<Settings>(qk.settings.detail(), '/settings').data ?? null;
+  const s = useApiQuery(qk.settings.detail(), getSettings).data ?? null;
   const name = s?.displayName || s?.user.name || '사용자';
   return (
     <button

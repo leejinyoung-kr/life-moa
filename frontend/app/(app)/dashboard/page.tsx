@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, type ReactNode } from 'react';
-import { useApiQuery, type Paginated } from '@/lib/query';
-import { qk } from '@/lib/queryKeys';
+import { useApiQuery } from '@/queries/query';
+import { qk } from '@/queries/keys';
 import AppShell from '@/components/AppShell';
 import PageHeader from '@/components/PageHeader';
 import QueryError from '@/components/QueryError';
@@ -19,53 +19,21 @@ import {
   IconArrowDown,
   IconChevronRight,
 } from '@/components/icons';
-import {
-  won,
-  manwon,
-  usd,
-  currentMonth,
-  daysUntil,
-  WEEKDAY_LABEL,
-  type TransactionType,
-  type TrendBucket,
-} from '@/lib/finance';
-import type { NetWorthSummary } from '@/lib/networth';
-import type { SubscriptionSummary } from '@/lib/subscription';
+import { won, manwon, usd, currentMonth, daysUntil, WEEKDAY_LABEL } from '@/lib/finance';
+import type { TransactionType } from '@/api/transaction';
+import type { DashboardEvType, DeadlineKind } from '@/api/dashboard';
+import { getNetWorthSummary } from '@/api/asset';
+import { getCredentials } from '@/api/credential';
+import { getCashflowForecast, getDashboardSummary, getDeadlines } from '@/api/dashboard';
+import { getSubscriptionSummary } from '@/api/subscription';
+import { getMonthlyTrend } from '@/api/transaction';
 
-type EvType = 'pay' | 'due' | 'exp' | 'task';
-interface Summary {
-  stats: { income: number; expense: number; netWorth: number; activeSubs: number; trialSubs: number };
-  recent: { type: TransactionType; title: string; amount: number; date: string }[];
-  upcoming: { type: EvType; title: string; date: string }[];
-}
-
-interface Forecast {
-  totalMonthly: number;
-  subscriptions: { count: number; monthly: number };
-  recurring: { count: number; monthly: number };
-  items: {
-    name: string;
-    kind: 'subscription' | 'recurring';
-    cycle: string;
-    amount: number;
-    currency: 'KRW' | 'USD';
-    monthly: number;
-  }[];
-}
-
-type DeadlineKind = 'saving' | 'subscription' | 'task';
-interface Deadline {
-  kind: DeadlineKind;
-  title: string;
-  date: string;
-  dday: number;
-}
-const DEADLINE_MARKER: Record<DeadlineKind, EvType> = { saving: 'due', subscription: 'pay', task: 'task' };
+const DEADLINE_MARKER: Record<DeadlineKind, DashboardEvType> = { saving: 'due', subscription: 'pay', task: 'task' };
 const DEADLINE_LABEL: Record<DeadlineKind, string> = { saving: '예적금', subscription: '구독', task: '할일' };
-const EV_LABEL: Record<EvType, string> = { pay: '결제', due: '만기', exp: '만료', task: '할일' };
+const EV_LABEL: Record<DashboardEvType, string> = { pay: '결제', due: '만기', exp: '만료', task: '할일' };
 
 // 종류별 표식 모양 — 색만으로 구분하지 않도록 모양(원 · 네모 · 마름모 · 빈 원)을 다르게 한다
-const MARKER_CLASS: Record<EvType, string> = {
+const MARKER_CLASS: Record<DashboardEvType, string> = {
   pay: 'w-2 h-2 rounded-full bg-danger',
   due: 'w-2 h-2 border-[1.5px] border-blue',
   exp: 'w-[7px] h-[7px] border-[1.5px] border-warning rotate-45',
@@ -90,7 +58,7 @@ interface UpcomingItem {
   key: string;
   date: string;
   title: string;
-  marker: EvType;
+  marker: DashboardEvType;
   kind: string;
   dday: number;
 }
@@ -152,22 +120,16 @@ function UpcomingRow({ it }: { it: UpcomingItem }) {
 
 export default function DashboardPage() {
   // 대시보드 데이터 (React Query 캐시 — 페이지 재진입 시 재조회 최소화)
-  const summaryQuery = useApiQuery<Summary>(qk.dashboard.summary(), '/dashboard/summary');
-  const forecastQuery = useApiQuery<Forecast>(qk.dashboard.forecast(), '/dashboard/cashflow-forecast');
-  const deadlinesQuery = useApiQuery<Deadline[]>(qk.dashboard.deadlines(), '/dashboard/deadlines');
+  const summaryQuery = useApiQuery(qk.dashboard.summary(), getDashboardSummary);
+  const forecastQuery = useApiQuery(qk.dashboard.forecast(), getCashflowForecast);
+  const deadlinesQuery = useApiQuery(qk.dashboard.deadlines(), getDeadlines);
 
   // 숫자 카드 아래 문구용 — 계정(2FA 미설정) · 구독(다음 결제) · 자산(지난달 대비)
   const month = currentMonth();
-  const credQuery = useApiQuery<Paginated<{ id: number }> & { no2fa: number }>(
-    qk.credentials.list({ dashboard: true }),
-    '/credentials?page=1&limit=1',
-  );
-  const subSummaryQuery = useApiQuery<SubscriptionSummary>(['subscriptions', 'summary'], '/subscriptions/summary');
-  const networthQuery = useApiQuery<NetWorthSummary>(qk.assets.networth(), '/assets/summary');
-  const trendQuery = useApiQuery<TrendBucket[]>(
-    qk.transactions.monthlyTrend(month),
-    `/transactions/monthly-trend?month=${month}`,
-  );
+  const credQuery = useApiQuery(qk.credentials.list({ dashboard: true }), () => getCredentials('page=1&limit=1'));
+  const subSummaryQuery = useApiQuery(['subscriptions', 'summary'], getSubscriptionSummary);
+  const networthQuery = useApiQuery(qk.assets.networth(), getNetWorthSummary);
+  const trendQuery = useApiQuery(qk.transactions.monthlyTrend(month), () => getMonthlyTrend(month));
 
   const s = summaryQuery.data ?? null;
   const forecast = forecastQuery.data ?? null;

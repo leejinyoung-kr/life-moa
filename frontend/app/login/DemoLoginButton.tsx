@@ -5,10 +5,11 @@ import { useRouter } from 'next/navigation';
 import Button from '@/components/ui/Button';
 import ErrorBanner from '@/components/ErrorBanner';
 import { IconChevronRight } from '@/components/icons';
-import { setAccessToken } from '@/lib/api';
+import { setAccessToken } from '@/api/auth';
+import { demoLogin } from '@/api/auth';
 
 // 데모로 둘러보기 — 데모 사용자 세션을 받아 대시보드로. 데모 빌드(IS_DEMO)의 로그인 화면에서만 쓴다
-export default function DemoLoginButton({ apiBase }: { apiBase: string }) {
+export default function DemoLoginButton() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -18,9 +19,8 @@ export default function DemoLoginButton({ apiBase }: { apiBase: string }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`${apiBase}/auth/demo`, { method: 'POST', credentials: 'include' });
-      const body = (await res.json().catch(() => null)) as { token?: string; message?: string } | null;
-      if (!res.ok || !body?.token) throw new Error(body?.message ?? '데모에 들어가지 못했습니다.');
+      const body = await demoLogin();
+      if (!body?.token) throw new Error('데모에 들어가지 못했습니다.');
       setAccessToken(body.token);
       router.replace('/dashboard');
     } catch (err) {

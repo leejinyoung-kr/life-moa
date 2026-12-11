@@ -4,11 +4,23 @@
  * 파일 보관함 페이지.
  * 중첩 폴더 탐색(브레드크럼), 업로드, 다운로드, 삭제를 B2 백엔드 API와 연동한다. 격자 / 목록 보기를 바꿀 수 있다.
  */
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { notify } from '@/lib/toast';
-import { api, apiUploadProgress } from '@/lib/api';
-import { useApiQuery, useInvalidate } from '@/lib/query';
-import { qk } from '@/lib/queryKeys';
+import {
+  clearFiles,
+  createFolder,
+  deleteFile,
+  deleteFolder,
+  downloadZip,
+  getClearSummary,
+  getFiles,
+  getFileUrl,
+  getZipSummary,
+  searchFiles,
+  uploadFile,
+} from '@/api/file';
+import { useApiQuery, useInvalidate } from '@/queries/query';
+import { qk } from '@/queries/keys';
 import { clickable } from '@/lib/a11y';
 import { localDate } from '@/lib/finance';
 import { countFolders, fromDroppedEntries, fromFileList, splitUploadable, type UploadItem } from '@/lib/folderUpload';
@@ -32,31 +44,10 @@ import {
   IconTiles,
   IconList,
 } from '@/components/icons';
-import {
-  formatBytes,
-  type FileItem,
-  type FolderItem,
-  type ListResponse,
-  type SearchResponse,
-  type ShownFile,
-  type ShownFolder,
-} from './shared';
+import { formatBytes, type ShownFile, type ShownFolder } from './shared';
 import { FileCard, FileEmpty, FileList, FolderCard, FolderTrail } from './FileParts';
 import ViewerModal from './ViewerModal';
-
-// ZIP 으로 받기 전 요약
-interface ZipSummary {
-  fileCount: number;
-  totalBytes: number;
-  maxBytes: number;
-}
-
-// 비우기 전 요약
-interface ClearSummary {
-  folderCount: number;
-  fileCount: number;
-  totalBytes: number;
-}
+import type { ClearSummary, FileItem, FolderItem } from '@/api/file';
 
 // 비우기 확인 창의 대상 — 요약을 받은 그 폴더(루트면 undefined)를 고정해 둔다.
 // 요약을 기다리는 사이 다른 폴더 · 루트로 옮겨도 확인한 폴더만 지운다(예전엔 지금 폴더를 지워 루트면 보관함 전체였다)
@@ -115,12 +106,7 @@ export default function FilesPage() {
   }
 
   // 현재 폴더 목록 (React Query — folderId 별 캐시)
-  const listQs = useMemo(() => {
-    const params = new URLSearchParams();
-    if (currentFolderId !== undefined) params.set('folderId', String(currentFolderId));
-    return params.toString();
-  }, [currentFolderId]);
-  const dataQuery = useApiQuery<ListResponse>(qk.files.list(currentFolderId), `/files${listQs ? `?${listQs}` : ''}`);
+  const dataQuery = useApiQuery(qk.files.list(currentFolderId), () => getFiles(currentFolderId));
   const data = dataQuery.data ?? { breadcrumb: [], folders: [], files: [], totalBytes: 0 };
   // 지금 폴더에 아무것도 없으면 ZIP 받기 · 비우기를 막는다 (눌러 봐야 '없습니다' 알림만 뜬다)
   const folderEmpty = data.folders.length === 0 && data.files.length === 0;
@@ -128,11 +114,9 @@ export default function FilesPage() {
   const reload = () => invalidate(qk.files.all);
 
   const searchingAll = scope === 'all' && search.trim() !== '';
-  const searchQuery = useApiQuery<SearchResponse>(
-    qk.files.search(search.trim()),
-    `/files/search?q=${encodeURIComponent(search.trim())}`,
-    { enabled: searchingAll },
-  );
+  const searchQuery = useApiQuery(qk.files.search(search.trim()), () => searchFiles(search.trim()), {
+    enabled: searchingAll,
+  });
 
   // 폴더 클릭 — 해당 폴더로 진입
   function handleEnterFolder(id: number) {
@@ -176,13 +160,8 @@ export default function FilesPage() {
         const { file, dir } = ok[i];
         const label = dir ? `${dir}/${file.name}` : file.name;
         setUpload({ done: i, total: ok.length, failed: failures.length, current: label, percent: 0 });
-        const params = new URLSearchParams();
-        if (currentFolderId !== undefined) params.set('folderId', String(currentFolderId));
-        if (dir) params.set('path', dir);
         try {
-          await apiUploadProgress(`/files/upload?${params}`, file, (percent) =>
-            setUpload((u) => (u ? { ...u, percent } : u)),
-          );
+          await uploadFile(file, currentFolderId, dir, (percent) => setUpload((u) => (u ? { ...u, percent } : u)));
         } catch (e) {
           failures.push({ name: label, reason: (e as Error).message || '업로드 실패' });
         }
@@ -240,7 +219,7 @@ export default function FilesPage() {
     if (!folderName.trim()) return;
     setSaving(true);
     try {
-      await api.post('/files/folders', { name: folderName.trim(), parentId: currentFolderId ?? null });
+      await createFolder(folderName.trim(), currentFolderId ?? null);
       notify.success('폴더가 생성되었습니다.');
       setFolderModal(false);
       reload();
@@ -254,7 +233,7 @@ export default function FilesPage() {
   // 파일 다운로드
   async function handleDownloadFile(file: FileItem) {
     try {
-      const { url } = await api.get<{ url: string }>(`/files/${file.id}/url`);
+      const { url } = await getFileUrl(file.id);
       const a = document.createElement('a');
       a.href = url;
       a.download = file.name;
@@ -266,11 +245,10 @@ export default function FilesPage() {
 
   // 지금 폴더(루트면 보관함 전체)를 하위 폴더까지 ZIP 으로 받기 — 먼저 개수·용량을 보여 주고 확인받는다
   async function handleDownloadZip() {
-    const qs = currentFolderId !== undefined ? `?folderId=${currentFolderId}` : '';
     const where = data.breadcrumb.at(-1)?.name;
     setZipping(true);
     try {
-      const s = await api.get<ZipSummary>(`/files/zip/summary${qs}`);
+      const s = await getZipSummary(currentFolderId);
       if (s.fileCount === 0) {
         notify.error('받을 파일이 없습니다.');
         return;
@@ -289,7 +267,7 @@ export default function FilesPage() {
         ))
       )
         return;
-      await api.download(`/files/zip${qs}`, `${where ?? '파일보관함'}_${localDate()}.zip`, (received) =>
+      await downloadZip(currentFolderId, `${where ?? '파일보관함'}_${localDate()}.zip`, (received) =>
         setZipProgress({ received, total: s.totalBytes }),
       );
       notify.success('ZIP 을 받았습니다.');
@@ -305,10 +283,9 @@ export default function FilesPage() {
   async function handleClearAsk() {
     const folderId = currentFolderId;
     const folderName = data.breadcrumb.at(-1)?.name ?? '';
-    const qs = folderId !== undefined ? `?folderId=${folderId}` : '';
     setClearing(true);
     try {
-      const s = await api.get<ClearSummary>(`/files/clear/summary${qs}`);
+      const s = await getClearSummary(folderId);
       if (s.fileCount === 0 && s.folderCount === 0) {
         notify.error('지울 파일이 없습니다.');
         return;
@@ -325,10 +302,9 @@ export default function FilesPage() {
   // 비우기 실행 — 확인 창에 띄운 그 폴더만
   async function handleClear() {
     if (!clearPlan) return;
-    const qs = clearPlan.folderId !== undefined ? `?folderId=${clearPlan.folderId}` : '';
     setClearing(true);
     try {
-      const r = await api.del<{ deletedFiles: number; deletedFolders: number }>(`/files/clear${qs}`);
+      const r = await clearFiles(clearPlan.folderId);
       notify.success(`폴더 ${r.deletedFolders}개 · 파일 ${r.deletedFiles}개를 지웠습니다.`);
       setClearPlan(null);
       reload();
@@ -343,7 +319,7 @@ export default function FilesPage() {
   async function handleDeleteFile(file: FileItem): Promise<boolean> {
     if (!(await confirm(`"${file.name}" 파일을 삭제할까요?`, 'danger'))) return false;
     try {
-      await api.del(`/files/${file.id}`);
+      await deleteFile(file.id);
       notify.success('삭제되었습니다.');
       reload();
       return true;
@@ -357,7 +333,7 @@ export default function FilesPage() {
   async function handleDeleteFolder(folder: FolderItem) {
     if (!(await confirm(`"${folder.name}" 폴더를 삭제할까요?`, 'danger'))) return;
     try {
-      await api.del(`/files/folders/${folder.id}`);
+      await deleteFolder(folder.id);
       notify.success('폴더가 삭제되었습니다.');
       reload();
     } catch {

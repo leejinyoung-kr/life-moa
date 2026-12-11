@@ -7,10 +7,12 @@ import PageHeader from '@/components/PageHeader';
 import Button from '@/components/ui/Button';
 import Tabs from '@/components/ui/Tabs';
 import { IconWon, IconBank, IconPlus } from '@/components/icons';
-import { useApiQuery } from '@/lib/query';
-import type { Category } from '@/lib/finance';
+import { useApiQuery } from '@/queries/query';
+
 import LedgerTab from './_tabs/LedgerTab';
 import SavingsTab from './_tabs/SavingsTab';
+import type { Category } from '@/api/category';
+import { getCategories } from '@/api/category';
 
 // 투자 탭은 2026-11 투자 기능을 주식모아로 옮기며 뺐다 — 옛 주소 ?tab=invest 는 첫 탭으로 (ADR 0011)
 type TabId = 'ledger' | 'savings';
@@ -40,10 +42,10 @@ function TransactionsPageInner() {
     savings: 0,
   });
   // 탭별 카테고리 (React Query 캐시). 모두 비활성 포함 전체를 넘긴다 — 기존 기록의 표시 · 수정에 필요하고 선택지는 각 탭 안에서 거른다
-  const txCatQuery = useApiQuery<Category[]>(['categories', 'transaction'], '/categories?domain=transaction');
-  const savingCatQuery = useApiQuery<Category[]>(['categories', 'saving'], '/categories?domain=saving');
-  const bankCatQuery = useApiQuery<Category[]>(['categories', 'bank'], '/categories?domain=bank');
-  const payMethodCatQuery = useApiQuery<Category[]>(['categories', 'pay_method'], '/categories?domain=pay_method');
+  const txCatQuery = useApiQuery(['categories', 'transaction'], () => getCategories('transaction'));
+  const savingCatQuery = useApiQuery(['categories', 'saving'], () => getCategories('saving'));
+  const bankCatQuery = useApiQuery(['categories', 'bank'], () => getCategories('bank'));
+  const payMethodCatQuery = useApiQuery(['categories', 'pay_method'], () => getCategories('pay_method'));
   const allTxCats = txCatQuery.data ?? NO_CATS;
   const allBankCats = bankCatQuery.data ?? NO_CATS;
   const allPayMethodCats = payMethodCatQuery.data ?? NO_CATS;
