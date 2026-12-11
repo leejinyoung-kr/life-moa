@@ -74,7 +74,7 @@ MariaDB(utf8mb4_unicode_ci) 24개 테이블. 엔티티 · 필드 · 관계 · �
 | 영역 | 기술 |
 | --- | --- |
 | Frontend | Next.js 16.4, React 19, TypeScript, Tailwind CSS v4 |
-| 상태관리 | **TanStack Query(React Query)** — 서버 데이터 캐싱/무효화 (lib/query·queryKeys) |
+| 상태관리 | **TanStack Query(React Query)** — 서버 데이터 캐싱/무효화 (queries/query · keys) |
 | Backend | NestJS 11, TypeScript |
 | ORM | Prisma |
 | DB | MariaDB — `infra` 레포의 공용 MariaDB(포트 13306), 데이터베이스 `lifemoa` · 전용 사용자 `lifemoa` |
@@ -175,6 +175,7 @@ docker compose exec backend npx prisma migrate deploy
 
 - **알림 + 푸시**: 알림을 만들면서 푸시를 보내려면 `NotificationService.createWithPush()` 를 쓴다 — 알림 행 저장과 푸시 적재(`outbox_message`)가 한 트랜잭션이라, 저장이 롤백되면 푸시도 나가지 않는다. 푸시를 직접 보내지 않는다(발송·재시도·실패 기록은 아웃박스가 맡는다. 멱등키는 `noti:<알림 id>`). 즉시 결과를 봐야 하는 것(설정 화면의 테스트 푸시, 로그인 인증코드 메일)만 예외로 바로 보낸다.
 
+- **코드 구조** (2026-12-11, young-core `spec/structure.md`): 화면 → `queries/`(useApiQuery) → `api/<기능>.ts`(호출 함수 · 응답 타입) → `api/paths.ts`(경로 전체) → `lib/api.ts`. 화면 · 컴포넌트는 `lib/api` 를 import 하지 않고 `fetch` 를 직접 쓰지 않는다. 새 API 는 경로를 `paths.ts` 에, 호출 함수를 그 기능 `api/` 파일에 더한다. 백엔드 컨트롤러는 Prisma 를 import 하지 않는다. `frontend/__tests__/structure.test.ts` · `backend/src/structure.spec.ts` 가 강제한다. 지도와 요청 흐름은 `docs/architecture.md` 「코드 구조」
 - **문서의 `파일:줄` 참조** (`docs/index-design.md` · `docs/test-audit.md` 등): 코드를 고친 뒤 커밋 전에 `node scripts/check-doc-refs.mjs HEAD` 로 밀린 참조를 보고 같이 고친다(2026-11-23). CI `doc-refs` 잡도 같은 검사를 돌려 경고만 남긴다 — 실패시키지 않아 배포는 막지 않는다. `docs/archive/` · `docs/design/` 은 당시 코드 기준 기록이라 검사하지 않는다.
 
 

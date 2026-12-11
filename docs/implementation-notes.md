@@ -2,6 +2,27 @@
 
 결정(ADR) · 사고(포스트모템)는 아니지만 설명할 거리가 있는 개선을 남긴다 — 문제 · 원인 · 고친 방법 · 일부러 안 고친 곳.
 
+## 코드 구조 규칙 적용 (2026-12-11)
+
+young-core `spec/structure.md` 를 적용했다. 지도와 요청 흐름은 [architecture.md](architecture.md) 「코드 구조」.
+
+### 한 것
+
+- 도구: 프론트에 Prettier(`format` · `format:check`, CI 에서 검사) — 줄맞춤만 한 커밋은 `.git-blame-ignore-revs` 에. ESLint 에 선언 순서(`no-use-before-define`) · 폐기 API · 옵셔널 체이닝 · `??` 규칙, 백엔드는 클래스 안 순서(`member-ordering`)도
+- 프론트: 화면 32개 파일의 `api.get('/경로')` 를 `api/<기능>.ts` 함수로. 응답 타입을 `lib/` · 화면 파일에서 `api/` 로 옮기고, 경로는 `api/paths.ts` 한 곳에. `lib/query` · `lib/queryKeys` 는 `queries/query` · `queries/keys` 로. 로그인 화면 세 곳의 직접 `fetch` 도 `api/auth.ts` 로
+- 백엔드: 컨트롤러가 `@prisma/client` 를 import 하던 한 곳(카테고리 도메인 enum)을 DTO 쪽에서 내보내게 — `src/structure.spec.ts` 가 막는다
+
+### 정리하다 걸린 것
+
+- **시험 푸시가 자기 자신을 부르게 됨** — `lib/push.ts` 의 `sendTestPush` 안 호출을 같은 이름의 새 api 함수로 바꾸자, 이름이 겹쳐 자기 자신을 끝없이 부르는 코드가 됐다(타입 검사는 통과). api 함수를 `requestTestPush` 로 바꿨다. 같은 이름 겹침이 더 없는지 api 함수 이름 전체로 찾아봤다 — 없음
+- **`Category` 타입이 한 번 사라짐** — 타입 옮기는 스크립트가 같은 대상 파일(`api/category.ts`)로 두 번 옮길 때 앞의 것을 덮어썼다. 타입 검사로 걸려 다시 옮겼다
+
+### 일부러 규칙과 다르게 한 곳
+
+- `queries/` 에 기능별 훅을 두지 않고 `useApiQuery(키, 호출 함수)` 하나로 부른다 — 화면마다 조회 조건이 달라 기능별 훅이 호출 함수를 한 번 더 감쌀 뿐이다
+- 저장 요청 본문은 `object` 로 받는다 — 화면 폼이 만드는 모양을 다시 타입으로 적지 않았다. 응답 타입은 모두 적었다
+- 목록 조회 조건은 화면이 만든 조회 문자열을 그대로 받는다(`getTransactions(listQs)`) — 쿼리 키와 같은 조건을 쓰려고
+- `lib/nav.tsx` · `lib/notification.ts` · `lib/calendar.ts` 의 `/transactions` 같은 문자열은 API 경로가 아니라 화면 이동 경로라 그대로 둔다 (구조 검사가 `href:` · `path:` 줄을 뺀다)
 ## 지난달 카테고리 상위 5 · 구독 자동 등록 당일로 (2026-12-07)
 
 계획 · 정한 것은 [archive/2026-12-06-ledger-category-top5-subscription-plan.md](archive/2026-12-06-ledger-category-top5-subscription-plan.md).

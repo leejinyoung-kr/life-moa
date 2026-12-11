@@ -9,7 +9,7 @@
 | Layer | Tech | 상태 |
 | --- | --- | --- |
 | Frontend | Next.js 16.4 (App Router), React 19, TypeScript, Tailwind CSS v4 | 구현 완료 |
-| 상태관리 | TanStack Query (React Query) — lib/query·queryKeys | 전 페이지 전환 완료 |
+| 상태관리 | TanStack Query (React Query) — queries/query · keys | 전 페이지 전환 완료 |
 | Backend | NestJS 11, TypeScript | 28개 모듈 구현 완료 (AppModule 제외, prisma · crypto-audit 포함. `/_meta` 는 코어 MetaModule) |
 | ORM | Prisma | 구현 완료 |
 | DB | MariaDB 11 | 24개 테이블 구현 완료 |
@@ -200,3 +200,27 @@ flowchart LR
 | /logs | 구현 완료 (백엔드 연동) |
 
 > 모든 페이지·공통 컴포넌트는 React Query(useApiQuery/useApiMutation) 기반. 인증(401 refresh)·마스터잠금(423 unlock)은 lib/api 래퍼가 처리.
+
+## 코드 구조
+
+코드 구조 규칙은 young-core `spec/structure.md` (2026-12-11 적용). 화면은 `api/` 함수와 `queries/` 훅만 부르고, 백엔드는 컨트롤러 → 서비스 → Prisma 한 방향이다. 지키는 검사는 `frontend/__tests__/structure.test.ts` · `backend/src/structure.spec.ts`, 포맷 · 린트는 Prettier · ESLint(`format:check` · `lint`, CI 에서 같이 돈다).
+
+```text
+frontend/
+├── app/            # 화면 — api/ 함수 · queries/ 훅만 부른다 (lib/api 직접 import · fetch 금지)
+├── components/     # 공통 요소 (CLAUDE.md 「프론트 공통 요소」)
+├── api/            # 백엔드 호출 — paths.ts(경로 전체) · common.ts(Paginated · ImportResult) · <기능>.ts(응답 타입 + 호출 함수, 백엔드 폴더와 같은 이름) · auth.ts(로그인 링크 · 세션 · 로그아웃) · backup.ts(내보내기 · 가져오기)
+├── queries/        # query.ts(useApiQuery(key, 호출 함수) · useApiMutation · useInvalidate) · keys.ts(쿼리 키)
+└── lib/            # api.ts(기본 주소 · 토큰 · 401 refresh · 423 잠금 · 업로드 · 다운로드 — api/ 만 부른다) · vault · 화면 도우미(형식 · 라벨 · 메뉴 경로)
+backend/src/<기능>/ # <기능>.module · controller · service.ts + 요청 DTO dto/ — 컨트롤러는 Prisma 를 import 하지 않는다
+```
+
+`queries/` 에 기능별 훅을 따로 두지 않고 `useApiQuery(키, 호출 함수)` 하나로 부른다 — 화면마다 조회 조건이 달라 기능별 훅이 호출 함수를 한 번 더 감쌀 뿐이라서다.
+
+### 요청 하나 따라가기 — 구독 해지
+
+1. 화면 [subscriptions/page.tsx](../frontend/app/(app)/subscriptions/page.tsx) `handleCancel` → 확인창 → `deleteSubscription(id)`
+2. 호출 함수 [api/subscription.ts](../frontend/api/subscription.ts) `deleteSubscription` → 경로 [api/paths.ts](../frontend/api/paths.ts) `paths.subscriptions.one(id)` → [lib/api.ts](../frontend/lib/api.ts) 가 기본 주소 · access 토큰을 붙여 `DELETE /api/v1/subscriptions/:id`
+3. 컨트롤러 [subscription.controller.ts](../backend/src/subscription/subscription.controller.ts) `@Delete(':id')` → [subscription.service.ts](../backend/src/subscription/subscription.service.ts) `remove`
+4. 서비스가 내 구독인지 확인(`findOwned`)하고 `deleted_at` 을 채운다 (소프트 삭제 — 휴지통 정리 예약 작업이 나중에 지운다)
+5. 성공하면 화면이 `qk.subscriptions.all` 을 무효화해 목록 · 합계를 다시 읽는다 ([queries/keys.ts](../frontend/queries/keys.ts))
