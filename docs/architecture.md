@@ -209,7 +209,7 @@ flowchart LR
 frontend/
 ├── app/            # 화면 — api/ 함수 · queries/ 훅만 부른다 (lib/api 직접 import · fetch 금지)
 ├── components/     # 공통 요소 (CLAUDE.md 「프론트 공통 요소」)
-├── api/            # 백엔드 호출 — paths.ts(경로 전체) · common.ts(Paginated · ImportResult) · <기능>.ts(응답 타입 + 호출 함수, 백엔드 폴더와 같은 이름) · auth.ts(로그인 링크 · 세션 · 로그아웃) · backup.ts(내보내기 · 가져오기)
+├── api/            # 백엔드 호출 — paths.ts(경로 전체) · common.ts(Paginated · ImportResult) · <기능>.ts(응답 타입 + 호출 함수, 백엔드 폴더 이름을 camelCase 로 — recurringSchedule.ts 등) · auth.ts(로그인 링크 · 세션 · 로그아웃) · backup.ts(내보내기 · 가져오기)
 ├── queries/        # query.ts(useApiQuery(key, 호출 함수) · useApiMutation · useInvalidate) · keys.ts(쿼리 키)
 └── lib/            # api.ts(기본 주소 · 토큰 · 401 refresh · 423 잠금 · 업로드 · 다운로드 — api/ 만 부른다) · vault · 화면 도우미(형식 · 라벨 · 메뉴 경로)
 backend/src/<기능>/ # <기능>.module · controller · service.ts + 요청 DTO dto/ — 컨트롤러는 Prisma 를 import 하지 않는다

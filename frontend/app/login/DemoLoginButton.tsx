@@ -5,8 +5,7 @@ import { useRouter } from 'next/navigation';
 import Button from '@/components/ui/Button';
 import ErrorBanner from '@/components/ErrorBanner';
 import { IconChevronRight } from '@/components/icons';
-import { setAccessToken } from '@/api/auth';
-import { demoLogin } from '@/api/auth';
+import { demoLogin, setAccessToken } from '@/api/auth';
 
 // 데모로 둘러보기 — 데모 사용자 세션을 받아 대시보드로. 데모 빌드(IS_DEMO)의 로그인 화면에서만 쓴다
 export default function DemoLoginButton() {

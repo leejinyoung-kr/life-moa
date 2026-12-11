@@ -7,8 +7,7 @@
  */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { setAccessToken } from '@/api/auth';
-import { requestEmailCode, verifyEmailCode } from '@/api/auth';
+import { requestEmailCode, setAccessToken, verifyEmailCode } from '@/api/auth';
 import Button from '@/components/ui/Button';
 import ErrorBanner from '@/components/ErrorBanner';
 

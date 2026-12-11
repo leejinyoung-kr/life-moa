@@ -55,19 +55,19 @@ export function getTransactions(qs: string) {
   return api.get<TransactionPage>(withQuery(paths.transactions.list, qs));
 }
 
-// 월 합계
+// 월 합계 — month 가 비어도 month= 를 보낸다 (빈 값이면 서버가 전체 기간으로 본다, 정리 전과 같게)
 export function getTransactionSummary(month: string) {
-  return api.get<TransactionSummary>(withQuery(paths.transactions.summary, { month }));
+  return api.get<TransactionSummary>(withQuery(paths.transactions.summary, new URLSearchParams({ month })));
 }
 
 // 월별 추이
 export function getMonthlyTrend(month: string) {
-  return api.get<TrendBucket[]>(withQuery(paths.transactions.monthlyTrend, { month }));
+  return api.get<TrendBucket[]>(withQuery(paths.transactions.monthlyTrend, new URLSearchParams({ month })));
 }
 
 // 분류별 상위
 export function getCategoryTop(month: string) {
-  return api.get<CategoryTop>(withQuery(paths.transactions.categoryTop, { month }));
+  return api.get<CategoryTop>(withQuery(paths.transactions.categoryTop, new URLSearchParams({ month })));
 }
 
 // 가계부 항목 추가

@@ -61,6 +61,10 @@ describe('코드 구조', () => {
     expect(hits).toEqual([]);
   });
 
+  it('화면 · 컴포넌트에도 백엔드 API 경로가 없다 — 화면 이동 경로(/dashboard)는 되고, /api/ 로 시작하는 백엔드 주소는 api/ 에만', () => {
+    expect(offenders(SCREENS, /['"`]\/api\/|\/api\/v1\//)).toEqual([]);
+  });
+
   it('화면 · 컴포넌트는 fetch 를 직접 쓰지 않는다 — 통신은 lib/api 한 곳', () => {
     expect(offenders(SCREENS, /\bfetch\(/)).toEqual([]);
   });

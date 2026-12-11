@@ -15,7 +15,8 @@ young-core `spec/structure.md` 를 적용했다. 지도와 요청 흐름은 [arc
 ### 정리하다 걸린 것
 
 - **시험 푸시가 자기 자신을 부르게 됨** — `lib/push.ts` 의 `sendTestPush` 안 호출을 같은 이름의 새 api 함수로 바꾸자, 이름이 겹쳐 자기 자신을 끝없이 부르는 코드가 됐다(타입 검사는 통과). api 함수를 `requestTestPush` 로 바꿨다. 같은 이름 겹침이 더 없는지 api 함수 이름 전체로 찾아봤다 — 없음
-- **`Category` 타입이 한 번 사라짐** — 타입 옮기는 스크립트가 같은 대상 파일(`api/category.ts`)로 두 번 옮길 때 앞의 것을 덮어썼다. 타입 검사로 걸려 다시 옮겼다
+- **가계부 월 조회에서 빈 `month` 가 빠짐** (code-reviewer) — 조회 조건 「까지」 를 비우면 `month` 가 `''` 인데, 정리 전은 `?month=` 를 늘 보내(서버는 전체 기간) 정리 뒤 `withQuery` 는 빈 값을 빼 서버가 가장 최근 달로 바꿔 봤다. 합계 · 추이 · 상위 분류 세 함수는 `URLSearchParams` 로 빈 값도 보내게 되돌렸다
+- **경로 검사가 화면 · 컴포넌트를 보지 않음** (Codex) — 화면에 `/api/v1/...` 을 직접 적어도 `fetch` 만 안 쓰면 통과했다. 화면에는 화면 이동 경로가 많아 「`/api/` 로 시작하는 문자열 금지」 검사를 따로 더했다- **`Category` 타입이 한 번 사라짐** — 타입 옮기는 스크립트가 같은 대상 파일(`api/category.ts`)로 두 번 옮길 때 앞의 것을 덮어썼다. 타입 검사로 걸려 다시 옮겼다
 
 ### 일부러 규칙과 다르게 한 곳
 
@@ -23,6 +24,7 @@ young-core `spec/structure.md` 를 적용했다. 지도와 요청 흐름은 [arc
 - 저장 요청 본문은 `object` 로 받는다 — 화면 폼이 만드는 모양을 다시 타입으로 적지 않았다. 응답 타입은 모두 적었다
 - 목록 조회 조건은 화면이 만든 조회 문자열을 그대로 받는다(`getTransactions(listQs)`) — 쿼리 키와 같은 조건을 쓰려고
 - `lib/nav.tsx` · `lib/notification.ts` · `lib/calendar.ts` 의 `/transactions` 같은 문자열은 API 경로가 아니라 화면 이동 경로라 그대로 둔다 (구조 검사가 `href:` · `path:` 줄을 뺀다)
+
 ## 지난달 카테고리 상위 5 · 구독 자동 등록 당일로 (2026-12-07)
 
 계획 · 정한 것은 [archive/2026-12-06-ledger-category-top5-subscription-plan.md](archive/2026-12-06-ledger-category-top5-subscription-plan.md).
