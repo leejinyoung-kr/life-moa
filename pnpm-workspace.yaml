@@ -24,9 +24,13 @@ overrides:
   '@prisma/config>effect': ^3.22.1
   # exceljs 는 v4 만 쓴다 — 11 도 require 로 불러온다
   'exceljs>uuid': ^11.1.1
+  # exceljs 4.4 의 옛 unzipper 0.10(→ fstream → rimraf → glob 7) — 스트림 읽기(WorkbookReader)만 쓰고 이 앱은 xlsx.load 로 읽는다. 0.12 도 Parse API 가 같다 (2026-12-11)
+  'exceljs>unzipper': 0.12.4
+  # exceljs 의 archiver(스트림 쓰기 — 거래 내보내기가 씀) 아래 — archiver 5 는 이 glob 을 불러오기만 하고 부르지 않는다
+  'archiver-utils>glob': ^14.0.7
   # jest 의 파일 찾기 — 14 도 require('glob') 의 glob · glob.sync 가 같다
   'glob@>=9.0.0 <14.0.6': ^14.0.7
-  'minimatch@>=7.4.0 <11.0.8': ^11.0.8
+  'minimatch@>=7.4.0 <11.0.10': ^11.0.10
   # eslint-config-next · prisma 아래
   cross-spawn: ^7.1.0
   # concurrently(개발 서버 동시 실행) 아래

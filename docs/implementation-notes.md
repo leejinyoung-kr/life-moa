@@ -364,3 +364,11 @@ Prisma 7 `@prisma/adapter-mariadb` 는 시각을 늘 `getUTC*` 로 적고, 읽�
 - **확인 창(`ConfirmModal`)** 은 닫히면 지금처럼 바로 사라진다. 보관함 잠금 해제 · 파일 비우기처럼 안에 입력칸 · 오류 문구를 넣는 곳이 있어, 흐려지게 바꾸면 같은 문제를 새로 만든다
 - **계정 상세의 비밀번호 원문** 은 닫는 순간 지운다. 흐려지는 동안 비밀번호 칸은 가린 점으로 보인다 — 원문을 닫힌 창에 남기지 않으려고 원문 · TOTP 를 받고 지우는 effect 는 실제 값을 따른다
 - **파일 보기 창** 은 닫힌 뒤에도 마지막 미리보기(이미지 · PDF)가 보이지 않는 채 DOM 에 남는다. 다른 파일을 열면 바뀐다
+
+## 간접 의존성 보안 경고 — exceljs 아래 (2026-12-11)
+
+- **문제:** Dependabot 경고 2건 — unzipper ≤ 0.12.3 (높음, 압축 풀 때 경로 검사 우회), glob ≤ 14.0.5 (중간, `root`/`cwd` 에 중괄호가 있으면 절대 `ignore` 가 무시됨)
+- **원인:** exceljs 4.4 가 옛 unzipper 0.10(→ fstream → rimraf → glob 7)과 archiver 5(→ archiver-utils → glob 7)를 쓴다
+- **고친 방법:** `pnpm-workspace.yaml` overrides — `exceljs>unzipper` 0.12.4, `archiver-utils>glob` ^14.0.7. minimatch 고정 범위도 11.0.9 까지 덮게 `<11.0.10` 으로 올렸다 (stock-moa 에서 걸린 것과 같은 범위)
+- **왜 이렇게 해도 되나:** unzipper 는 exceljs 의 스트림 읽기(`WorkbookReader`)만 쓰고 이 앱은 `xlsx.load` 로 읽는다. archiver 는 거래 내보내기의 스트림 쓰기(`WorkbookWriter`)가 실제로 쓰지만, archiver 5 · zip-stream 은 archiver-utils 의 glob 쓰는 함수(`file.expand`)를 부르지 않는다(파일 찾기는 readdir-glob) — glob 은 불러오기만 하고, glob 14 도 CJS 로 불러와진다. 내보내기를 지나는 테스트가 없어 같은 방식으로 3000행을 스트림으로 쓰고 다시 읽어 마지막 값까지 맞는 것을 따로 확인했다. 프론트는 브라우저용 exceljs 묶음 파일을 써서 이 고정값과 관계없다
+- **남은 것:** 거래 내보내기(스트림 쓰기) 테스트가 없다 — 이번에는 손으로 확인만 했다
