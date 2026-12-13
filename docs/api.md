@@ -20,8 +20,11 @@ Base URL: `http://localhost:8000/api/v1`
 | POST | /auth/demo | 데모 로그인 — 데모 사용자 세션 발급, 응답 `{ token }` + refresh 쿠키 (`@Public`, 분당 10회. **데모 인스턴스(`DEMO_MODE`)에서만 등록**되는 라우트라 운영에는 없다, Swagger 에도 안 나온다) |
 
 > 토큰: **Access(15분)** 는 URL 에 싣지 않는다 — 구글 · dev 로그인은 refresh 쿠키만 심고 `/auth/callback` 으로 보내고, 콜백 화면이 `/auth/refresh` 로 access 를 받는다(2026-12-04, 전에는 `?token=` 이라 앞단 로그 · 브라우저 기록에 남았다) → 프론트 메모리(모듈 변수) → `Authorization: Bearer`. access 에는 로그인 세션 id `sid` 가 실려 보안 화면이 「이 기기」 를 가린다.
+>
 > 로그아웃은 회전으로 이어 받은 refresh 까지 폐기하고, 서명 · 만료 검증에 실패한 토큰으로는 서버 상태를 바꾸지 않는다. 프론트는 로그아웃 요청이 실패하면 세션을 지우지 않고 다시 시도하게 하고, 로그인 · 로그아웃 · 계정 삭제 · 다른 계정으로 갱신될 때 페이지를 새로 읽어 이전 계정 캐시를 버린다. 갱신 때는 허용 목록에서 뺀 계정을 다시 확인해 끊는다.
+>
 > **Refresh** 는 httpOnly 쿠키(`ll_refresh_token`, 힌트 쿠키 `ll_has_session`)로만 저장 — 접두사는 같은 호스트의 다른 포트 앱과 쿠키가 섞이지 않게. 수명은 설정 `session_expiry` 를 따른다: `12h` · `1d` · `7d`(기본) · `none`(사실상 무제한, 10년) (`auth.service.ts`). access 만료(401) 시 프론트가 `/auth/refresh` 1회 호출해 갱신·재요청. refresh 는 부를 때마다 토큰을 바꾼다(회전) — 방금 바뀐 옛 토큰은 15초 안이면 같은 새 토큰으로 이어 주고(탭 동시 갱신 · 응답 유실), 15초가 지나 다시 오면 그 기기 세션을 끊고 401 + 경고 알림 (2026-11-18, ADR 0001). 둘 다 보안 화면 「최근 열람」에 남는다. 프론트는 refresh 가 401 · 네트워크 오류 · 5xx 면 잠깐 뒤 한 번만 다시 시도한다.
+>
 > 전역 JWT 가드 — `@Public()` 이 붙은 곳(위 로그인 · 갱신 · 로그아웃 · 데모, 아래 `GET /health`, 루트 `GET /` → `Hello World!`) 외 **모든** 엔드포인트는 access 토큰 필수.
 
 ## 운영 상태
@@ -51,7 +54,9 @@ Base URL: `http://localhost:8000/api/v1`
 > 목록 응답(페이징 시): `{ items, total, page, limit, sumIncome, sumExpense, sumTransfer }` — 합계는 현재 페이지가 아닌 필터 전체 기준.
 
 > **엑셀 양식 컬럼** (화면 테이블 순서): `유형` · `카테고리` · `내역` · `금액` · `날짜` (필수) / `결제수단` (지출일 때만 필수) / `메모` (선택)
+>
 > 유형·카테고리는 한글 라벨로 입출력하며 업로드 시 코드로 역매핑된다. 양식 다운로드는 프론트(exceljs)에서 생성한다.
+>
 > import 응답: `{ imported, failed, errors: [{ row, message }] }` — 검증 실패 행은 건너뛰고 정상 행만 등록(부분 성공).
 
 ## 가계부 — 예적금
@@ -92,6 +97,7 @@ Base URL: `http://localhost:8000/api/v1`
 | DELETE | /recurring-schedules/:id | 자동이체 설정 삭제 (soft delete — 이미 생성된 거래 내역은 유지) |
 
 > `kind=transaction`: `txType`·`title`·`category`·`amount`·`payMethod`·`memo`·`targetType`(`saving`)·`targetId` 사용. 생성된 회차는 `Transaction.recurring_schedule_id`로 연결되며, `recurring_period`로 중복 생성을 막는다(idempotent).
+>
 > 공통: `rule`(cycle/day/month/weekendAdjust) · `startDate`(최초 실행 기준일) · `active`(false면 새 회차를 생성하지 않음). 응답에는 `nextRunDate`(다음 실행 예정일)가 함께 내려온다.
 
 ## 구독 관리
@@ -124,6 +130,7 @@ Base URL: `http://localhost:8000/api/v1`
 | DELETE | /notifications | 전체 삭제 |
 
 > 알림 자동생성 크론(매일 9시): 예적금 만기(D-30/14/7/1)·구독결제/체험종료(D-7/3/1)·비번회전(90일 경과 후 30일 간격 재알림). 만기 · 결제는 `notif_maturity`, 비번회전은 `notif_pw_rotation` 설정으로 게이팅.
+>
 > 캘린더 일정은 `notify` 를 켠 것만 회차 당일 알림(반복 · 음력 회차 포함, 출처 '캘린더', 푸시를 누르면 /calendar). `notif_deadline` 설정으로 게이팅. 반복 일정은 제목이 같아 설명(날짜)까지 같은 안 읽은 알림이 있을 때만 건너뛴다.
 
 ## 캘린더
@@ -153,7 +160,9 @@ Base URL: `http://localhost:8000/api/v1`
 | POST | /security/vault/unlock | 잠금 해제 — vault 토큰 발급 (throttle 5/분) |
 
 > **마스터 잠금**: 켜지면 reveal/totp/백업코드 열람 · 저장 · 삭제, 계정 엑셀·데이터 내보내기(`/credentials/export`, `/export/*`), 잠금 재설정, 계정 삭제 시 `x-vault-token` 헤더 필요(없으면 423 + `code:VAULT_LOCKED`). 자동잠금 = 토큰 만료.
+>
 > **Rate-limit**(`@nestjs/throttler`): 전역 120/분, reveal·totp·백업코드 20/분, vault unlock 5/분, 이메일 코드 요청 5/분 · 검증 10/분, 데모 로그인 10/분, refresh 30/분. 손님은 `req.ip` 로 가른다(홈서버 `TRUST_PROXY=1`).
+>
 > **앞단 Nginx**(홈서버 · 데모, [ADR 0010](adr/0010-nginx-behind-tailscale-sidecar.md)): 백엔드에 닿기 전에 막는 것이 둘 있다. 이때도 본문은 `{ statusCode, message }` JSON 이다.
 >
 > - 로그인 · 인증코드 경로(`/api/v1/auth/email/*` · `/api/v1/auth/demo`) — IP 마다 분당 20회, 한꺼번에 10회까지. 넘으면 429 `요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요.`
@@ -268,4 +277,5 @@ Base URL: `http://localhost:8000/api/v1`
 | GET | /system-logs?level=&category=&from=&to=&q=&page=&limit= | 크론 등 백그라운드 작업 실행 로그 목록 (본인 + 사용자 없는 전역 작업 로그만, 레벨·카테고리·기간·메시지 검색 + 페이지네이션, `limit` 1~100) |
 
 > `level`: info / warn / error · `category`: recurring_buy / recurring_tx / cron / asset / file / security / notification
+>
 > 조회 전용(읽기 API만 존재) — 기록은 `SystemLogService.info/warn/error`를 각 서비스·크론이 직접 호출해 적재하며 실패해도 호출부 로직에 영향 없음(fire-and-forget). 90일 경과 항목은 소프트삭제 자동정리 크론(매일 03:00)이 함께 정리.

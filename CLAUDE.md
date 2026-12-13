@@ -130,8 +130,7 @@ cd ~/apps/life-moa
 docker compose exec backend npx prisma migrate deploy
 ```
 
-> `migrate dev`(신규 마이그레이션 생성, dev 전용)와 달리 `migrate deploy`는
-> 이미 존재하는 마이그레이션 파일을 프롬프트 없이 적용만 한다.
+> `migrate dev`(신규 마이그레이션 생성, dev 전용)와 달리 `migrate deploy`는 이미 존재하는 마이그레이션 파일을 프롬프트 없이 적용만 한다.
 
 ---
 

@@ -1,15 +1,15 @@
 # 데모 인스턴스 운영
 
-> 끝난 공개 준비 계획 [「5단계 운영 절차」](../archive/2026-10-13-public-release-plan.md) 를 옮기고, 그 뒤 바뀐 것(2026-11-02 Nginx · `TRUST_PROXY`)을 반영했다 (2026-11-02, AI 초안).
-> 결정 배경은 [ADR 0008](../adr/0008-separate-demo-instance.md). 데모 운영 시작은 2026-10-15.
+- 끝난 공개 준비 계획 [「5단계 운영 절차」](../archive/2026-10-13-public-release-plan.md) 를 옮기고, 그 뒤 바뀐 것(2026-11-02 Nginx · `TRUST_PROXY`)을 반영했다 (2026-11-02, AI 초안).
+- 결정 배경은 [ADR 0008](../adr/0008-separate-demo-instance.md). 데모 운영 시작은 2026-10-15.
 
-## 언제 사용
+## 언제 쓰나
 
 - 데모 주소 `https://lifemoa-demo.tailba78c1.ts.net` 가 이상하다 (데이터가 초기화되지 않았다 · 열리지 않는다)
 - 데모 데이터를 지금 바로 초기화하고 싶다
 - 데모를 처음부터 다시 만들거나, 데모 env 를 바꿔야 한다
 
-## 사전 확인
+## 먼저 볼 것
 
 - 데모는 운영과 **같은 클론** `~/apps/life-moa` 에서 compose 파일 하나를 더 얹어 띄운다. 프로젝트 이름 · env 파일 · DB(`lifemoa_demo`) · 포트(3010 · 8010) · Tailscale 노드(`lifemoa-demo`) · 볼륨이 전부 운영과 다르다 ([docker-compose.demo.yml](../../docker-compose.demo.yml)).
 - 2026-11-02 부터 데모도 운영과 같은 `nginx/default.conf` 로 사이드카 → nginx → frontend · backend 다. 데모 nginx 컨테이너는 데모 프로젝트 안에 따로 있다.

@@ -1,16 +1,16 @@
 # 접속이 안 될 때 — 사이드카 · Nginx 가르기
 
-> 이 런북은 [ADR 0010](../adr/0010-nginx-behind-tailscale-sidecar.md) · `docker-compose.yml` · `nginx/default.conf` · 배포 워크플로에 있는 것을 "증상 → 확인 → 조치"로 묶은 것이다 (2026-11-02, AI 초안).
-> 명령은 모두 워크플로 · compose 에 있는 그대로다. **운영에서 실제로 장애를 겪고 쓴 문서가 아니다** — 조치는 운영에서 해 보지 않은 것이 많다 (각 줄에 표시).
+- 이 런북은 [ADR 0010](../adr/0010-nginx-behind-tailscale-sidecar.md) · `docker-compose.yml` · `nginx/default.conf` · 배포 워크플로에 있는 것을 "증상 → 확인 → 조치"로 묶은 것이다 (2026-11-02, AI 초안).
+- 명령은 모두 워크플로 · compose 에 있는 그대로다. **운영에서 실제로 장애를 겪고 쓴 문서가 아니다** — 조치는 운영에서 해 보지 않은 것이 많다 (각 줄에 표시).
 
-## 언제 사용
+## 언제 쓰나
 
 - 운영(`https://lifemoa.tailba78c1.ts.net`) · 데모(`https://lifemoa-demo.tailba78c1.ts.net`) 주소가 열리지 않는다
 - 화면에 "요청 실패 (502)" · "(504)" 가 뜬다
 - 배포가 `nginx -t` 또는 `nginx health` 에서 실패했다
 - 예상하지 못한 413 · 429 가 난다
 
-## 사전 확인
+## 먼저 볼 것
 
 - **입구가 둘이다.** 손님 → Tailscale 사이드카(`tailscale`, 주소 · 인증서 · Funnel) → Nginx(`nginx`, 경로 나누기 · 업로드 한도 · 로그인 횟수 제한) → `frontend` · `backend`. 어느 칸에서 끊겼는지부터 가른다.
 - 데모는 같은 설정 파일로 따로 뜬 컨테이너다. 아래 `docker compose` 를 데모에 쓸 때는 `docker compose -p life-moa-demo --env-file .env.demo -f docker-compose.yml -f docker-compose.demo.yml` 로 바꾼다 ([demo-operations.md](demo-operations.md) 의 `DEMO`).
@@ -42,7 +42,7 @@ docker compose logs --tail 80 backend
 - 접속 로그 첫 칸이 손님 IP 다 (`real_ip` 로 바꾼 값).
 - **오류 로그 줄에는 쿼리 문자열이 남을 수 있다**(OAuth `code` 등) — 접속 로그만 쿼리를 뺐다. 로그를 어디에 붙여 넣기 전에 본다.
 
-## 조치
+## 절차
 
 ### 설정 문법 검사 (손으로)
 
