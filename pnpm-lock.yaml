@@ -168,7 +168,7 @@ overrides:
   '@prisma/config>deepmerge-ts': 8.0.2
   '@prisma/config>effect': ^3.22.1
   exceljs>uuid: ^11.1.1
-  exceljs>unzipper: 0.12.4
+  exceljs>unzipper: 0.12.5
   archiver-utils>glob: ^14.0.7
   glob@>=9.0.0 <14.0.6: ^14.0.7
   minimatch@>=7.4.0 <11.0.10: ^11.0.10
@@ -6859,8 +6859,8 @@ packages:
   unrs-resolver@1.13.0:
     resolution: {integrity: sha512-mcPQo9Vm6kXd84d/WqMiYBi2CcA57QHBX/ev5PoUEb8b2oQzUvJ6xYsfseQblnCncgnVmCZGWiFwK7KkS5JZJA==}
 
-  unzipper@0.12.4:
-    resolution: {integrity: sha512-JK9AqSNfRHg++uGJNEsFoovW0yhVFZ0gBIuVFILeM25/s7GR6Tq+IuLMm8QVNHjeZ8pMo9ZlAiJMsBKHPb427g==}
+  unzipper@0.12.5:
+    resolution: {integrity: sha512-tXYOi9R57Uj/2Z25SOs5RRSzq886MBQj2gY8dPL+xl/kv6s6SvByoKfAtvfVeEuhntWDgjd2o9p2lb4TVPAz0A==}
 
   update-browserslist-db@1.4.0:
     resolution: {integrity: sha512-WPJuOnjI9FWDct4fB+ej4Mz8opLaw5CDcZ2t44tFZ0vIQVYWzBhWR3mkixuUj/A7+vY4V9+ApOZ2YYLwdgq46w==}
@@ -11247,7 +11247,7 @@ snapshots:
       readable-stream: 3.6.2
       saxes: 5.0.1
       tmp: 0.2.7
-      unzipper: 0.12.4
+      unzipper: 0.12.5
       uuid: 11.1.1
 
   execa@5.1.1:
@@ -14437,7 +14437,7 @@ snapshots:
       '@unrs/resolver-binding-win32-ia32-msvc': 1.13.0
       '@unrs/resolver-binding-win32-x64-msvc': 1.13.0
 
-  unzipper@0.12.4:
+  unzipper@0.12.5:
     dependencies:
       bluebird: 3.7.2
       duplexer2: 0.1.4
