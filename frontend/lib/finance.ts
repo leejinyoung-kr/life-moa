@@ -193,7 +193,7 @@ export function monthLabel(month: string): string {
   return `${y}년 ${Number(m)}월`;
 }
 
-// 달 선택 목록 — 지출이 있는 달 + 지난달 + 지금 고른 달을 최근 순으로 연도별로 묶는다. 지난달은 「(지난달)」 을 붙인다
+// 달 선택 목록 — 지출이 있는 달 + 지난달 + 지금 고른 달을 최근 순으로 연도별로 묶는다
 export function monthGroups(
   months: string[],
   last: string,
@@ -205,11 +205,10 @@ export function monthGroups(
     const [y, mm] = m.split('-');
     const label = `${y}년`;
     if (groups[groups.length - 1]?.label !== label) groups.push({ label, options: [] });
-    const tag = m === last ? ' (지난달)' : '';
     groups[groups.length - 1].options.push({
       value: m,
-      label: `${Number(mm)}월${tag}`,
-      display: `${monthLabel(m)}${tag}`,
+      label: `${Number(mm)}월`,
+      display: monthLabel(m),
     });
   }
   return groups;

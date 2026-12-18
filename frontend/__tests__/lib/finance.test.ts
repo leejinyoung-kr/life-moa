@@ -146,7 +146,7 @@ describe('shiftMonth · monthGroups', () => {
   });
   it('지출이 있는 달만 연도별로, 최근 순', () => {
     expect(monthGroups(['2026-12', '2026-03', '2025-11'], '2027-01', '2027-01')).toEqual([
-      { label: '2027년', options: [{ value: '2027-01', label: '1월 (지난달)', display: '2027년 1월 (지난달)' }] },
+      { label: '2027년', options: [{ value: '2027-01', label: '1월', display: '2027년 1월' }] },
       {
         label: '2026년',
         options: [
@@ -166,7 +166,7 @@ describe('shiftMonth · monthGroups', () => {
   });
   it('지출이 없어도 지난달은 있고, 목록에서 빠진 고른 달은 남긴다', () => {
     expect(monthGroups([], '2026-11', '2026-11')).toEqual([
-      { label: '2026년', options: [{ value: '2026-11', label: '11월 (지난달)', display: '2026년 11월 (지난달)' }] },
+      { label: '2026년', options: [{ value: '2026-11', label: '11월', display: '2026년 11월' }] },
     ]);
     expect(monthGroups(['2026-11'], '2026-11', '2026-04').flatMap((g) => g.options.map((o) => o.value))).toEqual([
       '2026-11',
