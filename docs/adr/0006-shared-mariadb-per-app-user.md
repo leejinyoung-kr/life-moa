@@ -8,7 +8,7 @@
 ## 맥락
 
 - 처음(2026-06)에는 이 앱의 compose 안에 MariaDB 가 있었다. MariaDB 를 고른 이유는 기록에 없다.
-- 같은 홈서버에 다른 앱(work-nexus, 뒤에 career-notes · safe-box)이 생기면서 DB 를 앱마다 띄울지, 하나를 나눠 쓸지 정해야 했다.
+- 같은 홈서버에 다른 앱(work-nexus, 뒤에 career-notes · secret-box)이 생기면서 DB 를 앱마다 띄울지, 하나를 나눠 쓸지 정해야 했다.
 
 ## 당시 결정
 
@@ -33,8 +33,8 @@
 
 ## 지금 코드에 남은 것
 
-- [docker-compose.yml](../../docker-compose.yml) — 외부 네트워크 `infra`, `DATABASE_URL: mysql://lifeledger:…@mariadb:3306/lifeledger?timezone=+09:00`, 비밀번호는 `${DB_PASSWORD}`
-- [docker-compose.demo.yml](../../docker-compose.demo.yml) — 데모는 같은 인스턴스의 `lifeledger_demo` 데이터베이스 · 사용자
+- [docker-compose.yml](../../docker-compose.yml) — 외부 네트워크 `infra`, `DATABASE_URL: mysql://lifemoa:…@mariadb:3306/lifemoa?timezone=+09:00`, 비밀번호는 `${DB_PASSWORD}`
+- [docker-compose.demo.yml](../../docker-compose.demo.yml) — 데모는 같은 인스턴스의 `lifemoa_demo` 데이터베이스 · 사용자
 - `backend/src/maintenance/db-backup-cron.service.ts` — 매일 04시 이 앱 데이터베이스만 `mariadb-dump` → gzip → `db_backups` 볼륨, 30일 보관
 - `package.json` 의 `pnpm run db` — `../infra` compose 를 띄운다. 공용이라 끄는 명령은 없다
 - 사용자 · 권한 생성은 infra 레포의 `initdb/01-app-databases.sh` (비공개)
@@ -64,11 +64,11 @@
 ### 질문과 답
 
 - **공용 MariaDB 가 멈추면 어떤 앱들이 같이 멈추나? 그걸 받아들일 수 있나?**
-  이 앱(과 데모), safe-box 서버, track-record 가 같이 멈춘다(`CLAUDE.md` 프로젝트 목록 기준, 각 앱의 DB 연결은 직접 확인하지 않았다). pace-log 는 PostgreSQL 이라 영향이 없고, safe-box 는 PC 로컬 우선이라 서버가 멈춰도 금고는 열린다. 앱마다 DB 컨테이너를 따로 둬도 같은 홈서버 한 대 위라 서버 장애에서는 같이 멈추므로, 받아들일 만하다고 보인다. 막으려는 것은 MariaDB 컨테이너만의 장애와 버전 업그레이드 영향이다.
+  이 앱(과 데모), secret-box 서버, my-career 가 같이 멈춘다(`CLAUDE.md` 프로젝트 목록 기준, 각 앱의 DB 연결은 직접 확인하지 않았다). today-pace 는 PostgreSQL 이라 영향이 없고, secret-box 는 PC 로컬 우선이라 서버가 멈춰도 금고는 열린다. 앱마다 DB 컨테이너를 따로 둬도 같은 홈서버 한 대 위라 서버 장애에서는 같이 멈추므로, 받아들일 만하다고 보인다. 막으려는 것은 MariaDB 컨테이너만의 장애와 버전 업그레이드 영향이다.
 - **앱 전용 사용자에게 지금 준 권한(`ALL PRIVILEGES` on 자기 DB)은 필요한 만큼인가?**
-  필요보다 넓다. `infra/initdb/01-app-databases.sh` 는 자기 DB 에 `ALL PRIVILEGES` 를 주고, `lifeledger` · `safebox` 에는 Prisma 섀도 DB 권한(`prisma\_migrate\_shadow\_db\_%`)도 준다. 런타임은 DML 이면 되지만 같은 사용자가 배포 때 `migrate deploy`(DDL)도 하니 지금 구조에서는 이 정도가 필요하다. 줄이려면 마이그레이션 전용 사용자를 따로 두는 방법이 있다 — 사용자 1명 · 자기 DB 로 제한된 지금은 이득이 작다.
+  필요보다 넓다. `infra/initdb/01-app-databases.sh` 는 자기 DB 에 `ALL PRIVILEGES` 를 주고, `lifemoa` · `secretbox` · `stockmoa` 에는 Prisma 섀도 DB 권한(`prisma\_migrate\_shadow\_db\_%`)도 준다. 런타임은 DML 이면 되지만 같은 사용자가 배포 때 `migrate deploy`(DDL)도 하니 지금 구조에서는 이 정도가 필요하다. 줄이려면 마이그레이션 전용 사용자를 따로 두는 방법이 있다 — 사용자 1명 · 자기 DB 로 제한된 지금은 이득이 작다.
 - **데모 데이터베이스를 운영과 같은 인스턴스에 두는 것이 괜찮나?**
-  데이터는 갈려 있다 — 데이터베이스 `lifeledger_demo` 와 전용 사용자가 따로고(ADR 0008), 백업 덤프에서도 빠진다(infra `dump-all.sh`). 공유하는 것은 인스턴스의 자원 · 장애다. 누구나 들어오는 데모의 무거운 쿼리가 운영 DB 에 번질 수 있으나, 방문자가 몇 명뿐이라 문제 된 적은 기록에 없다. 데모 사용자의 권한이 자기 DB 로만 한정됐는지는 직접 확인하지 않았다.
+  데이터는 갈려 있다 — 데이터베이스 `lifemoa_demo` 와 전용 사용자가 따로고(ADR 0008), 백업 덤프에서도 빠진다(infra `dump-all.sh`). 공유하는 것은 인스턴스의 자원 · 장애다. 누구나 들어오는 데모의 무거운 쿼리가 운영 DB 에 번질 수 있으나, 방문자가 몇 명뿐이라 문제 된 적은 기록에 없다. 데모 사용자의 권한이 자기 DB 로만 한정됐는지는 직접 확인하지 않았다.
 
 ## 참고
 

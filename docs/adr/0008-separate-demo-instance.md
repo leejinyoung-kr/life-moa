@@ -25,9 +25,9 @@
 
 ## 지금 코드에 남은 것
 
-- [docker-compose.demo.yml](../../docker-compose.demo.yml) — 운영 compose 위에 덮는다. 프로젝트 `life-ledger-demo`, 포트 3010 · 8010, DB `lifeledger_demo`, Tailscale 호스트 `lifeledger-demo`, 볼륨 이름 분리, env 파일 `backend/.env.demo`
+- [docker-compose.demo.yml](../../docker-compose.demo.yml) — 운영 compose 위에 덮는다. 프로젝트 `life-moa-demo`, 포트 3010 · 8010, DB `lifemoa_demo`, Tailscale 호스트 `lifemoa-demo`, 볼륨 이름 분리, env 파일 `backend/.env.demo`
 - [backend/src/auth/demo-auth.controller.ts](../../backend/src/auth/demo-auth.controller.ts) — `POST /auth/demo`, `DEMO_MODE` 일 때만 등록
-- [backend/src/common/demo.ts](../../backend/src/common/demo.ts) — 고정 사용자 `demo@life-ledger.local`, `assertNotDemo`(계정 삭제 · 마스터 잠금 변경/해제 403)
+- [backend/src/common/demo.ts](../../backend/src/common/demo.ts) — 고정 사용자 `demo@life-moa.local`, `assertNotDemo`(계정 삭제 · 마스터 잠금 변경/해제 403)
 - `backend/prisma/demo-reset.ts` — `DEMO_MODE` 가 아니면 거부, 전 테이블 비우고 시드 + 마스터 잠금 `demo1234`
 - `env.ts` 의 `STORAGE_QUOTA_MB` — 사용자별 파일 한도(데모 50MB)
 - 배포 워크플로 「Deploy demo」 — 홈서버에 `.env.demo` · `backend/.env.demo` 가 있을 때만, 운영 배포 뒤에. `check-env` → `migrate deploy` → `up -d` → (`nginx/` · `tailscale/` 이 바뀌었으면) 다시 만들기
