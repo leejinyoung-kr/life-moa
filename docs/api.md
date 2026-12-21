@@ -1,5 +1,7 @@
 # 생활모아 — API 명세
 
+- **출처**: `backend/src/**/*.controller.ts` (단일 소스)
+
 Base URL: `http://localhost:8000/api/v1`
 
 > 상세 문서: Swagger UI → <http://localhost:8000/api-docs>
@@ -161,7 +163,7 @@ Base URL: `http://localhost:8000/api/v1`
 
 > **마스터 잠금**: 켜지면 reveal/totp/백업코드 열람 · 저장 · 삭제, 계정 엑셀·데이터 내보내기(`/credentials/export`, `/export/*`), 잠금 재설정, 계정 삭제 시 `x-vault-token` 헤더 필요(없으면 423 + `code:VAULT_LOCKED`). 자동잠금 = 토큰 만료.
 >
-> **Rate-limit**(`@nestjs/throttler`): 전역 120/분, reveal·totp·백업코드 20/분, vault unlock 5/분, 이메일 코드 요청 5/분 · 검증 10/분, 데모 로그인 10/분, refresh 30/분. 손님은 `req.ip` 로 가른다(홈서버 `TRUST_PROXY=1`).
+> **Rate-limit**(`@nestjs/throttler`): 전역 120/분, reveal·totp·백업코드 조회 20/분, vault unlock · disable 5/분, 계정 엑셀 내보내기 · 데이터 내보내기(`/export/*`) · 가져오기 5/분, 전체 세션 차단 10/분, 이메일 코드 요청 5/분 · 검증 10/분, 데모 로그인 10/분, refresh 30/분. 손님은 `req.ip` 로 가른다(홈서버 `TRUST_PROXY=1`).
 >
 > **앞단 Nginx**(홈서버 · 데모, [ADR 0010](adr/0010-nginx-behind-tailscale-sidecar.md)): 백엔드에 닿기 전에 막는 것이 둘 있다. 이때도 본문은 `{ statusCode, message }` JSON 이다.
 >

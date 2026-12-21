@@ -48,6 +48,8 @@ flowchart LR
   gh[GitHub main push] -->|self-hosted runner| homeserver
 ```
 
+모듈 · 예약 작업 · 더 자세한 그림은 [docs/architecture.md](docs/architecture.md) 에 있습니다.
+
 - 화면과 API 를 한 주소(`/` · `/api`)로 묶어 CORS · 쿠키 설정이 단순합니다.
 - 데모는 같은 코드를 `DEMO_MODE` 로 따로 띄운 인스턴스입니다. DB · 파일 버킷 · 주소가 운영과 완전히 분리돼 있습니다 ([docker-compose.demo.yml](docker-compose.demo.yml)).
 - 암호화 · 인증 · 예약 작업 · 알림 같은 공통 부분은 여러 개인 프로젝트가 같이 쓰는 라이브러리 young-core(`@leejinyoung-kr/core-*`)로 뽑아 두었습니다. 개인용이라 레포는 비공개이고, 설계와 핵심 코드는 [docs/core-libraries.md](docs/core-libraries.md) 에 요약했습니다.
@@ -137,10 +139,16 @@ cp backend/.env.example backend/.env
 #   CRYPTO_KEYS("<키ID>:<시크릿>", 예: echo "k$(date +%y%m):$(openssl rand -hex 32)")
 #   — 빠지거나 틀리면 부팅 때 무엇이 틀렸는지 전부 출력하고 멈춥니다
 
+pnpm --filter backend exec prisma generate   # Prisma 타입 생성
 pnpm --filter backend exec prisma migrate deploy
 pnpm --filter backend exec prisma db seed   # 샘플 데이터 (선택)
-pnpm run dev
+
+# MariaDB 를 직접 띄웠으면 터미널 두 개에서
+pnpm run dev:backend
+pnpm run dev:frontend
 ```
+
+`pnpm run dev` 는 옆 폴더의 infra 레포(`../infra`)로 DB 를 먼저 띄운 뒤 둘을 같이 실행합니다. infra 폴더가 없으면 실패하니 위처럼 따로 실행합니다.
 
 | 서비스 | 주소 |
 | --- | --- |
@@ -152,7 +160,7 @@ pnpm run dev
 
 ## AI가 한 것 / 내가 한 것
 
-이 앱은 AI(Claude)와 대화하며 만들었습니다. 설계와 구현은 AI 가 제안한 대로 진행했고, **당시에는 코드 리뷰 · 대안 검토 · 검증을 따로 하지 않았습니다.** 2026-10 부터 결정마다 대안을 사후에 비교하는 [소급 ADR](docs/adr/README.md) 을 쓰며 검토하고 있습니다. 2026-10-20 [ADR 0009](docs/adr/0009-code-management-values-stored-as-code.md) 부터는 결정할 때 AI 가 대안을 먼저 보여 주고 제가 고릅니다.
+이 앱은 AI(Claude)와 대화하며 만들었습니다. 설계와 구현은 AI 가 제안한 대로 진행했고, **당시에는 코드 리뷰 · 대안 검토 · 검증을 따로 하지 않았습니다.** 2026-10 부터 결정마다 대안을 사후에 비교하는 [소급 ADR](docs/adr/README.md) 을 쓰며 검토하고 있습니다. 2026-10-20 [ADR 0009](docs/adr/0009-code-management-values-stored-as-code.md) 부터는 결정할 때 AI 가 대안을 먼저 보여 주고 제가 고릅니다. 2026-12-04 에는 다른 AI(Codex)로 전체 코드를 리뷰했고, 그 뒤 코드 변경은 커밋 전에 AI 리뷰(Codex · Claude 리뷰 에이전트)를 거칩니다.
 
 | 영역 | AI (Claude) | 나 |
 | --- | --- | --- |
@@ -172,6 +180,11 @@ pnpm run dev
 - 코드 관리 값을 이름 대신 코드로 저장 (2026-10-20, [ADR 0009](docs/adr/0009-code-management-values-stored-as-code.md)): 대안 · 추천 · 운영 데이터 확인은 AI, 고른 것은 저입니다(둘 다 AI 추천안).
 - DB 시각을 실제 값 KST 로 바꾼 것 (2026-10-28, infra ADR 0008 · [구현 노트](docs/implementation-notes.md)): HeidiSQL 로 운영 DB 시각이 9시간 이른 것을 제가 발견했습니다. AI 는 UTC 유지(안 1)를 추천했고, 저는 실제 값 KST(안 3)를 골랐습니다. 진행 순서 · 감싸기 위치 · 전환 방법 · 전환 시간은 AI 가 대안과 추천을 보여 주고 제가 추천대로 골랐습니다. 구현은 AI 가 했습니다.
 - 사이드카 뒤에 Nginx 를 둔 것 (2026-11-02, [ADR 0010](docs/adr/0010-nginx-behind-tailscale-sidecar.md)): Nginx 를 써 보려는 것이 계기였습니다(저). 대안 비교 · 설정 · 로컬 시험 · 배포 워크플로는 AI, 이 앱에만 넣기 · 데모 포함 · 범위(로그인 횟수 제한 · gzip)는 대안 중 제가 골랐습니다. 그 전제로 운영 `TRUST_PROXY` 가 비어 있던 것을 AI 가 실측해 바로잡았습니다(공개 접속 확인은 제 휴대폰으로).
+- 로그인 갱신 토큰의 재사용 허용 · 감지 (2026-11-18, [ADR 0001](docs/adr/0001-jwt-access-refresh-rotation.md)): 휴대폰에서 강제 로그아웃된 것이 계기였습니다. 방식은 AI 가 제안했고, 진행 여부와 허용 시간(15초)은 제가 정했습니다.
+- 투자 기능을 주식모아(비공개)로 옮긴 것 (2026-11-25, [ADR 0011](docs/adr/0011-move-investments-to-stock-moa.md)): 떼어 내는 것은 제가 정했습니다. 순자산에 합계를 받아 오는 방법 · 데모 값 · 두 앱 연결 경로 · 배포를 둘로 나누는 순서는 AI 가 대안과 추천을 보여 주고 제가 추천안을 골랐습니다.
+- 전체 코드 리뷰 (2026-12-04, [구현 노트](docs/implementation-notes.md)): Codex 가 95건을 지적했고, 그 가운데 실제 문제를 AI 가 고쳤습니다. 의존성 취약점 경고도 149건에서 0건으로 줄였습니다.
+- 2FA 백업코드를 붙여 넣기로 바꾼 것 (2026-12-05): 앱이 만든 코드는 대상 사이트에서 쓸 수 없다는 것을 Codex 가 짚었고, 대안(기능 빼기 · 안내만 넣기 · 직접 붙여 넣기) 중 제가 골랐습니다.
+- 가계부 카테고리 상위 5 · 구독 자동 등록 시각 (2026-12-07, [계획](docs/archive/2026-12-06-ledger-category-top5-subscription-plan.md)): 대분류 기준 가로 막대, 결제일 당일 오전 8시 등록, 달 선택박스는 제가 정했습니다. 1900년 달까지 나오던 목록도 제가 쓰다가 발견했습니다. 구현은 AI 가 했습니다.
 - ADR 「다시 정한다면」 칸 (2026-11-02): 제 요청으로 AI 가 기록을 보고 초안을 썼습니다(0003 은 제가 쓴 칸). 각 칸에 "AI 초안" 표시가 있고, 제 판단이 아니라 읽고 고칠 초안입니다.
 
 ## 이름 바꾼 기록

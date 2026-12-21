@@ -35,8 +35,8 @@
 - [notification/notification.service.ts](../../backend/src/notification/notification.service.ts) — `createWithPush()`: `$transaction` 안에서 알림 생성 + `push.enqueue(tx, …)`, 커밋 뒤 `flush()`(기다리지 않음)
 - [push/outbox.store.ts](../../backend/src/push/outbox.store.ts) — `enqueue`(유니크 충돌 P2002 = 이미 적재) · `claim`(`updateMany where status='pending'`) · `markSent` / `markFailed`(`where status='sending'`) · `releaseClaims`(선점 시간이 지난 `sending` 을 되돌림)
 - `push/webpush.channel.ts` — 발송 채널. 아웃박스 본체(폴링 · 백오프)는 `core-notification` 의 `OutboxService`
-- [maintenance/job-run.store.ts](../../backend/src/maintenance/job-run.store.ts) — `start`(유니크 충돌 = 실행 중 → 건너뜀) · `finish`(CAS) · `findExpired`
-- `app.module.ts` 의 `JobsModule.forRoot({ store: PrismaJobRunStore, timeZone: 'Asia/Seoul' })`, 작업은 `maintenance/*` 의 `@Job({ name, cron, leaseMs })`
+- [maintenance/job-run.store.ts](../../backend/src/maintenance/job-run.store.ts) — `start`(유니크 충돌 = 실행 중 → 건너뜀) · `finish`(CAS) · `findExpired`. 지금은 코어 `PrismaJobRunStore` 를 상속한 `AppJobRunStore` 라 본체는 코어에 있고, 여기서는 실패를 시스템 로그에 남긴다
+- `app.module.ts` 의 `JobsModule.forRoot({ store: AppJobRunStore, timeZone: 'Asia/Seoul' })`, 작업은 `maintenance/*` 의 `@Job({ name, cron, leaseMs })`
 - 마이그레이션 `20260919214231_add_job_run` · `20260919224427_add_outbox_message`, `/_meta` 의 작업 · 아웃박스 적체 구역(`meta/`)
 
 ## 지금 검토 — 대안 비교 *(AI 초안 · 본인이 읽고 고친다)*

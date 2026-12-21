@@ -1,7 +1,7 @@
 # 다시 배포 · 이전 커밋으로 되돌리기 · 키 교체 · DB 복원
 
-- 배포 워크플로 · compose · [backend/README.md](../../backend/README.md) · [CLAUDE.md](../../CLAUDE.md) 에 흩어진 절차를 한곳에 묶었다 (2026-11-02, AI 초안).
-- 명령은 워크플로에 있는 그대로다. **「운영에서 해 보지 않음」 표시가 붙은 절은 아직 실제로 돌려 본 적이 없다.**
+- **상태**: 「운영에서 해 보지 않음」 표시가 붙은 절은 아직 실제로 돌려 본 적이 없다
+- **출처**: 배포 워크플로 · compose · [backend/README.md](../../backend/README.md) · [CLAUDE.md](../../CLAUDE.md) 에 흩어진 절차를 한곳에 묶었다. 명령은 워크플로에 있는 그대로다 (2026-11-02, AI 초안)
 
 ## 언제 쓰나
 
@@ -16,7 +16,7 @@
 - 배포는 GitHub 러너의 검사(`ci.yml` — lint · 타입 · build · test)를 통과한 커밋만 홈서버 러너가 그 커밋으로 `reset --hard` 해서 올린다. 실행은 한 번에 하나씩이다(`concurrency`).
 - 배포 전 점검(`check-env` · `migrate deploy` · `crypto-check` · `nginx -t`)이 실패하면 `up -d` 까지 가지 않는다 — **기존 컨테이너가 그대로 서비스한다.** 배포 실패가 곧 서비스 중단은 아니다.
 - 홈서버 배포는 레포 공통 잠금 `/tmp/deploy.lock` 안에서 돈다. 손으로 돌릴 때도 같은 잠금을 쓴다.
-- `.env` · `backend/.env` 값은 화면 · 로그에 출력하지 않는다. 키는 서버 밖(secret-box)에도 둔다.
+- `.env` · `backend/.env` 값은 화면 · 로그에 출력하지 않는다. 키는 서버 밖에도 둔다.
 
 ## 절차
 

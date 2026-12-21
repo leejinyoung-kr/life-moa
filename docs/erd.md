@@ -1,7 +1,7 @@
 # 생활모아 — ERD
 
-- **단일 소스**: `backend/prisma/schema.prisma` · DB: MariaDB(utf8mb4_unicode_ci)
-- **마이그레이션**: `20260713000000_init`(전 도메인 통합) + `20260715104820_add_recurring_schedule` · `20260715105206_drop_legacy_recurring_columns` · `20260731121236_remove_note_task_calendar` · `20260801140000_restore_calendar_remove_goal` · `20260801225151_add_calendar_lunar` · `20260801233607_add_holiday_and_show_holidays` · `20260822225654_remove_trash_and_asset_realestate_debt`(휴지통 기능 삭제 + Asset 테이블/부동산·부채 제거) · `20261013141800_remove_env_identity_ai_security_score_features`(공개 준비 1단계: ENV 보관함·신원 지갑·AI 리포트·보안 점수 테이블과 관련 컬럼·enum 값 제거)
+- **출처**: `backend/prisma/schema.prisma` (단일 소스) · DB: MariaDB(utf8mb4_unicode_ci)
+- **마이그레이션**: `backend/prisma/migrations/` — `20260713000000_init`(전 도메인 통합)부터 폴더 이름 순서대로
 
 ## 테이블 목록 (24)
 
@@ -39,12 +39,13 @@
 ```text
 User 1 ─── N (Transaction, Saving, Subscription, NetWorthSnapshot,
               Notification, CalendarEvent,
-              LoginSession, Category, Credential,
+              LoginSession, Credential,
               StorageFolder, StorageFile, AccessLog, RefreshToken, PushSubscription,
               TransactionFavorite)
 User 1 ─── 1 UserSettings
 User 1 ─── 0..1 InvestmentSummary
 User 1 ─── N RecurringSchedule
+Category 는 User 와 관계없는 전역 공용 표 (created_by 는 감사용 숫자, FK 아님)
 RecurringSchedule 1 ─── N Transaction(recurring_schedule_id, 자동 생성 회차)
 Subscription 1 ─── N Transaction(subscription_id, 결제일이 지나 자동 등록된 지출)
 StorageFolder  1 ─── N StorageFolder(parent_id, 자기참조) · N StorageFile
@@ -99,7 +100,7 @@ LoginSession   1 ─── N PushSubscription(session_id, CASCADE — 세션 행
 
 ### 카테고리 — Category
 
-- 도메인별(`domain`) 사용자 정의 카테고리. `@@unique([user_id, domain, code])`
+- 도메인별(`domain`) 카테고리. 전 사용자가 같이 쓰는 전역 표라 `user_id` 가 없다. `@@unique([domain, code])`
 - 가계부(`transaction`)는 **2계층**: 대분류(`parent_code` NULL) → 소분류(`parent_code`=대분류 code)
 - 거래(`Transaction.category`)는 **소분류 code** 만 저장 — 대분류는 `parent_code` 로 파생
 - 그 외 도메인(결제수단·구독·자산 등)은 단일 계층(`parent_code` NULL)

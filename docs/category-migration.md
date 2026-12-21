@@ -149,23 +149,23 @@ SELECT category, COUNT(*) FROM `transaction`
 
 ```sql
 -- 대분류 (parent_code = NULL)
-INSERT INTO category (user_id, domain, code, label, parent_code, sort_order, is_active)
+INSERT INTO category (domain, code, label, parent_code, sort_order, is_active, updated_at)
 VALUES
-  (:uid, 'transaction', 'food',  '식비',  NULL, 1, 1),
-  (:uid, 'transaction', 'beauty','꾸밈비', NULL, 2, 1);
+  ('transaction', 'food',  '식비',  NULL, 1, 1, CURRENT_TIMESTAMP(3)),
+  ('transaction', 'beauty','꾸밈비', NULL, 2, 1, CURRENT_TIMESTAMP(3));
   -- ...
 
 -- 소분류 (parent_code = 대분류 code)
-INSERT INTO category (user_id, domain, code, label, parent_code, sort_order, is_active)
+INSERT INTO category (domain, code, label, parent_code, sort_order, is_active, updated_at)
 VALUES
-  (:uid, 'transaction', 'food_company_lunch', '회사점심', 'food', 3, 1),
-  (:uid, 'transaction', 'food_snack',         '간식',     'food', 4, 1);
+  ('transaction', 'food_company_lunch', '회사점심', 'food', 3, 1, CURRENT_TIMESTAMP(3)),
+  ('transaction', 'food_snack',         '간식',     'food', 4, 1, CURRENT_TIMESTAMP(3));
   -- ...
 ```
 
 > code 규칙: 영문 소문자·숫자·언더바. 대분류 code + `_` + 소분류 식별자 권장.
 >
-> 같은 `(user_id, domain, code)` 는 유니크 — 중복 금지.
+> 같은 `(domain, code)` 는 유니크 — 중복 금지.
 
 ---
 

@@ -11,6 +11,9 @@ pnpm install
 # 환경 변수 설정 (backend/ 에서 — 루트 .env.example 은 docker compose 전용이라 다릅니다)
 cp .env.example .env
 
+# Prisma 타입 생성
+pnpm exec prisma generate
+
 # DB 마이그레이션 (이미 있는 마이그레이션 적용. 새로 만들 때는 레포 CLAUDE.md 「명령」의 --create-only 순서)
 pnpm exec prisma migrate deploy
 

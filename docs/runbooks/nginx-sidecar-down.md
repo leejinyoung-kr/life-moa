@@ -1,7 +1,7 @@
 # 접속이 안 될 때 — 사이드카 · Nginx 가르기
 
-- 이 런북은 [ADR 0010](../adr/0010-nginx-behind-tailscale-sidecar.md) · `docker-compose.yml` · `nginx/default.conf` · 배포 워크플로에 있는 것을 "증상 → 확인 → 조치"로 묶은 것이다 (2026-11-02, AI 초안).
-- 명령은 모두 워크플로 · compose 에 있는 그대로다. **운영에서 실제로 장애를 겪고 쓴 문서가 아니다** — 조치는 운영에서 해 보지 않은 것이 많다 (각 줄에 표시).
+- **상태**: 운영에서 실제로 장애를 겪고 쓴 문서가 아니다 — 조치는 해 보지 않은 것이 많다 (각 줄에 표시)
+- **출처**: [ADR 0010](../adr/0010-nginx-behind-tailscale-sidecar.md) · `docker-compose.yml` · `nginx/default.conf` · 배포 워크플로에 있는 것을 "증상 → 확인 → 조치"로 묶었다. 명령은 그대로다 (2026-11-02, AI 초안)
 
 ## 언제 쓰나
 
@@ -40,7 +40,7 @@ docker compose logs --tail 80 backend
 ```
 
 - 접속 로그 첫 칸이 손님 IP 다 (`real_ip` 로 바꾼 값).
-- **오류 로그 줄에는 쿼리 문자열이 남을 수 있다**(OAuth `code` 등) — 접속 로그만 쿼리를 뺐다. 로그를 어디에 붙여 넣기 전에 본다.
+- 로그를 어디에 붙여 넣기 전에 민감한 값이 없는지 먼저 본다.
 
 ## 절차
 

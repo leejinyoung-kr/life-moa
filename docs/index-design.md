@@ -17,7 +17,7 @@
 
 | 구분 | 개수 | 대상 |
 | --- | --- | --- |
-| 전체 (`@id` 제외) | 47 | `@@index` 37 · `@@unique` 3 · `@unique` 7 |
+| 전체 (`@id` 제외, 2026-12-22 schema) | 45 | `@@index` 34 · `@@unique` 3 · `@unique` 8 |
 | 중복 후보 | 3 | `net_worth_snapshot(user_id)` · `category(domain)` · `storage_file(user_id)` |
 | 일부 미사용 (뒤 컬럼을 쓰는 쿼리 없음) | 2 | `notification(user_id, created_at)` · `job_run(job, started_at)` |
 | 효과 의심 | 2 | `system_log(level)` · `system_log(category)` |
@@ -33,6 +33,7 @@
 | --- | --- | --- |
 | `transaction_user_id_date_idx` `(user_id, date)` | 가계부 목록 `transaction/transaction.service.ts:163` · 내보내기 커서 `:508` → `user_id = ? AND deleted_at IS NULL [AND date BETWEEN ? AND ?] [AND type = ?] ORDER BY date DESC, id DESC LIMIT ?` ／ 최근 거래 월 `:797` → `user_id = ? AND deleted_at IS NULL ORDER BY date DESC LIMIT 1` ／ 대시보드 최근 5건 `dashboard/dashboard.service.ts:55` · 통합 검색 `search/search.service.ts:24`(제목 `LIKE` 는 거름만) | **필요** — 등호 `user_id` 다음이 범위·정렬 `date` 라 순서가 맞다. `deleted_at` 은 인덱스에 없어 행을 읽은 뒤 거른다 |
 | `transaction_recurring_schedule_id_idx` `(recurring_schedule_id)` | 반복 회차 생성 `transaction/transaction.service.ts:131` → `user_id = ? AND recurring_schedule_id = ?` ／ FK `ON DELETE SET NULL`(자동이체 설정 삭제 시) | **필요** (조회 + FK) |
+| `transaction_subscription_id_idx` `(subscription_id)` (2026-10-22) | 구독 자동 등록에서 이미 만든 결제일 찾기 `maintenance/subscription-cron.service.ts:105` → `subscription_id = ? AND date IN (...)` ／ FK `ON DELETE SET NULL`(구독 삭제 시) | **필요** (조회 + FK) |
 | `transaction_user_id_type_deleted_at_date_amount_idx` `(user_id, type, deleted_at, date, amount)` | 월별 지출 추이 `transaction/transaction.service.ts:233` → `user_id = ? AND deleted_at IS NULL AND type = 'expense' AND date >= ? AND date < ?` 의 `SUM(amount)` ／ 현금 합계 `asset/asset.service.ts:165` → `user_id = ? AND deleted_at IS NULL [AND date >= ?] GROUP BY type` 의 `SUM(amount)` ／ 대시보드 이번 달 `dashboard/dashboard.service.ts:35` · 월 요약 `transaction.service.ts:210` · 목록 합계 `:828` — 모두 `GROUP BY type` | **필요** — 아래 「복합 인덱스 순서」 참고. 월별 추이에는 딱 맞고, `GROUP BY type` 쿼리에서는 `date` 로 좁히지 못한다는 가설을 EXPLAIN ③ 으로 확인 |
 
 이 인덱스의 이력 (커밋 메시지 그대로): `301e11d` 2026-08-10 "[perf] 대시보드/자산 요약 조회 속도 개선" 에서 `(user_id, type, deleted_at)` → `54218e5` 2026-08-18 "[perf] 자산 요약 API 현금 총액 계산 성능 개선" 에서 `amount` 를 붙였다가 같은 커밋 안에서 `date` 를 넣은 지금 모양으로 바꿨다. schema 주석은 "cashTotal 델타 집계가 date 구간으로 좁혀 스캔되며 … 커버링 인덱스" 라고 적혀 있다.

@@ -8,6 +8,7 @@
 
 기능 목록:
 
+- 가계부 (수입 · 지출 · 자산이동 · 예적금 · 자동이체 · 즐겨찾기 · 엑셀) — 구현 완료
 - 자격증명 관리 (계정 비밀번호·TOTP·백업코드 AES-256-GCM 암호화 저장) — **구현 완료**
 - 파일 보관함 (Backblaze B2 — 폴더·업로드·presigned·MIME/매직바이트 검증·SHA-256 중복제거·전체 검색·폴더/전체 ZIP 다운로드·폴더째 업로드·비우기) — **구현 완료**
 - 자산 현황 (현금·예적금·투자 순자산 요약·월별 추이·현금흐름 예측 — 투자는 주식모아에서 받은 합계 한 줄, 2026-11 ADR 0011) — 구현 완료
@@ -31,6 +32,7 @@ life-moa/
 │       ├── transaction-favorite/ # 거래 즐겨찾기 (자주 쓰는 수입/지출 — 오늘 날짜로 불러오기)
 │       ├── saving/        # 예적금
 │       ├── subscription/  # 구독 서비스
+│       ├── exchange-rate/ # 환율 조회 (달러 구독 원화 환산 · 대시보드)
 │       ├── asset/         # 순자산 요약/추이 (현금+예적금+투자 집계) + 주식모아 투자 합계 받기(investment_summary, ADR 0011)
 │       ├── notification/  # 알림
 │       ├── calendar/      # 캘린더 (실제 일정(양력/음력) + 구독/예적금만기/공휴일 가상 이벤트 연동)
@@ -88,7 +90,7 @@ MariaDB(utf8mb4_unicode_ci) 24개 테이블. 엔티티 · 필드 · 관계 · �
 
 ## 현재 상태
 
-위 기능은 모두 구현돼 운영 중이다(홈서버 · 데모). 화면별 데이터 · 동작은 [docs/planning.md](docs/planning.md), 모듈 구조는 [docs/architecture.md](docs/architecture.md).
+위 기능은 모두 구현돼 운영 중이다(홈서버 · 데모). 메뉴와 화면 기획(개편 전 기준 기록)은 [docs/planning.md](docs/planning.md), 모듈 구조는 [docs/architecture.md](docs/architecture.md).
 
 ---
 
@@ -164,7 +166,7 @@ docker compose exec backend npx prisma migrate deploy
 
 - **보관함 암호화**: `backend/.env` 의 `CRYPTO_KEYS`(`<키ID>:<32자 이상 시크릿>` 콤마 구분, 첫 번째가 현재 키) 필수. 이 값을 잃으면 보관함 데이터 복구 불가 — 서버 밖에도 보관. 암호문은 `v2:<키ID>:...` 이고 `cipherContext(필드, 사용자 id)`(`src/crypto/crypto-fields.ts`)를 AAD 로 묶어, 다른 필드·다른 사용자 행으로 옮기면 풀리지 않는다. **키 교체**: 새 키를 맨 앞에 추가 → 배포(부팅 시 현재 키가 아닌 암호문 자동 재암호화) → 이전 키 제거 → 배포. `CREDENTIAL_SECRET` 은 이전 포맷(v1) 읽기 전용이라 재암호화가 끝나면 비운다. 이전 키로 된 암호문이 남았는데 키를 빼면 배포 전 점검(`node dist/crypto/crypto-check.js`, 전체 복호화)과 부팅이 막는다. 암호문 컬럼을 추가하면 `ENCRYPTED_COLUMNS` 에도 추가 — `crypto-fields.spec.ts` 가 schema.prisma 와 대조해 강제. 재암호화는 raw SQL(compare-and-swap)이라 `updated_at` 을 건드리지 않는다. **암호문 컬럼에 평문을 쓰면 저장되지 않는다** — `PrismaService` 가 `encryptedFields`(core-security/prisma) 쓰기 가드를 걸어 `EncryptedFieldError` 로 막는다(목록은 `ENCRYPTED_COLUMNS` 에서 자동 생성). 읽을 때 자동 복호화는 하지 않는다 — 열람은 잠금·감사 로그를 거치는 명시적 행위로 남긴다. 재암호화·점검의 raw SQL 경로는 가드를 거치지 않는다.
 
-- **인증 전제**: `JWT_SECRET`(access)·`JWT_REFRESH_SECRET`(refresh 쿠키)·`JWT_VAULT_SECRET`(보관함 잠금해제 토큰)은 **서로 다른** 32자 이상 랜덤값이어야 한다 — 누락·중복·예시값이면 부팅 실패. access 토큰은 `iss`/`aud` = `life-moa` 로 발급·검증한다(`auth/jwt.constants.ts`). refresh 시크릿을 바꾸면 전 기기 재로그인, vault 시크릿을 바꾸면 보관함 재잠금. `ALLOWED_EMAILS` 는 필수(비면 부팅 실패) — 목록 밖 계정은 구글·이메일 코드 로그인 모두 거부.
+- **인증 전제**: `JWT_SECRET`(access)·`JWT_REFRESH_SECRET`(refresh 쿠키)·`JWT_VAULT_SECRET`(보관함 잠금해제 토큰)은 **서로 다른** 32자 이상 랜덤값이어야 한다 — 누락·중복·예시값이면 부팅 실패. access 토큰은 `iss`/`aud` = `life-moa`(데모는 `life-moa-demo`) 로 발급·검증한다(`auth/jwt.constants.ts`). refresh 시크릿을 바꾸면 전 기기 재로그인, vault 시크릿을 바꾸면 보관함 재잠금. `ALLOWED_EMAILS` 는 필수(비면 부팅 실패) — 목록 밖 계정은 구글·이메일 코드 로그인 모두 거부.
 
 - **환경변수**: 백엔드는 `process.env` 를 직접 읽지 않고 `backend/src/config/env.ts` 의 `env` 만 읽는다(`@leejinyoung-kr/core-config` 의 `defineEnv` — import 하는 순간 `.env` 로드 + 검증, 틀린 키를 전부 출력하고 부팅 중단). 키를 추가·삭제하면 `env.ts` 와 `backend/.env.example` 을 같이 고친다 — `src/config/env.spec.ts` 가 두 목록 일치·`process.env` 직접 사용 금지를 테스트로 강제한다(배포 워크플로가 GitHub 검사 잡 `ci.yml` 을 먼저 통과시키므로 배포에서도 막힘). 배포 워크플로는 컨테이너 교체 전에 새 이미지로 `node dist/config/check-env.js` 를 돌려, 서버 `.env` 가 새 스키마에 안 맞으면 기존 컨테이너를 유지한 채 멈춘다. SMTP(HOST·USER·PASS)·VAPID(공개·비공개 키)는 일부만 설정하면 부팅 실패.
 
@@ -182,11 +184,11 @@ docker compose exec backend npx prisma migrate deploy
 
 ## 참고 문서
 
-- [docs/planning.md](docs/planning.md) — 화면 기획(디자인 개편용 — 화면별 데이터·동작·바라는 점)
+- [docs/planning.md](docs/planning.md) — 화면 기획(2026-10-13 디자인 개편용 기록 — 지금 메뉴는 2.1)
 - [docs/architecture.md](docs/architecture.md) — 구조·모듈
 - [docs/erd.md](docs/erd.md) — DB 엔티티 정의
 - [docs/api.md](docs/api.md) — API 명세
-- [docs/archive/2026-10-13-public-release-plan.md](docs/archive/2026-10-13-public-release-plan.md) — 공개 준비(포트폴리오) 계획 — 2026-10-15 끝남(이름 전환 · 데모 · DB 이름 · public)
+- [docs/archive/2026-10-13-public-release-plan.md](docs/archive/2026-10-13-public-release-plan.md) — 공개 준비 계획 — 2026-10-15 끝남(이름 전환 · 데모 · DB 이름 · public)
 - [docs/runbooks/](docs/runbooks/) — 운영 절차: 데모 운영 · Nginx · 사이드카 장애 · 재배포 · 되돌리기 · 키 교체
 - [docs/adr/](docs/adr/) · [docs/postmortems/](docs/postmortems/) — 설계 결정 · 사고 기록
 - [docs/category-migration.md](docs/category-migration.md) — 카테고리 2계층 구조 + 엑셀→앱 매칭표(실데이터 마이그레이션용)

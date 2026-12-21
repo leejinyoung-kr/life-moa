@@ -1,8 +1,11 @@
 # 생활모아 — Architecture
 
+- **출처**: `backend/src/` · `frontend/` · `docker-compose.yml` · `.github/workflows/deploy-home-server.yml`
+- **관련 문서**: [api.md](api.md) · [erd.md](erd.md) · [adr/](adr/README.md)
+
 ## Overview
 
-개인 문서·자산·계정 통합 관리 플랫폼
+돈 · 계정 · 파일 · 일정을 한곳에 두는 1인용 생활 장부
 
 ## Stack
 
@@ -45,7 +48,8 @@ flowchart LR
   pushsvc[브라우저 푸시 서비스<br/>FCM · Mozilla · Windows · Apple]
   b2[(Backblaze B2<br/>파일 저장)]
   holiday[공공데이터포털<br/>특일 정보 API]
-  market[시세 · 환율<br/>네이버 증권 · Yahoo Finance · Frankfurter]
+  fx[환율<br/>Frankfurter]
+  stock[주식모아<br/>비공개 투자 앱]
   gh[GitHub<br/>Actions · Packages]
 
   user -->|HTTPS| ll
@@ -58,7 +62,8 @@ flowchart LR
   ll -->|파일 저장 · presigned URL 발급| b2
   user -.->|presigned URL 로 다운로드| b2
   ll -->|올해 · 내년 공휴일 캐싱| holiday
-  ll -->|현재가 · 환율| market
+  ll -->|달러 구독 원화 환산| fx
+  ll -->|투자 합계 · 하루 한 번| stock
   gh -->|main push → 홈서버 배포<br/>코어 패키지 설치| ll
 ```
 
@@ -81,7 +86,8 @@ flowchart LR
   end
 
   b2[(Backblaze B2)]
-  ext[Google OAuth · SMTP · 푸시 서비스<br/>공휴일 · 시세 · 환율 API]
+  ext[Google OAuth · SMTP · 푸시 서비스<br/>공휴일 · 환율 API]
+  stock[주식모아 backend<br/>비공개 투자 앱]
 
   browser -->|HTTPS| ts
   ts -->|HTTP| ng
@@ -92,6 +98,7 @@ flowchart LR
   be -->|업로드 · 삭제 · presigned 발급<br/>S3 API| b2
   browser -.->|presigned URL| b2
   be --> ext
+  be -->|투자 합계 · 내부 API| stock
 ```
 
 - 화면(`/`)과 API(`/api`)가 같은 origin 이다. 브라우저가 API 를 직접 부른다 — frontend 서버는 backend 를 부르지 않는다(compose 의 `BACKEND_URL` 은 frontend 코드에서 쓰는 곳이 없다).
