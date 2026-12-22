@@ -59,7 +59,7 @@ export class ExportService {
     };
   }
 
-  // 전체 데이터 백업 ZIP — 도메인별 JSON.
+  // 전체 데이터 백업 ZIP — 도메인별 JSON. 파일 보관함은 목록만(내용은 파일 보관함의 ZIP 받기).
   // 암호화 컬럼은 암호문 그대로 포함(복호화하지 않음). 설정의 마스터 잠금 해시는 복원에 쓰이지 않고
   // 파일이 새면 오프라인 대입으로 이어지므로 뺀다
   async backupZip(userId: number, client?: ClientInfo): Promise<Buffer> {
@@ -79,6 +79,12 @@ export class ExportService {
       categories,
       credentials,
       settings,
+      recurringSchedules,
+      transactionFavorites,
+      netWorthSnapshots,
+      investmentSummary,
+      storageFolders,
+      storageFiles,
     ] = await this.prisma.$transaction([
       this.prisma.transaction.findMany(where),
       this.prisma.saving.findMany(where),
@@ -91,6 +97,12 @@ export class ExportService {
         where: { user_id: userId },
         omit: { master_lock_hash: true },
       }),
+      this.prisma.recurringSchedule.findMany(where),
+      this.prisma.transactionFavorite.findMany({ where: { user_id: userId } }),
+      this.prisma.netWorthSnapshot.findMany({ where: { user_id: userId } }),
+      this.prisma.investmentSummary.findUnique({ where: { user_id: userId } }),
+      this.prisma.storageFolder.findMany(where),
+      this.prisma.storageFile.findMany(where),
     ]);
 
     const zip = new AdmZip();
@@ -107,6 +119,13 @@ export class ExportService {
       categories,
       credentials,
       settings,
+      recurringSchedules,
+      transactionFavorites,
+      netWorthSnapshots,
+      investmentSummary,
+      storageFolders,
+      // 크기는 BigInt 라 JSON 으로 바꿀 수 있게 숫자로 (파일당 50MB 한도라 넘치지 않는다)
+      storageFiles: storageFiles.map((f) => ({ ...f, size: Number(f.size) })),
     };
     for (const [name, rows] of Object.entries(data)) {
       zip.addFile(`data/${name}.json`, json(rows));
@@ -121,6 +140,7 @@ export class ExportService {
           `생성: ${new Date().toISOString()}`,
           '',
           '- data/ : 도메인별 전체 데이터(JSON)',
+          '- 파일 보관함은 목록만 있습니다. 파일 자체는 파일 보관함의 「ZIP 받기」 로 받으세요.',
           '- 계정 비밀번호는 AES-256-GCM 암호문(v2:<키ID>:...)으로 포함됩니다.',
           '  이 서버에 해당 키가 남아 있는 동안만 복호화할 수 있습니다. 계정 보관함 복원에는 계정 JSON 백업을 쓰세요.',
         ].join('\n'),

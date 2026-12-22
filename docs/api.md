@@ -233,7 +233,7 @@ Base URL: `http://localhost:8000/api/v1`
 | Method | Endpoint | 설명 |
 | --- | --- | --- |
 | GET | /export/credentials | 계정 JSON 백업 (비번/TOTP 암호문 보존) |
-| GET | /export/backup | 전체 데이터 ZIP (도메인별 JSON. 설정의 `master_lock_hash` 는 제외) |
+| GET | /export/backup | 전체 데이터 ZIP (도메인별 JSON — 자동이체 설정 · 즐겨찾기 · 순자산 기록 · 투자 합계 포함, 파일 보관함은 목록만. 설정의 `master_lock_hash` 는 제외) |
 
 > 두 엔드포인트 모두 VaultGuard(마스터 잠금) 대상이다. 암호화 컬럼은 평문으로 풀지 않고 암호문(`v2:<키ID>:...`)으로 내보낸다. 계정 JSON 백업은 사용자 id 대신 **계정 이메일 문맥**으로 다시 감싸, DB 를 다시 만들어 id 가 바뀌어도 같은 계정이면 복원된다(다른 계정으로는 복원 불가). 어느 쪽이든 이 서버에 해당 키가 남아 있는 동안만 복호화된다.
 

@@ -300,7 +300,7 @@ export default function SettingsPage() {
                 <input type="file" accept=".json,application/json" hidden onChange={handleImportCredentials} />
               </label>
             </SettingRow>
-            <SettingRow stack label="전체 백업" desc="모든 데이터·메모를 ZIP으로 다운로드">
+            <SettingRow stack label="전체 백업" desc="모든 데이터·메모를 ZIP으로 다운로드 (파일 보관함은 목록만)">
               <Button variant="ghost" size="sm" onClick={() => exportData(exportAllBackup)}>
                 <IconArchive />
                 ZIP 다운로드

@@ -492,7 +492,7 @@ function FavoriteFormModal({
         category,
         amount: Number(amount),
         payMethod,
-        memo: memo || undefined,
+        memo: e ? memo : memo || undefined,
       };
       if (e) await updateTransactionFavorite(e.id, payload);
       else await createTransactionFavorite(payload);

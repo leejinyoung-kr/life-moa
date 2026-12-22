@@ -50,6 +50,27 @@ describe('SavingService 삭제', () => {
     expect(prisma.saving.update.mock.calls[0][0].data.maturity_date).toBeNull();
   });
 
+  // 화면은 비운 메모를 '' 로 보낸다 — 다른 기능(가계부 · 구독)처럼 null 로 저장한다
+  it('수정에서 메모를 비우면 지우고, 보내지 않으면 그대로 둔다', async () => {
+    prisma.saving.update = jest.fn(async () => ({
+      id: 7,
+      bank: 'b',
+      name: 'n',
+      type: 'deposit',
+      interest_rate: { toNumber: () => 3 },
+      monthly_amount: { toNumber: () => 0 },
+      start_date: new Date('2026-01-01'),
+      maturity_date: null,
+      balance: { toNumber: () => 0 },
+      memo: null,
+    }));
+    await svc().update(1, 7, { memo: '' });
+    await svc().update(1, 7, { name: 'n' });
+    const sent = prisma.saving.update.mock.calls.map((c: any) => c[0].data);
+    expect(sent[0].memo).toBeNull();
+    expect(sent[1].memo).toBeUndefined();
+  });
+
   it('여러 개를 지워도 연결된 규칙을 모두 멈춘다', async () => {
     await svc().removeMany(1, [7, 8]);
     expect(prisma.recurringSchedule.updateMany).toHaveBeenCalledWith(

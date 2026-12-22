@@ -118,6 +118,12 @@ describe('TransactionFavoriteService', () => {
     );
   });
 
+  it('수정에서 메모를 비우면 지운다', async () => {
+    await svc().create(1, dto({ memo: '세차 포함' }));
+    const updated = await svc().update(1, 1, { amount: 50000, memo: '' });
+    expect(updated.memo).toBeNull();
+  });
+
   it('수정은 금액·내역명을 바꾸고, 다른 즐겨찾기와 같아지면 거부한다', async () => {
     await svc().create(1, dto({ title: 'A' }));
     await svc().create(1, dto({ title: 'B' }));

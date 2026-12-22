@@ -91,7 +91,7 @@ export class TransactionFavoriteService {
         ...next,
         amount:
           dto.amount !== undefined ? new Prisma.Decimal(dto.amount) : undefined,
-        memo: dto.memo,
+        memo: dto.memo === undefined ? undefined : dto.memo || null, // '' 는 지우기
       },
     });
     return this.toDto(updated);

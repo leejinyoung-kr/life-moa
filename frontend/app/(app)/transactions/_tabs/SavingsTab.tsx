@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import StatCard, { StatStrip } from '@/components/StatCard';
 import Modal from '@/components/Modal';
 import Pagination, { LimitSelect } from '@/components/Pagination';
@@ -72,6 +72,9 @@ function SavingsModal({
   const [balance, setBalance] = useState('');
   const [memo, setMemo] = useState('');
   const [saving, setSaving] = useState(false);
+  const balanceRef = useRef<HTMLInputElement>(null);
+  const monthlyRef = useRef<HTMLInputElement>(null);
+  const rateRef = useRef<HTMLInputElement>(null);
   const { errors, setErrors, clearError, reset } = useFormErrors();
 
   useEffect(() => {
@@ -95,6 +98,11 @@ function SavingsModal({
     if (!bank.trim()) err.bank = '은행/기관을 선택하세요.';
     if (!name.trim()) err.name = '상품명을 입력하세요.';
     if (!startDate) err.startDate = '가입일을 선택하세요.';
+    // 숫자가 아닌 글자('-' · '1e')는 브라우저가 빈 값으로 준다 — 비운 것으로 보고 0 을 저장하지 않게 막는다
+    const notNumber = '숫자로 입력하세요.';
+    if (balanceRef.current?.validity.badInput) err.balance = notNumber;
+    if (monthlyRef.current?.validity.badInput) err.monthlyAmount = notNumber;
+    if (rateRef.current?.validity.badInput) err.interestRate = notNumber;
     setErrors(err);
     return !Object.keys(err).length;
   }
@@ -102,20 +110,23 @@ function SavingsModal({
   async function handleSave() {
     if (!validate()) return;
     setSaving(true);
+    // 비운 숫자 칸 — 추가는 보내지 않고(서버 기본 0), 수정은 0 으로 보낸다(빼면 옛 값이 남는다)
+    const isEdit = state.mode === 'edit';
+    const num = (v: string) => (v ? Number(v) : isEdit ? 0 : undefined);
     try {
       const payload = {
         bank,
         name,
         type,
-        interestRate: interestRate ? Number(interestRate) : undefined,
-        monthlyAmount: monthlyAmount ? Number(monthlyAmount) : undefined,
+        interestRate: num(interestRate),
+        monthlyAmount: num(monthlyAmount),
         // 비운 만기일은 null 로 보내야 서버가 지운다(undefined 는 「그대로」)
         startDate,
         maturityDate: maturityDate || null,
-        balance: balance ? Number(balance) : undefined,
-        memo: memo || undefined,
+        balance: num(balance),
+        memo: isEdit ? memo : memo || undefined,
       };
-      if (state.mode === 'edit' && e) await updateSaving(e.id, payload);
+      if (isEdit && e) await updateSaving(e.id, payload);
       else await createSaving(payload);
       notify.upserted(state.mode, '예적금');
       onSaved();
@@ -174,25 +185,42 @@ function SavingsModal({
             }}
           />
         </Field>
-        <Field label="잔액">
-          <UnitInput unit="₩" placeholder="0" value={balance} onChange={(ev) => setBalance(ev.target.value)} />
-        </Field>
-        <Field label="월 납입">
+        <Field label="잔액" error={errors.balance}>
           <UnitInput
+            ref={balanceRef}
+            unit="₩"
+            placeholder="0"
+            value={balance}
+            onChange={(ev) => {
+              setBalance(ev.target.value);
+              clearError('balance');
+            }}
+          />
+        </Field>
+        <Field label="월 납입" error={errors.monthlyAmount}>
+          <UnitInput
+            ref={monthlyRef}
             unit="₩"
             placeholder="0"
             value={monthlyAmount}
-            onChange={(ev) => setMonthlyAmount(ev.target.value)}
+            onChange={(ev) => {
+              setMonthlyAmount(ev.target.value);
+              clearError('monthlyAmount');
+            }}
           />
         </Field>
-        <Field label="금리">
+        <Field label="금리" error={errors.interestRate}>
           <UnitInput
+            ref={rateRef}
             unit="%"
             side="right"
             step="0.1"
             placeholder="3.5"
             value={interestRate}
-            onChange={(ev) => setInterestRate(ev.target.value)}
+            onChange={(ev) => {
+              setInterestRate(ev.target.value);
+              clearError('interestRate');
+            }}
           />
         </Field>
         <div className="max-md:hidden" />

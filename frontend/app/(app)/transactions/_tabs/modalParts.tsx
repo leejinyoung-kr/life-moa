@@ -1,11 +1,14 @@
-import type { InputHTMLAttributes } from 'react';
+import type { InputHTMLAttributes, Ref } from 'react';
 
 // 단위(₩ · $ · % · 주)가 안쪽에 붙는 숫자 입력칸 — 값은 오른쪽 정렬, 단위는 left 면 앞 · right 면 뒤
 export function UnitInput({
   unit,
   side = 'left',
   ...rest
-}: { unit: string; side?: 'left' | 'right' } & Omit<InputHTMLAttributes<HTMLInputElement>, 'className'>) {
+}: { unit: string; side?: 'left' | 'right'; ref?: Ref<HTMLInputElement> } & Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'className'
+>) {
   return (
     <div className="relative">
       <span
