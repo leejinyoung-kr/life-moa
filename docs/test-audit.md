@@ -102,7 +102,7 @@
 | ③ | `asset/asset.service.spec.ts` 전체 | 가짜 `groupBy` 가 `where` 를 무시해 **date 조건이 틀려도 통과**한다. 모든 스냅샷이 `cash_total: null` 이라 운영에서 실제로 도는 "스냅샷 + 델타" 분기를 안 탄다. 2026-10-14 커밋 "순자산 이중 계산과 스냅샷 이름표 밀림" 을 고친 곳인데 경계(다음 달 1일 `lt` / `gte`)는 검증 없음 | 가짜 `groupBy` 가 `date.gte` · `date.lt` 를 적용하게 바꾸고 ⓐ `cash_total` 이 있는 스냅샷 + 그 이후 거래만 더하는지 ⓑ 월말 · 월초 경계 거래가 한 번만 세지는지 ⓒ `cashTotalForSnapshot(month)` 이 그 달 말까지만 세는지 |
 | ④ | `credential/credential.service.spec.ts` 「update: 새 비번 주면 재암호화 + 회전일 갱신」 | `expect(after).toBeGreaterThanOrEqual(before)` — `password_changed_at` 을 **갱신하지 않아도** 같은 값이라 통과한다 (앞에 5ms 기다리는 줄이 있어 의도는 `>` 였던 것으로 보인다) | `toBeGreaterThan(before)`, 그리고 비번 없이 메모만 고쳤을 때는 회전일이 **그대로**인지(90일 회전 알림이 리셋되지 않게) |
 | ⑤ | `security/vault.service.spec.ts` 「unlock: 올바른 비번이면 토큰 + 만료시간」의 `res.token` 줄 · `auth/auth.service.spec.ts` 「정상 → rotation 후 새 access/refresh」의 `out.access` · `out.refresh` 줄 | mock `sign` 이 돌려준 문자열(`'signed-token'`, `'tok:access:7'`)을 그대로 비교 — 서비스가 그 값을 통과시키는지만 본다. 같은 it 의 다른 assert(`sign` 인자 · 만료 초 · 폐기 호출)는 의미가 있다 | 실제 `JwtService` 로 서명해 `verify` 했을 때 `type: 'vault'` · `sub` · 만료가 맞는지 (auth 쪽은 「토큰 시크릿 분리」 묶음이 이미 이렇게 한다 — 같은 방식으로) |
-| ⑥ | `test/app.controller.spec.ts` | Nest 프로젝트 생성 때 따라온 "Hello World" 테스트. 앱 기능을 지키지 않는다 | 지우거나, 그 자리를 헬스체크(`health/health.controller.ts`)처럼 실제로 쓰는 엔드포인트로 바꾼다 |
+| ⑥ | `test/app.controller.spec.ts` | Nest 프로젝트 생성 때 따라온 "Hello World" 테스트. 앱 기능을 지키지 않는다 | 지우거나, 그 자리를 헬스체크(코어 `HealthModule` + `health/db-health.check.ts`)처럼 실제로 쓰는 엔드포인트로 바꾼다 |
 | ⑦ | `test/app.e2e-spec.ts` | 어떤 명령으로도 돌지 않는다(`pnpm test` 범위 밖, CI · 도커 빌드에 없음). 통과하는지조차 모른다 | 쓸 거면 테스트용 DB 를 띄워 전역 가드(로그인 없이 401) · `@Public` 예외를 보는 e2e 로, 아니면 삭제 |
 
 ## 3. 테스트가 없는 중요한 흐름
@@ -113,7 +113,7 @@
 | --- | --- | --- | --- |
 | 데이터 내보내기 — 계정 JSON 의 이메일 문맥 암호화 · 전체 ZIP | `export/export.service.ts` | 없음 (복원 쪽 `import` 만 있음) → 그 뒤 `export.service.spec.ts` (백업코드를 이메일 문맥으로 다시 감싸기) | 내보내기 → 가져오기 왕복이 깨지면 백업이 쓸모없어진다 |
 | 순자산 월말 스냅샷 + 현금 델타 | `maintenance/net-worth-snapshot-cron.service.ts`, `asset/asset.service.ts:43` | 크론 테스트 없음 · 델타 경로 미검증 (가짜 후보 ③) → 그 뒤 `asset.service.spec.ts` 에 월말 현금 · 지금 거래 전체 계산 | 대시보드 첫 숫자. 이중 계산 버그가 실제로 있었던 곳 |
-| 가계부 목록 · 월 요약 · 월별 추이 합계 | `transaction/transaction.service.ts:826`~`:259` | 없음 (자산이동 잔액만 있음) | 화면의 수입 · 지출 · 잔액 숫자 |
+| 가계부 목록 · 월 요약 · 월별 추이 합계 | `transaction/transaction.service.ts:166`~`:259` | 없음 (자산이동 잔액만 있음) | 화면의 수입 · 지출 · 잔액 숫자 |
 | 반복거래 회차 생성 (멱등 · 시작일 이전 회차 제외 · 자산이동 일괄 반영) | `transaction/transaction.service.ts:112`~`:161` · `:719`~`:793` | 없음 (순수 함수 `recurring.util` 만) → 그 뒤 `transaction.service.spec.ts` `materializeRecurring` | 매일 크론이 돈다 — 두 번 생성되면 돈이 두 번 빠진다. |
 | 가계부 엑셀 가져오기 · 내보내기 | `transaction/transaction.service.ts:337`, `:461` | 없음 (계정 엑셀만 있음) → 그 뒤 `transaction.service.spec.ts` `importExcel` (내보내기는 없음) | 대량 입력 경로 |
 | 알림 크론 — 만기 · 결제 D-day 정확히 그날만, 같은 제목 미읽음이면 건너뜀 | `maintenance/notification-cron.service.ts` | 없음 → 그 뒤 `notification-cron.service.spec.ts` (캘린더 · 구독 · 비밀번호 교체 알림) | 매일 반복 알림 · 누락 |

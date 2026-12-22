@@ -42,6 +42,8 @@ pnpm test        # 테스트
 | 선택 | `CREDENTIAL_SECRET` | 이전 포맷(v1) 암호문 읽기 전용. 재암호화가 끝나면 비웁니다 |
 | 선택 | `SMTP_HOST`·`SMTP_USER`·`SMTP_PASS` | 셋 다 비우면 메일 비활성. 일부만 있으면 부팅 실패 |
 | 선택 | `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY` | 둘 다 비우면 푸시 비활성. 하나만 있으면 부팅 실패 |
+| 선택 | `STOCKMOA_INTERNAL_URL`·`STOCKMOA_INTERNAL_TOKEN` | 둘 다 비우면 투자 합계를 받지 않음. 하나만 있으면 부팅 실패 |
+| 선택 | `DEMO_MODE`(false), `STORAGE_QUOTA_MB` | 데모 인스턴스에서만 `true` · 사용자별 파일 한도(MB), 비우면 한도 없음 |
 | 선택 | `PORT`(8000), `CORS_ORIGINS`(localhost:3000), `TRUST_PROXY`, `BACKUP_DIR`, `HOLIDAY_API_KEY`, `SMTP_PORT`, `SMTP_FROM`, `VAPID_SUBJECT` | 괄호는 기본값 |
 
 코드에서는 `process.env` 대신 `import { env } from '../config/env'` 로 읽습니다. 키를 추가·삭제하면 `env.ts` 와 `.env.example` 을 같이 고쳐야 합니다 — `src/config/env.spec.ts` 가 어긋나면 테스트를 실패시킵니다.

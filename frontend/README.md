@@ -8,11 +8,13 @@ Next.js (App Router) 기반 웹 클라이언트입니다.
 # 의존성 설치 (루트에서)
 pnpm install
 
-# 개발 서버 (포트 3000)
-pnpm dev
+# 개발 서버 (루트에서, 포트 3000)
+pnpm run dev:frontend
 ```
 
 ## 주요 명령어
+
+`frontend/` 에서 실행합니다. 루트의 `pnpm dev` 는 DB · 백엔드까지 같이 띄우는 다른 명령입니다.
 
 ```bash
 pnpm dev      # 개발 서버 실행

@@ -90,7 +90,8 @@ flowchart LR
 
 알림 행을 저장한 뒤 푸시를 바로 보내면, 저장이 롤백돼도 푸시는 이미 나가 있고 푸시가 실패하면 그대로 사라집니다.
 알림을 만드는 트랜잭션 안에서 푸시 메시지를 `outbox_message` 테이블에 같이 적재하고, 커밋된 것만 따로 발송합니다.
-발송 선점은 compare-and-swap, 멱등 키로 중복 발송을 막고, 실패는 재시도한 뒤 마지막 실패만 시스템 로그에 남깁니다.
+발송 선점은 compare-and-swap, 멱등 키로 같은 알림이 두 번 적재되는 것을 막고, 실패는 재시도한 뒤 마지막 실패만 시스템 로그에 남깁니다.
+보내고 기록하기 전에 프로세스가 죽으면 한 번 더 갈 수 있습니다(at-least-once).
 
 코드: 저장소 [outbox.store.ts](backend/src/push/outbox.store.ts) · 적재 [notification.service.ts](backend/src/notification/notification.service.ts) · 발송기 요약 [core-libraries.md §3](docs/core-libraries.md#3-트랜잭션-아웃박스--core-notification)
 
@@ -142,7 +143,6 @@ cp backend/.env.example backend/.env
 
 pnpm --filter backend exec prisma generate   # Prisma 타입 생성
 pnpm --filter backend exec prisma migrate deploy
-pnpm --filter backend exec prisma db seed   # 샘플 데이터 (선택)
 
 # MariaDB 를 직접 띄웠으면 터미널 두 개에서
 pnpm run dev:backend
@@ -150,6 +150,14 @@ pnpm run dev:frontend
 ```
 
 `pnpm run dev` 는 옆 폴더의 infra 레포(`../infra`)로 DB 를 먼저 띄운 뒤 둘을 같이 실행합니다. infra 폴더가 없으면 실패하니 위처럼 따로 실행합니다.
+
+샘플 데이터는 로그인 화면의 「로컬 개발 로그인」 으로 **한 번 로그인한 뒤** 넣습니다. 시드는 그때 있는 사용자에게만 넣어서, 먼저 돌리면 데모 사용자에게만 들어갑니다.
+
+```bash
+pnpm --filter backend exec prisma db seed
+```
+
+> **시드는 모든 사용자의 가계부 · 예적금 · 구독 · 계정 보관함 등 기존 데이터를 지우고 샘플로 바꿉니다.** 비어 있거나 지워도 되는 DB 에서만 돌리세요.
 
 | 서비스 | 주소 |
 | --- | --- |
@@ -186,6 +194,8 @@ pnpm run dev:frontend
 - 전체 코드 리뷰 (2026-12-04, [구현 노트](docs/implementation-notes.md)): Codex 가 95건을 지적했고, 그 가운데 실제 문제를 AI 가 고쳤습니다. 의존성 취약점 경고도 149건에서 0건으로 줄였습니다.
 - 2FA 백업코드를 붙여 넣기로 바꾼 것 (2026-12-05): 앱이 만든 코드는 대상 사이트에서 쓸 수 없다는 것을 Codex 가 짚었고, 대안(기능 빼기 · 안내만 넣기 · 직접 붙여 넣기) 중 제가 골랐습니다.
 - 가계부 카테고리 상위 5 · 구독 자동 등록 시각 (2026-12-07, [계획](docs/archive/2026-12-06-ledger-category-top5-subscription-plan.md)): 대분류 기준 가로 막대, 결제일 당일 오전 8시 등록, 달 선택박스는 제가 정했습니다. 1900년 달까지 나오던 목록도 제가 쓰다가 발견했습니다. 구현은 AI 가 했습니다.
+- 코드 구조 정리 (2026-12-11, [구현 노트](docs/implementation-notes.md)): 화면은 `api/` 함수와 `queries/` 훅만 부르게 바꾸고 Prettier · 린터 규칙 · 구조 검사를 넣었습니다. 구현은 AI 가 했습니다.
+- 통합 테스트 (2026-12-22, [통합 테스트](docs/integration-test.md)): 로컬 화면은 AI 가 브라우저로 돌렸고, 걸린 버그를 AI 가 고쳤습니다. 운영 화면은 제가 확인했습니다.
 - ADR 「다시 정한다면」 칸 (2026-11-02): 제 요청으로 AI 가 기록을 보고 초안을 썼습니다(0003 은 제가 쓴 칸). 각 칸에 "AI 초안" 표시가 있고, 제 판단이 아니라 읽고 고칠 초안입니다.
 
 ## 이름 바꾼 기록
