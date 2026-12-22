@@ -122,6 +122,7 @@ DB 백업 · 알림 · 반복거래 등 예약 작업 8개를 실행마다 `job_
 | [docs/adr/](docs/adr/README.md) | 설계 결정 기록 (소급 · 사후 검토) |
 | [docs/runbooks/](docs/runbooks/) | 운영 절차 (데모 · Nginx · 사이드카 장애 · 재배포 · 되돌리기 · 키 교체) |
 | [docs/postmortems/](docs/postmortems/2026-10-16-homeserver-disk-build-cache.md) | 운영 사고 회고 (홈서버 디스크 84%) |
+| [docs/integration-test.md](docs/integration-test.md) | 통합 테스트 — 화면에서 확인할 것과 본 날 |
 | [docs/implementation-notes.md](docs/implementation-notes.md) | 설명할 거리가 있는 개선 (문제 · 원인 · 고친 방법) |
 | [docs/index-design.md](docs/index-design.md) · [docs/test-audit.md](docs/test-audit.md) | 인덱스 설계 근거 · 테스트 점검 (사후 검토 초안) |
 
