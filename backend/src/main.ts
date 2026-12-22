@@ -20,7 +20,10 @@ async function bootstrap() {
   new Logger('Config').log(`유효 설정:\n${describeEnv(env)}`);
   // 데모가 운영 DB · 버킷 · 주식모아 연동을 가리키면 뜨지 않는다 (배포 전 점검을 건너뛴 수동 실행도 막는다)
   assertDemoEnv(env);
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // debug 를 빼 도커 healthcheck 의 정상 응답 로그가 쌓이지 않게 한다 (core-logging 이 debug 로 남긴다)
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    logger: ['fatal', 'error', 'warn', 'log'],
+  });
   // 신뢰 프록시 — 숫자면 x-forwarded-for 를 오른쪽부터 그 홉 수만큼 믿고 req.ip 를 정한다.
   // 'true' 는 맨 왼쪽(손님이 지어 넣을 수 있는 값)을 믿으니 쓰지 않는다. 운영은 1 — 바로 앞 nginx 가
   // x-forwarded-for 를 손님 IP 한 값으로 덮어 보낸다(nginx/default.conf).

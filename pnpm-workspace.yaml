@@ -18,8 +18,8 @@ allowBuilds:
 overrides:
   # Prisma 는 core-db 가 테스트한 7.10.0 으로 고정한다(루트 CLAUDE.md) — 드라이버만 7.10.1 이 쓰는 버전으로 올린다
   '@prisma/adapter-mariadb>mariadb': 3.5.4
-  # prisma CLI(마이그레이션) 아래 — 7.10.1 이 쓰는 버전, effect 는 7.10.1 도 옛 버전이라 3.x 최신
-  'prisma>mysql2': 3.24.4
+  # prisma CLI(마이그레이션) 아래 — deepmerge-ts 는 7.10.1 이 쓰는 버전, mysql2 · effect 는 7.10.1 도 옛 버전이라 고친 버전
+  'prisma>mysql2': 3.25.0
   '@prisma/config>deepmerge-ts': 8.0.2
   '@prisma/config>effect': ^3.22.1
   # exceljs 는 v4 만 쓴다 — 11 도 require 로 불러온다

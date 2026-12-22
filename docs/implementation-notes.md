@@ -2,6 +2,13 @@
 
 결정(ADR) · 사고(포스트모템)는 아니지만 설명할 거리가 있는 개선을 남긴다 — 문제 · 원인 · 고친 방법 · 일부러 안 고친 곳.
 
+## 간접 의존성 mysql2 올림 · 헬스체크 로그 줄이기 (2026-12-22)
+
+- **문제:** `prisma` CLI 아래 mysql2 3.24.4 의 SQL 주입 경고(높음, 3.25.0 에서 고침). DB 가 `NO_BACKSLASH_ESCAPES` 모드일 때의 문제다
+- **원인:** `pnpm-workspace.yaml` 에서 Prisma 7.10.1 이 쓰는 버전에 맞춰 고정해 두었다. 7.10.1 도 옛 버전을 쓴다
+- **고친 방법:** `prisma>mysql2` 를 3.25.0 으로. Prisma 는 core-db 가 테스트한 7.10.0 그대로 두고 이것만 올린다. 앱의 DB 연결은 MariaDB 드라이버라 mysql2 를 쓰지 않는다
+- **헬스체크 로그:** 도커 healthcheck 가 부르는 `/health` 정상 응답이 접근 로그에 계속 쌓였다. core-logging 0.3.1 이 이 줄을 debug 로 남기므로, 버전을 올리고 `main.ts` 의 `logger` 에서 debug 를 뺐다
+
 ## 코드 구조 규칙 적용 (2026-12-11)
 
 young-core `spec/structure.md` 를 적용했다. 지도와 요청 흐름은 [architecture.md](architecture.md) 「코드 구조」.
