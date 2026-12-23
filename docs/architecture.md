@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | Frontend | Next.js 16.4 (App Router), React 19, TypeScript, Tailwind CSS v4 | 구현 완료 |
 | 상태관리 | TanStack Query (React Query) — queries/query · keys | 전 페이지 전환 완료 |
-| Backend | NestJS 11, TypeScript | 28개 모듈 구현 완료 (AppModule 제외, prisma · crypto-audit 포함. `/_meta` 는 코어 MetaModule) |
+| Backend | NestJS 11, TypeScript | 27개 모듈 구현 완료 (AppModule 제외, prisma · crypto-audit 포함. `/_meta` 는 코어 MetaModule) |
 | ORM | Prisma | 구현 완료 |
 | DB | MariaDB 11 | 24개 테이블 구현 완료 |
 | Auth | Google OAuth 2.0 + JWT (전역 가드 + 새 기기 감지) | 구현 완료 |
@@ -34,7 +34,7 @@
 
 ## C4 다이어그램
 
-코드 · 설정에서 확인한 연결만 그렸다 (2026-10-18). 각 연결을 확인한 곳은 아래 표에 있다. 결정의 배경은 [docs/adr/](adr/README.md).
+코드 · 설정에서 확인한 연결만 그렸다 (2026-10-18, 일정 피드는 2026-12-24 더함). 각 연결을 확인한 곳은 아래 표에 있다. 결정의 배경은 [docs/adr/](adr/README.md).
 
 ### Level 1 — 시스템 맥락
 
@@ -50,6 +50,7 @@ flowchart LR
   holiday[공공데이터포털<br/>특일 정보 API]
   fx[환율<br/>Frankfurter]
   stock[주식모아<br/>비공개 투자 앱]
+  feed[다른 개인 앱<br/>일정 피드]
   gh[GitHub<br/>Actions · Packages]
 
   user -->|HTTPS| ll
@@ -64,6 +65,7 @@ flowchart LR
   ll -->|올해 · 내년 공휴일 캐싱| holiday
   ll -->|달러 구독 원화 환산| fx
   ll -->|투자 합계 · 하루 한 번| stock
+  ll -->|할 일 일정 · 10분마다| feed
   gh -->|main push → 홈서버 배포<br/>코어 패키지 설치| ll
 ```
 
@@ -88,6 +90,7 @@ flowchart LR
   b2[(Backblaze B2)]
   ext[Google OAuth · SMTP · 푸시 서비스<br/>공휴일 · 환율 API]
   stock[주식모아 backend<br/>비공개 투자 앱]
+  feed[다른 개인 앱 backend<br/>일정 피드]
 
   browser -->|HTTPS| ts
   ts -->|HTTP| ng
@@ -99,6 +102,7 @@ flowchart LR
   browser -.->|presigned URL| b2
   be --> ext
   be -->|투자 합계 · 내부 API| stock
+  be -->|할 일 일정 · 내부 API| feed
 ```
 
 - 화면(`/`)과 API(`/api`)가 같은 origin 이다. 브라우저가 API 를 직접 부른다 — frontend 서버는 backend 를 부르지 않는다(compose 의 `BACKEND_URL` 은 frontend 코드에서 쓰는 곳이 없다).

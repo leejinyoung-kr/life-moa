@@ -39,12 +39,13 @@ GitHub Actions → `Deploy Home Server` → **Run workflow**(브랜치 `main`). 
 
 ```bash
 # 홈서버
-cd ~/apps/life-moa
-git fetch origin main
-git reset --hard <배포할 커밋>          # 검사를 통과한 커밋
-export NPM_READ_TOKEN="<read:packages classic PAT>"
-export GIT_COMMIT="$(git rev-parse --short=12 HEAD)"
 (
+  set -e                                # 한 단계라도 실패하면 이 괄호만 끝난다 (로그인 셸은 남는다)
+  cd ~/apps/life-moa
+  git fetch origin main
+  git reset --hard <배포할 커밋>        # 검사를 통과한 커밋
+  export NPM_READ_TOKEN="<read:packages classic PAT>"
+  export GIT_COMMIT="$(git rev-parse --short=12 HEAD)"
   flock -x 200
   docker compose build backend frontend
   docker compose run --rm --no-deps backend node dist/config/check-env.js
@@ -56,7 +57,7 @@ export GIT_COMMIT="$(git rev-parse --short=12 HEAD)"
 ) 200>/tmp/deploy.lock
 ```
 
-- 앞 단계가 실패하면 거기서 멈춘다(그 뒤를 돌리지 않는다).
+- 앞 단계가 실패하면 거기서 멈춘다 — 괄호 안 `set -e` 가 하는 일이라 빼지 않는다. 괄호 없이 한 줄씩 돌리면 멈추지 않으니 괄호째 붙여 넣는다. `up -d` 앞에서 멈췄으면 기존 컨테이너가 그대로 서비스한다.
 - 데모도 갱신하려면 [demo-operations.md](demo-operations.md) 「처음부터 다시 만들기」 4 의 순서.
 - 러너를 살리는 법(systemd `svc.sh`, sudo 필요)은 infra 레포 README 「홈서버 폴더」 · 런북 `homeserver-reboot-check.md`.
 

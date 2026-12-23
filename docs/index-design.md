@@ -17,7 +17,7 @@
 
 | 구분 | 개수 | 대상 |
 | --- | --- | --- |
-| 전체 (`@id` 제외, 2026-12-22 schema) | 45 | `@@index` 34 · `@@unique` 3 · `@unique` 8 |
+| 전체 (`@id` 제외, 2026-12-24 schema) | 46 | `@@index` 34 · `@@unique` 4 · `@unique` 8 |
 | 중복 후보 | 3 | `net_worth_snapshot(user_id)` · `category(domain)` · `storage_file(user_id)` |
 | 일부 미사용 (뒤 컬럼을 쓰는 쿼리 없음) | 2 | `notification(user_id, created_at)` · `job_run(job, started_at)` |
 | 효과 의심 | 2 | `system_log(level)` · `system_log(category)` |
@@ -67,6 +67,7 @@
 | 인덱스 | 쓰는 쿼리 | 판정 |
 | --- | --- | --- |
 | `calendar_event_user_id_date_idx` `(user_id, date)` | 다가오는 일정(대시보드 `dashboard/dashboard.service.ts:61` · 캘린더 공용) `calendar/calendar.service.ts:580` → `user_id = ? AND deleted_at IS NULL AND (반복없음 AND date >= ? OR 반복 AND (recur_until IS NULL OR recur_until >= ?)) ORDER BY date` (2026-12-04 반복 일정의 다음 회차도 넣으며 `LIMIT 4` 가 빠졌다) ／ 월 목록 `calendar/calendar.service.ts:281` → `user_id = ? AND deleted_at IS NULL AND (반복없음 AND date 범위 OR 반복 AND date < ? AND (recur_until IS NULL OR recur_until >= ?)) ORDER BY date, id` | **필요** — 다가오는 일정 · 월 목록 둘 다 `OR` 라 `user_id` 까지만 좁힐 가능성 (데이터가 적어 문제는 아님) |
+| `calendar_event_user_id_source_external_id_key` UNIQUE `(user_id, source, external_id)` (2026-12-23, ADR 0012) | 받아 온 일정 읽기 `calendar/external-calendar.service.ts:114` → `user_id = ? AND source = 'external'` ／ 같은 외부 일정이 두 번 들어가는 것을 막는다. 손으로 넣은 일정은 `source` · `external_id` 가 NULL 이라 걸리지 않는다 | **필요** (조회 + 중복 방지) |
 | `notification_user_id_created_at_idx` `(user_id, created_at)` | 목록 `notification/notification.service.ts:82` → `user_id = ? [AND group = ?] ORDER BY occurred_at DESC LIMIT ?` — **정렬이 `created_at` 이 아니라 `occurred_at`** ／ 안 읽은 수 `:65` → `user_id = ? AND read_at IS NULL` · 전체 읽음 `:119` · 중복 알림 확인 `maintenance/notification-cron.service.ts:53` → `user_id = ? AND title = ? AND read_at IS NULL` | **일부 미사용** — `user_id` 만 쓰이고 `created_at` 으로 정렬·범위를 거는 쿼리가 없다. 목록은 filesort 예상(EXPLAIN ④). `(user_id, occurred_at)` 으로 바꾸는 후보 |
 | `holiday_date_name_key` UNIQUE `(date, name)` | 공휴일 캐싱 `holiday/holiday.service.ts:101` → `createMany(skipDuplicates)` = `INSERT IGNORE` — 같은 날·같은 이름 중복 저장을 이 UNIQUE 가 막는다 | **필요** (중복 방지 규칙 자체) |
 | `holiday_year_idx` `(year)` | 연도별 조회 `holiday/holiday.service.ts:56` → `year = ?` | **필요** |
