@@ -205,15 +205,6 @@ function EventDetailModal({
             </span>
           </>
         )}
-        {event.external && (
-          <>
-            <span className="text-muted">출처</span>
-            <span className="flex items-center gap-1.5">
-              <IconLink width={13} height={13} />
-              다른 앱에서 받아 온 일정 — 그 앱에서 고칩니다
-            </span>
-          </>
-        )}
         {event.notify && (
           <>
             <span className="text-muted">알림</span>
@@ -230,11 +221,15 @@ function EventDetailModal({
           </>
         )}
       </div>
-      {/* 받아 온 일정은 위 「출처」 줄이 대신한다 */}
-      {linked && !event.external && (
+      {/* 연결된 일정(구독 · 예적금 · 받아 온 일정)은 어디서 고치는지 같은 모양의 안내 한 칸으로 */}
+      {linked && (
         <div className="px-3 py-2.5 bg-surface rounded-ui flex gap-2 items-center text-[0.8125rem]">
           <IconLink width={14} height={14} className="shrink-0 text-muted" />
-          <span className="flex-1 break-keep">{sourceLabel} 관리에서 온 일정입니다. 수정은 원래 화면에서 합니다.</span>
+          <span className="flex-1 break-keep">
+            {event.external
+              ? '다른 앱에서 받아 온 일정입니다. 고치거나 지우는 것은 그 앱에서 합니다.'
+              : `${sourceLabel} 관리에서 온 일정입니다. 수정은 원래 화면에서 합니다.`}
+          </span>
         </div>
       )}
     </Modal>
