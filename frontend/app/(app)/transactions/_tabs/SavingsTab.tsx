@@ -427,7 +427,7 @@ export default function SavingsTab({
 
       <ListToolbar
         total={total}
-        summary={<span className="text-muted max-md:hidden">가입일 · 메모는 행을 누르면 수정 창에서</span>}
+        summary={<span className="text-muted max-md:hidden">가입일은 행을 누르면 수정 창에서</span>}
       >
         <Button variant="danger" size="sm" disabled={selected.size === 0} onClick={handleRemoveSelected}>
           선택삭제
@@ -491,6 +491,16 @@ export default function SavingsTab({
                             {' '}
                             · {c.interestRate}%{c.monthlyAmount > 0 ? ` · 월 ${won(c.monthlyAmount)}` : ''}
                           </span>
+                          {/* 메모는 한 줄로 잘라 보이고, 마우스를 올리면 전체를 보인다 — 상품 칸이 넓어지지 않게 */}
+                          {c.memo && (
+                            <>
+                              {' '}
+                              ·{' '}
+                              <span className="inline-block max-w-48 truncate align-bottom" title={c.memo}>
+                                {c.memo}
+                              </span>
+                            </>
+                          )}
                         </span>
                       </div>
                     </td>
