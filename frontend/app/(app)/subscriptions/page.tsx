@@ -2,7 +2,7 @@
 
 /**
  * 구독 관리 페이지.
- * 정기 결제를 표로 모아 결제 예정일·연 환산·마지막 사용을 추적한다.
+ * 정기 결제를 표로 모아 결제 예정일·연 환산을 추적한다.
  * 데이터는 백엔드 API(/subscriptions)와 실시간 연동한다.
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -65,9 +65,6 @@ const STATUS_TONE: Record<SubscriptionStatus, 'success' | 'warning' | 'neutral'>
 
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
 
-// 마지막 사용이 이만큼(일) 넘게 지나면 "안 쓴 구독"으로 센다
-const STALE_DAYS = 90;
-
 // 결제일이 이 일수 이내면 경고색
 const SOON_DAYS = 3;
 
@@ -77,12 +74,6 @@ const NO_CATS: Category[] = [];
 // 구독 금액 표시 (통화별)
 function amountText(sub: Subscription) {
   return sub.currency === 'USD' ? usd(sub.amount) : won(sub.amount);
-}
-
-// 마지막 사용일 → 며칠 전인지 (오늘이면 0, 기록 없으면 null)
-function daysAgo(lastUsedAt: string | null): number | null {
-  const d = daysUntil(lastUsedAt);
-  return d === null ? null : Math.max(0, -d);
 }
 
 // 구독 추가·수정 모달
@@ -114,7 +105,6 @@ function SubscriptionModal({
   // 비어 있으면 선택지 첫 항목 — 카테고리와 같은 방식
   const [payMethod, setPayMethod] = useState('');
   const [autoLedger, setAutoLedger] = useState(true);
-  const [lastUsedAt, setLastUsedAt] = useState('');
   const [memo, setMemo] = useState('');
   const [saving, setSaving] = useState(false);
   const { errors, setErrors, clearError, reset } = useFormErrors();
@@ -132,7 +122,6 @@ function SubscriptionModal({
     setStatus(e?.status ?? 'active');
     setPayMethod(e?.payMethod ?? '');
     setAutoLedger(e?.autoLedger ?? true);
-    setLastUsedAt(e?.lastUsedAt ?? '');
     setMemo(e?.memo ?? '');
   }, [state.open, e, reset]);
 
@@ -162,8 +151,6 @@ function SubscriptionModal({
         nextPaymentDate,
         payMethod: chosenPay,
         autoLedger,
-        // 비운 날짜는 null 로 보내야 서버가 지운다(undefined 는 「그대로」)
-        lastUsedAt: lastUsedAt || null,
         memo: state.mode === 'edit' ? memo : memo || undefined,
       };
       if (state.mode === 'edit' && e) await updateSubscription(e.id, payload);
@@ -305,25 +292,16 @@ function SubscriptionModal({
               }}
             />
           </Field>
-          <Field label="마지막 사용일 (선택)">
-            <input
-              type="date"
-              className="input"
-              aria-label="마지막 사용일"
-              value={lastUsedAt}
-              onChange={(ev) => setLastUsedAt(ev.target.value)}
-            />
-          </Field>
-          <Field label="메모 (선택)">
-            <input
-              type="text"
-              className="input"
-              placeholder="추가 정보"
-              value={memo}
-              onChange={(ev) => setMemo(ev.target.value)}
-            />
-          </Field>
         </div>
+        <Field label="메모 (선택)">
+          <input
+            type="text"
+            className="input"
+            placeholder="추가 정보"
+            value={memo}
+            onChange={(ev) => setMemo(ev.target.value)}
+          />
+        </Field>
       </FormGroup>
 
       <div className="flex items-center gap-3 pt-4 border-t border-border-subtle">
@@ -386,7 +364,7 @@ export default function SubscriptionsPage() {
     getSubscriptions(listQs),
   );
   const summaryQuery = useApiQuery(['subscriptions', 'summary'], getSubscriptionSummary);
-  // 결제 순서 띠 · 안 쓴 구독 수는 페이지와 무관하게 전체가 필요하다 (page 를 안 주면 전체 배열)
+  // 결제 순서 띠 · 체험 건수는 페이지와 무관하게 전체가 필요하다 (page 를 안 주면 전체 배열)
   const allQuery = useApiQuery(qk.subscriptions.list({ all: true }), getAllSubscriptions);
   const subs = useMemo(() => subsQuery.data?.items ?? [], [subsQuery.data]);
   const allSubs = useMemo(() => allQuery.data ?? [], [allQuery.data]);
@@ -417,7 +395,6 @@ export default function SubscriptionsPage() {
       .filter((s) => s.status !== 'paused' && s.nextPaymentDate.startsWith(month) && s.nextPaymentDate >= today)
       .sort((a, b) => a.nextPaymentDate.localeCompare(b.nextPaymentDate));
   }, [allSubs, today]);
-  const staleCount = useMemo(() => allSubs.filter((s) => (daysAgo(s.lastUsedAt) ?? 0) > STALE_DAYS).length, [allSubs]);
   const trialCount = allSubs.filter((s) => s.status === 'trial').length;
 
   const totalPages = Math.ceil(total / limit);
@@ -552,18 +529,8 @@ export default function SubscriptionsPage() {
           </Button>
         </div>
       </FilterPanel>
-      {/* 총건 + 안 쓴 구독 + 페이지 크기 */}
-      <ListToolbar
-        total={total}
-        summary={
-          staleCount > 0 && (
-            <span className="text-warning flex items-center gap-1.5">
-              <IconClock width={13} height={13} />
-              {STALE_DAYS}일 넘게 안 쓴 구독 {staleCount}건
-            </span>
-          )
-        }
-      >
+      {/* 총건 + 페이지 크기 */}
+      <ListToolbar total={total}>
         <LimitSelect limit={limit} onLimitChange={changeLimit} />
       </ListToolbar>
 
@@ -579,16 +546,13 @@ export default function SubscriptionsPage() {
                 <th className="td-right">금액</th>
                 <th className="th-left">다음 결제</th>
                 <th className="th-left max-xl:hidden">결제수단</th>
-                <th className="th-left">마지막 사용</th>
                 <th aria-label="관리" />
               </tr>
             </thead>
             <tbody>
-              {subs.length === 0 && <TableEmptyRow colSpan={7} message="등록된 구독이 없습니다." />}
+              {subs.length === 0 && <TableEmptyRow colSpan={6} message="등록된 구독이 없습니다." />}
               {subs.map((sub) => {
                 const dd = daysUntil(sub.nextPaymentDate);
-                const ago = daysAgo(sub.lastUsedAt);
-                const stale = ago !== null && ago > STALE_DAYS;
                 return (
                   <tr
                     key={sub.id}
@@ -622,16 +586,6 @@ export default function SubscriptionsPage() {
                       )}
                     </td>
                     <td className="td-muted max-xl:hidden">{payLabel[sub.payMethod] ?? sub.payMethod}</td>
-                    <td className={`td-mono ${stale ? 'text-warning' : 'td-muted'}`}>
-                      {ago === null ? (
-                        '-'
-                      ) : (
-                        <span className="flex items-center gap-1.5">
-                          {stale && <IconClock width={13} height={13} />}
-                          {ago === 0 ? '오늘' : ago > STALE_DAYS ? `${ago}일 전` : dotDate(sub.lastUsedAt ?? '')}
-                        </span>
-                      )}
-                    </td>
                     <td>
                       <div className="flex justify-end gap-0.5">
                         <IconButton
@@ -666,8 +620,6 @@ export default function SubscriptionsPage() {
       <MobileCardList empty={subs.length === 0 && '등록된 구독이 없습니다.'}>
         {subs.map((sub) => {
           const dd = daysUntil(sub.nextPaymentDate);
-          const ago = daysAgo(sub.lastUsedAt);
-          const stale = ago !== null && ago > STALE_DAYS;
           return (
             <MobileCard
               key={sub.id}
@@ -695,12 +647,6 @@ export default function SubscriptionsPage() {
                   ),
                 },
                 { label: '결제수단', value: payLabel[sub.payMethod] ?? sub.payMethod },
-                {
-                  label: '마지막 사용',
-                  value:
-                    ago === null ? null : ago === 0 ? '오늘' : stale ? `${ago}일 전` : dotDate(sub.lastUsedAt ?? ''),
-                  tone: stale ? 'warning' : undefined,
-                },
               ]}
               actions={[
                 { label: '수정', onClick: () => setModal({ open: true, mode: 'edit', editing: sub }) },
