@@ -30,6 +30,7 @@ export interface CalEvent {
   lunarDay?: number | null;
   lunarLeap?: boolean;
   notify?: boolean; // 당일 오전 9시 알림(푸시) — 직접 등록한 일정만
+  external?: boolean; // 다른 앱에서 받아 온 일정 — 여기서는 고치거나 지울 수 없다 (ADR 0012)
 }
 
 export interface UpcomingEvent extends CalEvent {

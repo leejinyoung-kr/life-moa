@@ -11,6 +11,14 @@ import { HolidayService } from '../holiday/holiday.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 
+// 받아 온 일정은 받아 온 곳에서만 바꾼다 — 여기서 고치면 다음 받기 때 되돌아간다
+function assertOwnEvent(e: CalendarEvent): void {
+  if (e.source)
+    throw new BadRequestException(
+      '다른 앱에서 받아 온 일정은 그 앱에서 고치거나 지웁니다.',
+    );
+}
+
 // Date → 'YYYY-MM-DD'
 function toDateStr(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -250,6 +258,8 @@ export interface CalEventDto {
   lunarDay?: number | null;
   lunarLeap?: boolean;
   notify?: boolean;
+  // 다른 앱에서 받아 온 일정 — 여기서는 고치거나 지울 수 없다 (ADR 0012)
+  external?: boolean;
 }
 
 @Injectable()
@@ -392,6 +402,7 @@ export class CalendarService {
   // 일정 수정 (수동 등록 이벤트만)
   async update(userId: number, id: number, dto: UpdateEventDto) {
     const existing = await this.findOwned(userId, id);
+    assertOwnEvent(existing);
     const isLunar = dto.isLunar ?? existing.is_lunar;
     // 날짜/음력여부 중 하나라도 바뀌면 음력 월/일/윤달여부를 다시 계산
     const dateChanged = dto.date !== undefined || dto.isLunar !== undefined;
@@ -435,6 +446,7 @@ export class CalendarService {
       return { id };
     }
     const existing = await this.findOwned(userId, id);
+    assertOwnEvent(existing);
 
     if (occurrenceDate && existing.recur_freq !== 'none') {
       const occ = new Date(occurrenceDate);
@@ -496,6 +508,7 @@ export class CalendarService {
       lunarDay: e.lunar_day,
       lunarLeap: e.lunar_leap,
       notify: e.notify,
+      external: !!e.source,
     };
   }
 

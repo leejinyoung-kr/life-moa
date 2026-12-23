@@ -101,6 +101,19 @@ export const envShape = {
   STOCKMOA_INTERNAL_URL: z.url().optional(),
   // 주식모아 backend/.env 의 INTERNAL_API_TOKEN 과 같은 값
   STOCKMOA_INTERNAL_TOKEN: secret().optional(),
+
+  // 외부 일정 받아 오기 — 다른 앱이 내놓는 일정 목록을 10분마다 받아 이 사용자의 캘린더에 맞춘다(받아 온 일정은 여기서 고칠 수 없다).
+  // 셋 다 비우면 받지 않는다(로컬 · 데모) (ADR 0012)
+  EXTERNAL_CALENDAR_URL: z.url().optional(),
+  // 목록을 내놓는 쪽에 맞춰 둔 32자 이상 값 (Authorization: Bearer)
+  EXTERNAL_CALENDAR_TOKEN: secret().optional(),
+  // 받아 온 일정을 넣을 사용자 — ALLOWED_EMAILS 중 하나. 로컬 dev-login 사용자(dev@local)도 받게 z.email 보다 느슨하게
+  EXTERNAL_CALENDAR_EMAIL: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[^@\s]+@[^@\s]+$/)
+    .optional(),
 };
 
 export const envOptions = {
@@ -112,6 +125,11 @@ export const envOptions = {
     ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'],
     ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY'],
     ['STOCKMOA_INTERNAL_URL', 'STOCKMOA_INTERNAL_TOKEN'],
+    [
+      'EXTERNAL_CALENDAR_URL',
+      'EXTERNAL_CALENDAR_TOKEN',
+      'EXTERNAL_CALENDAR_EMAIL',
+    ],
   ],
 } satisfies Parameters<typeof defineEnv<typeof envShape>>[1];
 

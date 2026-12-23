@@ -17,7 +17,7 @@
 | InvestmentSummary | 투자 합계 — 주식모아(따로 운영하는 투자 앱)에서 하루 한 번 받은 값, 사용자당 1행 (ADR 0011) |
 | UserSettings | 사용자 설정 (1:1) |
 | Notification | 알림 |
-| CalendarEvent | 캘린더 일정 (양력/음력, 매년 음력 반복 지원, `notify` 켜면 회차 당일 오전 9시 알림 · 푸시) |
+| CalendarEvent | 캘린더 일정 (양력/음력, 매년 음력 반복 지원, `notify` 켜면 회차 당일 오전 9시 알림 · 푸시). 다른 앱에서 받아 온 일정은 `source`(`external`) · `external_id`(그 앱의 id) 가 차 있고 `(user_id, source, external_id)` 유일 — 손으로 넣은 일정은 둘 다 비어 있다 (ADR 0012) |
 | Holiday | 공휴일·대체공휴일 (전 사용자 공용 캐시, 공공데이터포털 특일 정보 API 연동) |
 | LoginSession | 로그인 세션 |
 | Category | 카테고리 (도메인별, 가계부는 대분류→소분류 2계층) |

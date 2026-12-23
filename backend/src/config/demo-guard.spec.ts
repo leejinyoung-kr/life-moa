@@ -35,4 +35,10 @@ describe('demoEnvProblems', () => {
     });
     expect(problems).toHaveLength(3);
   });
+
+  it('데모가 외부 일정 받아 오기를 켜면 알린다', () => {
+    expect(
+      demoEnvProblems({ ...demo, EXTERNAL_CALENDAR_URL: 'http://feed.test/x' }),
+    ).toEqual([expect.stringContaining('EXTERNAL_CALENDAR_')]);
+  });
 });

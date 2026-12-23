@@ -120,6 +120,7 @@ flowchart LR
 | backend → 공휴일 API | `holiday/holiday.service.ts` (`apis.data.go.kr`) |
 | backend → 환율 | `exchange-rate/exchange-rate.service.ts` (Frankfurter — 달러 구독 원화 환산 · 대시보드) |
 | backend → 주식모아 | `asset/investment-summary.service.ts` (내부 API, 홈서버 컨테이너끼리 — `env.ts` `STOCKMOA_INTERNAL_*`, 비면 꺼짐) |
+| backend → 다른 개인 앱 일정 피드 | `calendar/external-calendar.service.ts` (홈서버 컨테이너끼리 — `env.ts` `EXTERNAL_CALENDAR_*`, 비면 꺼짐) |
 | GitHub → 홈서버 | `.github/workflows/deploy-home-server.yml` (`runs-on: self-hosted`, `NPM_READ_TOKEN`) |
 
 ## 데모 인스턴스
@@ -156,7 +157,7 @@ flowchart LR
 | file | /files (Backblaze B2) | 구현 완료 |
 | export | /export | 구현 완료 |
 | import | /import | 구현 완료 |
-| maintenance | (크론 8개 — 알림·반복거래·주식모아 투자 합계 받기·순자산 스냅샷·DB 백업·구독 결제일 갱신·공휴일 사전 캐싱·소프트삭제 항목 자동정리) | 구현 완료 |
+| maintenance | (크론 9개 — 알림·반복거래·주식모아 투자 합계 받기·외부 일정 받기·순자산 스냅샷·DB 백업·구독 결제일 갱신·공휴일 사전 캐싱·소프트삭제 항목 자동정리) | 구현 완료 |
 | mail | (SMTP 메일 발송 — 이메일 코드 로그인 등, 미설정 시 no-op) | 구현 완료 |
 | push | /push (웹 푸시 구독/발송 — VAPID + 발송 아웃박스: 커밋된 것만 발송·멱등키·재시도·원본 에러 보존) | 구현 완료 |
 | system-log | /system-logs (백그라운드 작업 실행 로그 — 크론 등, 조회 전용) | 구현 완료 |
@@ -184,6 +185,7 @@ flowchart LR
 | 매일 09:00 | `recurring-domestic` · 30분 | recurring-cron.service.ts (`run`) | 반복거래(`transaction.service.ts`의 `materializeRecurring`)를 매일 실행. 전체 사용자를 순회하며, 사용자별 실패는 시스템 로그에 남기고 계속 진행한 뒤 실행은 실패로 마감. 처리한 항목이 0건이고 실패도 없으면 완료 로그를 남기지 않는다. 작업 이름은 실행 기록이 이어지게 반복매수(국내)를 같이 하던 때 그대로 — 반복매수(국내 · 해외 `recurring-foreign`)와 투자 현재가 갱신은 2026-11 투자 기능과 함께 뺐다 (ADR 0011) |
 | 매일 00:50 | `investment-summary` · 5분 | investment-summary-cron.service.ts | 사용자마다 주식모아 내부 API(`STOCKMOA_INTERNAL_URL` + `/api/v1/internal/summary`, 내부 토큰 · `X-User-Email` 헤더)에서 투자 합계를 받아 `investment_summary` 에 덮어쓴다 — 01:00 순자산 스냅샷이 그 값을 찍는다. 주식모아에 없는 사용자(「사용자 없음」 404)는 건너뛰고, 그 밖의 실패는 마지막 값을 두고 시스템 로그(`asset`)에 남긴 뒤 실행을 실패로 마감. 주소 · 토큰이 없으면(로컬 · 데모) 건너뜀. 부팅 때도 마지막으로 받은 지 20시간이 넘었으면 한 번 받는다 — 배포 직후 「투자」 가 비지 않게 (ADR 0011) |
 | 매일 01:00 | `net-worth-snapshot` · 10분 | net-worth-snapshot-cron.service.ts | 사용자별 **어제가 속한 달**(YYYY-MM) 이름으로 지금 총자산(현금+예적금+투자)·현금 총액(`cash_total`)을 upsert — 같은 달엔 매일 덮어써서 다음 달 1일 새벽 저장이 월말 값이 된다(예적금 · 받은 투자 합계는 이력이 없어 지금 값만 찍을 수 있으므로 이름표는 찍은 시점의 달). `total_debt`는 부동산/부채 기능 제거 이후 항상 0, 과거 기록값은 유지. `cash_total`(현금 = 수입 − 지출 − 자산이동)은 자산 요약 API(`/assets/summary`)가 전체 거래를 매번 재집계하지 않고 직전 월말 스냅샷 + 이후 거래 델타로 계산하는 기준점. 2026-10-14 전에는 매주 월요일에 지난달 이름으로 지금 값을 덮어써 이름표가 한 달 밀렸다 — 마이그레이션 `20261014090000_fix_net_worth_snapshot_label_and_cash` 가 바로잡음 |
+| 10분마다 (매시 5분부터) | `external-calendar` · 5분 | external-calendar-cron.service.ts | 다른 개인 앱의 일정 피드(`EXTERNAL_CALENDAR_URL`, 토큰)에서 보낼 할 일 전부를 받아 `EXTERNAL_CALENDAR_EMAIL` 사용자의 캘린더에 맞춘다 — 없으면 만들고(할 일 · 알림 켬), 바뀌면 고치고, 빠진 것은 소프트 삭제. 한 트랜잭션, 응답 모양이 하나라도 틀리면 아무것도 바꾸지 않고 실패로 마감. 받아 온 일정은 이 앱에서 고치거나 지울 수 없다. 세 값이 없으면(로컬 · 데모) 건너뜀 (ADR 0012) |
 | 매월 1일 02:00 | `holiday-prefetch` · 5분 | holiday-cron.service.ts | 올해·내년 공휴일을 미리 캐싱(공공데이터포털 특일 정보 API) — 캘린더를 열 때 외부 호출이 없게 한다 |
 
 > 작업별 실행 기록은 `job_run` 테이블(시작·종료·상태·요약·원본 에러)에, 사용자에게 보여줄 완료·실패는 `SystemLogService`를 통해 `/system-logs`(`/logs` 화면)에도 기록된다. 실행 기록이 실패로 마감되면 `/logs` 에 `예약 작업 실패: <작업>` 이 남는다.

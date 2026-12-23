@@ -21,4 +21,8 @@ Object.assign(process.env, {
   // 주식모아 받기 — 테스트는 fetch 를 가짜로 바꿔 이 주소로 실제로 나가지 않는다
   STOCKMOA_INTERNAL_URL: 'http://stockmoa.test:8040',
   STOCKMOA_INTERNAL_TOKEN: 'test-stockmoa-internal-token-0123456789',
+  // 외부 일정 받아 오기 — 이것도 fetch 를 가짜로 바꾼다
+  EXTERNAL_CALENDAR_URL: 'http://calendar.test:8030/feed',
+  EXTERNAL_CALENDAR_TOKEN: 'test-external-calendar-token-0123456789',
+  EXTERNAL_CALENDAR_EMAIL: 'tester@example.com',
 });

@@ -5,6 +5,7 @@ export interface DemoEnv {
   DATABASE_URL: string;
   B2_BUCKET_NAME: string;
   STOCKMOA_INTERNAL_URL?: string;
+  EXTERNAL_CALENDAR_URL?: string;
 }
 
 // 데모 전용 이름의 끝 — DB · 사용자 lifemoa_demo, B2 버킷 life-moa-demo
@@ -31,6 +32,10 @@ export function demoEnvProblems(e: DemoEnv): string[] {
   if (e.STOCKMOA_INTERNAL_URL)
     problems.push(
       '데모에서는 주식모아 연동(STOCKMOA_INTERNAL_*)을 비워야 합니다 (ADR 0011).',
+    );
+  if (e.EXTERNAL_CALENDAR_URL)
+    problems.push(
+      '데모에서는 외부 일정 받아 오기(EXTERNAL_CALENDAR_*)를 비워야 합니다 (ADR 0012).',
     );
   return problems;
 }

@@ -358,12 +358,15 @@ model CalendarEvent {
   recur_freq  CalRecurFreq @default(none)
   recur_until DateTime?    @db.Date /// 반복 종료일 (null = 무기한)
   notify      Boolean      @default(false) /// 당일 오전 9시 알림(푸시) 여부
+  source      String?      @db.VarChar(30) /// 받아 온 곳 (null = 직접 넣음, 받아 온 일정은 고칠 수 없다 — ADR 0012)
+  external_id String?      @db.VarChar(100) /// 받아 온 곳의 일정 id
   deleted_at  DateTime?
   created_at  DateTime     @default(now())
   updated_at  DateTime     @updatedAt
 
   user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
+  @@unique([user_id, source, external_id])
   @@index([user_id, date])
   @@map("calendar_event")
 }

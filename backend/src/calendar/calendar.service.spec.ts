@@ -22,6 +22,8 @@ describe('CalendarService', () => {
       recur_freq: 'none',
       recur_until: null,
       notify: true,
+      source: null,
+      external_id: null,
       deleted_at: null,
       created_at: new Date(),
       updated_at: new Date(),
@@ -37,6 +39,8 @@ describe('CalendarService', () => {
           row({ ...data, id: nextId++ }),
         ),
         findMany: jest.fn(),
+        findFirst: jest.fn(),
+        update: jest.fn(),
       },
       $transaction: jest.fn(async (ops: Promise<unknown>[]) =>
         Promise.all(ops),
@@ -116,6 +120,35 @@ describe('CalendarService', () => {
       { type: 'task', title: '모레 한 번', date: '2026-10-29' },
     ]);
     jest.useRealTimers();
+  });
+
+  describe('받아 온 일정', () => {
+    it('고치거나 지울 수 없고, 화면에 external 로 알린다', async () => {
+      prisma.calendarEvent.findFirst.mockResolvedValue(
+        row({ source: 'external', external_id: 'a-1' }),
+      );
+      await expect(svc().update(1, 1, { title: '바꿈' })).rejects.toThrow(
+        '다른 앱에서 받아 온 일정',
+      );
+      await expect(svc().remove(1, 1)).rejects.toThrow(
+        '다른 앱에서 받아 온 일정',
+      );
+      expect(prisma.calendarEvent.update).not.toHaveBeenCalled();
+
+      prisma.calendarEvent.findMany.mockResolvedValue([
+        row({ source: 'external', external_id: 'a-1' }),
+        row({ id: 2 }),
+      ]);
+      const list = await svc().upcomingOwnEvents(1, 5);
+      expect(list).toHaveLength(2);
+    });
+
+    it('직접 넣은 일정은 그대로 고친다', async () => {
+      prisma.calendarEvent.findFirst.mockResolvedValue(row());
+      prisma.calendarEvent.update.mockResolvedValue(row({ title: '바꿈' }));
+      const dto = await svc().update(1, 1, { title: '바꿈' });
+      expect(dto.external).toBe(false);
+    });
   });
 
   describe('notifyTargetsOn', () => {

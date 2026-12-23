@@ -78,7 +78,10 @@ function daysBetween(from: string, to: string): number {
 }
 
 // 연동 일정(구독·예적금 만기) 여부 — 공휴일은 연동 표시를 하지 않는다
-const isLinked = (ev: CalEvent) => ev.virtual && ev.type !== 'holiday';
+// 연결 표시 — 구독 · 예적금 가상 일정과 다른 앱에서 받아 온 일정(여기서 고칠 수 없는 것)
+const isLinked = (ev: CalEvent) => (ev.virtual && ev.type !== 'holiday') || !!ev.external;
+// 여기서 고치거나 지울 수 있는 일정 — 직접 넣은 것만
+const isOwn = (ev: CalEvent) => !ev.virtual && !ev.external;
 
 // 연동 일정의 원래 화면 경로 (없으면 null)
 const sourcePath = (ev: CalEvent) =>
@@ -152,7 +155,7 @@ function EventDetailModal({
       }
       footer={
         <div className="flex w-full justify-between gap-2">
-          {event.type !== 'holiday' ? (
+          {event.type !== 'holiday' && !event.external ? (
             <Button variant="danger" onClick={() => onDelete(event)}>
               삭제
             </Button>
@@ -169,7 +172,7 @@ function EventDetailModal({
                 원래 화면으로
               </Button>
             )}
-            {!event.virtual && (
+            {isOwn(event) && (
               <Button onClick={() => onEdit(event)}>
                 <IconEdit />
                 수정
@@ -202,6 +205,15 @@ function EventDetailModal({
             </span>
           </>
         )}
+        {event.external && (
+          <>
+            <span className="text-muted">출처</span>
+            <span className="flex items-center gap-1.5">
+              <IconLink width={13} height={13} />
+              다른 앱에서 받아 온 일정 — 그 앱에서 고칩니다
+            </span>
+          </>
+        )}
         {event.notify && (
           <>
             <span className="text-muted">알림</span>
@@ -218,7 +230,8 @@ function EventDetailModal({
           </>
         )}
       </div>
-      {linked && (
+      {/* 받아 온 일정은 위 「출처」 줄이 대신한다 */}
+      {linked && !event.external && (
         <div className="px-3 py-2.5 bg-surface rounded-ui flex gap-2 items-center text-[0.8125rem]">
           <IconLink width={14} height={14} className="shrink-0 text-muted" />
           <span className="flex-1 break-keep">{sourceLabel} 관리에서 온 일정입니다. 수정은 원래 화면에서 합니다.</span>
@@ -687,7 +700,13 @@ export default function CalendarPage() {
                       </span>
                       <span className="text-[0.72rem] text-muted">
                         {EV_TYPE_LABEL[ev.type]}
-                        {ev.type === 'holiday' ? '' : isLinked(ev) ? ' · 연동 — 원래 화면에서 수정' : ' · 직접 입력'}
+                        {ev.type === 'holiday'
+                          ? ''
+                          : ev.external
+                            ? ' · 받아 옴 — 그 앱에서 수정'
+                            : isLinked(ev)
+                              ? ' · 연동 — 원래 화면에서 수정'
+                              : ' · 직접 입력'}
                       </span>
                     </span>
                   </button>
@@ -696,7 +715,7 @@ export default function CalendarPage() {
                       <IconExternal />
                     </IconButton>
                   )}
-                  {!ev.virtual && (
+                  {isOwn(ev) && (
                     <IconButton label="수정" onClick={() => setAddModal({ open: true, event: ev })}>
                       <IconEdit />
                     </IconButton>
@@ -735,8 +754,8 @@ export default function CalendarPage() {
               <p className="flex gap-2 items-start mt-3.5 pt-3 border-t border-border-subtle text-[0.75rem] text-muted break-keep">
                 <IconLink width={13} height={13} className="shrink-0 mt-0.75" />
                 <span>
-                  연결 표시는 구독 · 예적금 화면에서 온 일정입니다. 수정은 원래 화면에서 하고, 여기서 지우면 원본도
-                  지워집니다.
+                  연결 표시는 구독 · 예적금 화면이나 다른 앱에서 온 일정입니다. 수정은 원래 화면에서 하고, 구독 · 예적금
+                  일정은 여기서 지우면 원본도 지워집니다.
                 </span>
               </p>
             </CardBody>
