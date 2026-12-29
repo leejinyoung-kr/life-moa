@@ -509,7 +509,9 @@ export default function SavingsTab({
                       {c.monthlyAmount > 0 ? won(c.monthlyAmount) : '-'}
                     </td>
                     {/* 금리 칸은 비울 수 없는 컬럼이라 비우면 0 으로 저장된다 — 월 납입처럼 0 은 '-' */}
-                    <td className="td-mono td-right max-xl:hidden">{c.interestRate > 0 ? `${c.interestRate}%` : '-'}</td>
+                    <td className="td-mono td-right max-xl:hidden">
+                      {c.interestRate > 0 ? `${c.interestRate}%` : '-'}
+                    </td>
                     {/* 만기일과 예상액을 한 칸에 쌓지 않고 나눈다 — 임박 · 만기됨은 날짜 옆 배지로 */}
                     <td className="td-mono">
                       {c.maturityDate ? (
@@ -579,7 +581,10 @@ export default function SavingsTab({
                 fields={[
                   {
                     label: '금리',
-                    value: c.interestRate > 0 ? <span className="text-accent-dark font-medium">{c.interestRate}%</span> : null,
+                    value:
+                      c.interestRate > 0 ? (
+                        <span className="text-accent-dark font-medium">{c.interestRate}%</span>
+                      ) : null,
                   },
                   { label: '월 납입', value: c.monthlyAmount > 0 ? won(c.monthlyAmount) : null },
                   { label: '가입일', value: dotDate(c.startDate) },

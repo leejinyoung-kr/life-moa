@@ -413,7 +413,9 @@ export default function FilesPage() {
       <div className="mb-4">
         <div className="flex justify-between text-[0.78rem] mb-1.5 tabular-nums">
           <span className="text-primary">{formatBytes(data.totalBytes)} 사용 중</span>
-          <span className="text-muted">{capLabel} 중 {usagePct.toFixed(1)}%</span>
+          <span className="text-muted">
+            {capLabel} 중 {usagePct.toFixed(1)}%
+          </span>
         </div>
         <div className="h-1 bg-elevated overflow-hidden">
           <div className="h-full bg-accent transition-all" style={{ width: `${usagePct}%` }} />
