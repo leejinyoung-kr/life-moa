@@ -132,7 +132,8 @@ flowchart LR
 같은 코드를 `DEMO_MODE=true` · `NEXT_PUBLIC_DEMO_MODE=true` 로 따로 띄운다(`docker-compose.demo.yml`, DB `lifemoa_demo`, Tailscale `lifemoa-demo`).
 
 - 로그인 화면은 '데모로 둘러보기' 하나 → `POST /auth/demo`(데모 모드에서만 등록되는 라우트)가 데모 사용자 세션을 준다.
-- 계정 삭제 · 마스터 잠금 변경/해제는 `assertNotDemo` 가 403 으로 막는다. 파일은 `STORAGE_QUOTA_MB` 한도.
+- 계정 삭제 · 마스터 잠금 변경/해제 · 다른 기기 로그아웃(단건 · 전체)은 `assertNotDemo` 가 403 으로 막는다. 파일은 `STORAGE_QUOTA_MB` 한도(화면 사용량 바도 이 한도 기준).
+- 방문자 모두가 한 계정을 같이 써서, 방문자 IP 는 저장하지 않는다(`storableIp` — 세션 · 열람 기록에 「IP 숨김(데모)」). 로그인마다 새 세션을 만들고 새 기기 알림은 보내지 않는다 (2026-12-30).
 - 매일 KST 04:00 홈서버 crontab 이 `prisma/demo-reset.ts` 로 데이터를 비우고 시드 + 마스터 잠금(`demo1234`)을 다시 건다.
 - 운영 절차: [runbooks/demo-operations.md](runbooks/demo-operations.md) (2026-11-02 끝난 공개 준비 계획 "5단계" 에서 옮김).
 

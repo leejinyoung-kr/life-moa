@@ -82,26 +82,26 @@
 | `user_google_id_key` UNIQUE `(google_id)` | 구글 로그인 `auth/auth.service.ts:158` → `upsert where google_id` | **필요** (한 구글 계정 = 한 사용자) |
 | `user_email_key` UNIQUE `(email)` | 이메일 코드 로그인 `auth/auth.service.ts:268` · 데모 `:121` · 개발 `:134` → `upsert where email` | **필요** |
 | `user_settings_user_id_key` UNIQUE `(user_id)` | `settings/settings.service.ts:42` · `security/vault.service.ts:174` · `maintenance/notification-cron.service.ts:74` 등 → `findUnique where user_id` (1:1) | **필요** |
-| `login_session_user_id_idx` `(user_id)` | 로그인 기록 `auth/auth.service.ts:499`·`:502`·`:507` → `user_id = ? AND revoked_at IS NULL [AND device = ? AND location = ?]` ／ 세션 목록 `security/security.service.ts:18` → `... ORDER BY is_current DESC, last_active_at DESC` | **필요** (조회 + FK) |
+| `login_session_user_id_idx` `(user_id)` | 로그인 기록 `auth/auth.service.ts:500`·`:503`·`:510` → `user_id = ? AND revoked_at IS NULL [AND device = ? AND location = ?]` ／ 세션 목록 `security/security.service.ts:19` → `... ORDER BY is_current DESC, last_active_at DESC` | **필요** (조회 + FK) |
 | `refresh_token_jti_key` UNIQUE `(jti)` | 토큰 갱신 `auth/auth.service.ts:291` · 로그아웃 `:339`·`:346` · 푸시 세션 확인 `push/push.service.ts:149` → `jti = ?` | **필요** (화이트리스트 키) |
 | `refresh_token_user_id_idx` `(user_id)` | 앱 코드에 `refresh_token.user_id` 로 거는 쿼리 없음. `user` 삭제(`auth/auth.service.ts:378`) 때 FK `ON DELETE CASCADE` 가 쓴다 | **앱 쿼리 없음 (FK 전용)** — 지워도 MariaDB 가 FK 인덱스를 다시 만든다 |
-| `refresh_token_session_id_idx` `(session_id)` | 세션 강제 로그아웃 `security/security.service.ts:45`·`:75` → `session_id [IN] ? AND revoked_at IS NULL` · FK `SET NULL` | **필요** |
+| `refresh_token_session_id_idx` `(session_id)` | 세션 강제 로그아웃 `security/security.service.ts:47`·`:78` → `session_id [IN] ? AND revoked_at IS NULL` · FK `SET NULL` | **필요** |
 | `email_login_code_email_idx` `(email)` | 발급 상한 `auth/auth.service.ts:481`·`:484` → `email = ? AND created_at >= ?` 의 `COUNT` ／ 최신 코드 `:229` → `email = ? AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1` ／ 이전 코드 무효화 `:191` | **필요** — 다만 `created_at` 범위 · 정렬은 인덱스 밖. 이 표는 지우는 작업이 없어 계속 쌓인다 → `(email, created_at)` 후보 |
-| `access_log_user_id_created_at_idx` `(user_id, created_at)` | 최근 열람 `access-log/access-log.service.ts:46` → `user_id = ? ORDER BY created_at DESC LIMIT ?` | **필요** — 등호 + 정렬, 순서가 맞다 |
+| `access_log_user_id_created_at_idx` `(user_id, created_at)` | 최근 열람 `access-log/access-log.service.ts:48` → `user_id = ? ORDER BY created_at DESC LIMIT ?` | **필요** — 등호 + 정렬, 순서가 맞다 |
 | `push_subscription_endpoint_key` UNIQUE `(endpoint)` | 구독 저장 `push/push.service.ts:47`·`:53` → `findUnique` · `upsert where endpoint` (남의 endpoint 덮어쓰기 방지 검사 포함) | **필요** |
 | `push_subscription_user_id_idx` `(user_id)` | 발송 `push/webpush.channel.ts:74` · 테스트 발송 `push/push.service.ts:89` · 해제 `:78` → `user_id = ? [AND endpoint = ?]` | **필요** |
-| `push_subscription_session_id_idx` `(session_id)` | 로그아웃 `auth/auth.service.ts:356` · 세션 차단 `security/security.service.ts:49`·`:79` → `session_id [IN] ?` · FK cascade | **필요** |
+| `push_subscription_session_id_idx` `(session_id)` | 로그아웃 `auth/auth.service.ts:356` · 세션 차단 `security/security.service.ts:51`·`:82` → `session_id [IN] ?` · FK cascade | **필요** |
 
 ## 4. 보관함 (계정 · 파일)
 
 | 인덱스 | 쓰는 쿼리 | 판정 |
 | --- | --- | --- |
 | `credential_user_id_idx` `(user_id)` | 목록 `credential/credential.service.ts:130` → `user_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC` · 2FA 없는 수 `:138` · 비번 회전 알림 `maintenance/notification-cron.service.ts:161` · 검색 `search/search.service.ts:29` | **필요** (조회 + FK). 목록 정렬 `updated_at` 은 인덱스 밖(filesort) — 계정 수가 적어 문제는 아님 |
-| `storage_folder_user_id_idx` `(user_id)` | 폴더 전체 `file/file.service.ts:121`·`:183`·`:541` → `user_id = ? AND deleted_at IS NULL` | **필요** (조회 + FK) |
-| `storage_folder_parent_id_idx` `(parent_id)` | 폴더 목록 `file/file.service.ts:62` · 하위 폴더 BFS `:727` · 폴더째 업로드 `:490` → `user_id = ? AND parent_id = ? AND deleted_at IS NULL` · 하위 폴더 수 `_count`(`:69`) · FK `SET NULL` | **필요** |
-| `storage_file_user_id_idx` `(user_id)` | 사용량 `file/file.service.ts:86`·`:653` → `user_id = ? AND deleted_at IS NULL` 의 `SUM(size)` 등 — 아래 `(user_id, hash)` 의 왼쪽 접두사로도 탄다. FK 도 그쪽이 만족 | **중복 후보** |
-| `storage_file_folder_id_idx` `(folder_id)` | 파일 목록 `file/file.service.ts:78` → `user_id = ? AND folder_id = ? AND deleted_at IS NULL ORDER BY created_at DESC` ／ 폴더별 파일 수 `:139` · 폴더 삭제 `:740` → `folder_id IN (...)` · FK `SET NULL` | **필요** |
-| `storage_file_user_id_hash_idx` `(user_id, hash)` | 중복 업로드 확인 `file/file.service.ts:314` → `user_id = ? AND hash = ? AND deleted_at IS NULL` | **필요** — 등호 둘, 순서 무관하게 맞다 |
+| `storage_folder_user_id_idx` `(user_id)` | 폴더 전체 `file/file.service.ts:124`·`:186`·`:544` → `user_id = ? AND deleted_at IS NULL` | **필요** (조회 + FK) |
+| `storage_folder_parent_id_idx` `(parent_id)` | 폴더 목록 `file/file.service.ts:62` · 하위 폴더 BFS `:730` · 폴더째 업로드 `:493` → `user_id = ? AND parent_id = ? AND deleted_at IS NULL` · 하위 폴더 수 `_count`(`:69`) · FK `SET NULL` | **필요** |
+| `storage_file_user_id_idx` `(user_id)` | 사용량 `file/file.service.ts:86`·`:656` → `user_id = ? AND deleted_at IS NULL` 의 `SUM(size)` 등 — 아래 `(user_id, hash)` 의 왼쪽 접두사로도 탄다. FK 도 그쪽이 만족 | **중복 후보** |
+| `storage_file_folder_id_idx` `(folder_id)` | 파일 목록 `file/file.service.ts:78` → `user_id = ? AND folder_id = ? AND deleted_at IS NULL ORDER BY created_at DESC` ／ 폴더별 파일 수 `:142` · 폴더 삭제 `:743` → `folder_id IN (...)` · FK `SET NULL` | **필요** |
+| `storage_file_user_id_hash_idx` `(user_id, hash)` | 중복 업로드 확인 `file/file.service.ts:317` → `user_id = ? AND hash = ? AND deleted_at IS NULL` | **필요** — 등호 둘, 순서 무관하게 맞다 |
 
 ## 5. 운영 (예약 작업 · 알림 발송 · 로그)
 
@@ -123,7 +123,7 @@
 
 | 쿼리 | SQL 조건 | 현재 | 판단 |
 | --- | --- | --- | --- |
-| 파일 삭제 뒤 B2 오브젝트를 다른 파일이 쓰는지 `file/file.service.ts:448`·`:698` | `object_key = ? AND deleted_at IS NULL` (`user_id` 없음) | `object_key` 인덱스 없음 → 파일 삭제마다 `storage_file` 전체 스캔 | 후보 — `(object_key)` 추가 또는 조건에 `user_id` 를 넣어 `(user_id, …)` 를 타게. 오브젝트 키에 `users/{userId}/` 가 들어 있어 같은 사용자 안에서만 겹친다 |
+| 파일 삭제 뒤 B2 오브젝트를 다른 파일이 쓰는지 `file/file.service.ts:451`·`:701` | `object_key = ? AND deleted_at IS NULL` (`user_id` 없음) | `object_key` 인덱스 없음 → 파일 삭제마다 `storage_file` 전체 스캔 | 후보 — `(object_key)` 추가 또는 조건에 `user_id` 를 넣어 `(user_id, …)` 를 타게. 오브젝트 키에 `users/{userId}/` 가 들어 있어 같은 사용자 안에서만 겹친다 |
 | 이메일 코드 발급 상한 · 최신 코드 `auth/auth.service.ts:481`·`:229` | `email = ? AND created_at >= ?` / `ORDER BY created_at DESC` | `email` 로 좁힌 뒤 거름·정렬 | 후보 — `(email, created_at)`. 행을 지우는 작업이 없어 쌓이는 표다 |
 | 휴지통 영구삭제 `maintenance/trash-cron.service.ts:22`~`:26` | `deleted_at < ?` (6개 표, `user_id` 없음) | 전체 스캔 | 하루 1번 · 개인 데이터라 그대로 둬도 된다 |
 | 구독 결제일 넘기기 `maintenance/subscription-cron.service.ts:48` | `deleted_at IS NULL AND status <> 'paused' AND next_payment_date < ?` | 전체 스캔 | 하루 1번 — 그대로 |
@@ -248,7 +248,7 @@ LIMIT 20;
 
 ### ⑤ 파일 삭제 뒤 오브젝트 참조 확인 — 인덱스가 없는 쿼리
 
-`file/file.service.ts:448` — 파일을 지울 때마다 돈다.
+`file/file.service.ts:451` — 파일을 지울 때마다 돈다.
 
 ```sql
 EXPLAIN

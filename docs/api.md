@@ -247,7 +247,7 @@ Base URL: `http://localhost:8000/api/v1`
 
 | Method | Endpoint | 설명 |
 | --- | --- | --- |
-| GET | /files?folderId= | 폴더 내용 (브레드크럼·하위폴더·파일·사용량) |
+| GET | /files?folderId= | 폴더 내용 (브레드크럼·하위폴더·파일·사용량 `totalBytes`·저장 한도 `quotaBytes` — `STORAGE_QUOTA_MB` 가 없으면 null) |
 | GET | /files/search?q= | 모든 폴더에서 이름 검색 (폴더·파일 각각 최대 200건, 항목마다 `path` = 루트 → 들어 있는 폴더, 넘치면 `truncated: true`) |
 | GET | /files/zip/summary?folderId= | ZIP 으로 받기 전 요약 — `fileCount`·`totalBytes`·`maxBytes`(2GB) |
 | GET | /files/zip?folderId= | 폴더(없으면 보관함 전체)를 하위 폴더까지 ZIP 하나로 (폴더 구조 유지, 같은 경로는 `이름 (2).확장자`). B2 오브젝트를 하나씩 받아 바로 흘려보낸다(archiver, 사진·영상·PDF 는 압축 없이). 비었거나 2GB 초과면 400 |

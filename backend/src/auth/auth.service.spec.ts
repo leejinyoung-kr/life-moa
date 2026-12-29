@@ -4,6 +4,11 @@ import { JwtService } from '@nestjs/jwt';
 import { env } from '../config/env';
 import { AuthService } from './auth.service';
 
+// env 는 얼어 있어 바꿀 수 없다 — 데모 분기를 시험하려고 바꿀 수 있는 사본으로 바꿔 끼운다
+jest.mock('../config/env', () => ({
+  env: { ...jest.requireActual('../config/env').env },
+}));
+
 // 갱신 토큰 검증·로그인 세션/새 기기 감지 로직 회귀 테스트.
 // Jwt/Prisma/Push 는 가짜로 대체해 분기만 검증. 시크릿 등 설정값은 test/setup-env.ts 의 고정값
 describe('AuthService', () => {
@@ -551,6 +556,28 @@ describe('AuthService', () => {
       prisma.user.upsert.mockResolvedValue(user);
       await svc().login(gUser);
       expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    // 데모는 방문자 모두가 한 계정을 같이 써 세션 목록 · 알림의 IP 가 다른 방문자에게 보였다.
+    // IP 를 가리면 기기만 같은 방문자끼리 세션 행을 같이 쓰게 되므로, 데모는 로그인마다 새 행을 만든다
+    describe('데모', () => {
+      afterEach(() => ((env as { DEMO_MODE: boolean }).DEMO_MODE = false));
+
+      it('IP 를 저장하지 않고 기존 세션을 이어 쓰지 않으며 새 기기 알림도 없다', async () => {
+        (env as { DEMO_MODE: boolean }).DEMO_MODE = true;
+        prisma.user.upsert.mockResolvedValue(user);
+        prisma.loginSession.count.mockResolvedValue(2);
+        prisma.loginSession.findFirst.mockResolvedValue({ id: 99 });
+        await svc().login(gUser, {
+          ip: '203.0.113.7',
+          userAgent: 'iPhone Safari',
+        });
+        expect(prisma.loginSession.update).not.toHaveBeenCalled();
+        const created = prisma.loginSession.create.mock.calls[0][0].data;
+        expect(created.location).not.toContain('203.0.113.7');
+        // 로그인마다 새 세션이라 알림을 보내면 방문할 때마다 쌓인다
+        expect(notification.createWithPush).not.toHaveBeenCalled();
+      });
     });
 
     it('동일 기기 재로그인 → 기존 세션 갱신, create 없음', async () => {

@@ -33,6 +33,8 @@ export interface ListResponse {
   folders: FolderItem[];
   files: FileItem[];
   totalBytes: number;
+  // 서버 저장 한도(바이트) — 한도를 두지 않은 인스턴스(운영)는 null
+  quotaBytes: number | null;
 }
 
 // 전체 검색 결과 — 항목마다 위치(루트 → 들어 있는 폴더)가 붙는다

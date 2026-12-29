@@ -13,7 +13,7 @@ import { NotificationService } from '../notification/notification.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { AccessLogService } from '../access-log/access-log.service.js';
 import { JWT_ALGORITHMS, JWT_AUDIENCE, JWT_ISSUER } from './jwt.constants.js';
-import { DEMO_EMAIL, assertNotDemo } from '../common/demo.js';
+import { DEMO_EMAIL, assertNotDemo, storableIp } from '../common/demo.js';
 
 export interface GoogleUser {
   googleId: string;
@@ -488,20 +488,23 @@ export class AuthService {
     return hourly >= EMAIL_CODE_HOURLY_MAX || daily >= EMAIL_CODE_DAILY_MAX;
   }
 
-  // 로그인 세션 기록 — 동일 기기/IP면 활동시각 갱신, 새 조합이면 세션 생성 + (첫 로그인 제외) 새 기기 알림. 발급될 refresh 토큰과 연결할 세션 id 반환
+  // 로그인 세션 기록 — 동일 기기/IP면 활동시각 갱신, 새 조합이면 세션 생성 + (첫 로그인 제외) 새 기기 알림. 발급될 refresh 토큰과 연결할 세션 id 반환.
+  // 데모는 IP 를 저장하지 않고(storableIp) 로그인마다 새 세션을 만든다 — IP 없이 기기만으로 이으면 다른 방문자와 세션을 같이 쓰게 된다
   private async recordLogin(
     userId: number,
     client: LoginClient,
   ): Promise<number> {
     const { device, type } = parseDevice(client.userAgent);
-    const location = client.ip?.slice(0, 100) || '알 수 없음';
+    const location = storableIp(client.ip)?.slice(0, 100) || '알 수 없음';
 
     const priorCount = await this.prisma.loginSession.count({
       where: { user_id: userId, revoked_at: null },
     });
-    const existing = await this.prisma.loginSession.findFirst({
-      where: { user_id: userId, device, location, revoked_at: null },
-    });
+    const existing = env.DEMO_MODE
+      ? null
+      : await this.prisma.loginSession.findFirst({
+          where: { user_id: userId, device, location, revoked_at: null },
+        });
 
     // 이번 로그인 기기만 현재 기기로 표시
     await this.prisma.loginSession.updateMany({
@@ -533,8 +536,9 @@ export class AuthService {
     });
 
     // 기존 세션이 있던 사용자에게만 새 기기 알림 (최초 로그인은 제외).
-    // 새 기기 로그인은 보안 이벤트 → 웹 푸시도 함께 적재한다(알림 저장과 같은 트랜잭션, 발송은 아웃박스)
-    if (priorCount > 0) {
+    // 새 기기 로그인은 보안 이벤트 → 웹 푸시도 함께 적재한다(알림 저장과 같은 트랜잭션, 발송은 아웃박스).
+    // 데모는 로그인마다 새 세션이라 방문할 때마다 알림이 쌓이고, 안내하는 세션 로그아웃도 막혀 있어 보내지 않는다
+    if (priorCount > 0 && !env.DEMO_MODE) {
       await this.notification.createWithPush(
         userId,
         {

@@ -118,7 +118,7 @@
 | 가계부 엑셀 가져오기 · 내보내기 | `transaction/transaction.service.ts:337`, `:461` | 없음 (계정 엑셀만 있음) → 그 뒤 `transaction.service.spec.ts` `importExcel` (내보내기는 없음) | 대량 입력 경로 |
 | 알림 크론 — 만기 · 결제 D-day 정확히 그날만, 같은 제목 미읽음이면 건너뜀 | `maintenance/notification-cron.service.ts` | 없음 → 그 뒤 `notification-cron.service.spec.ts` (캘린더 · 구독 · 비밀번호 교체 알림) | 매일 반복 알림 · 누락 |
 | 알림 + 푸시 한 트랜잭션 (`createWithPush`) | `notification/notification.service.ts` | 없음 (아웃박스 저장소만) | 롤백 시 푸시가 나가지 않아야 한다 |
-| 세션 강제 로그아웃 — refresh 폐기 + 그 기기 푸시 삭제 | `security/security.service.ts:27`~`:89` | 없음 (로그아웃 쪽은 있음) → 그 뒤 `security.service.spec.ts` (단건 · 전체 차단의 대상 기기) | 2026-10-15 수정("로그아웃한 기기로 알림이 가지 않게") 지점 |
+| 세션 강제 로그아웃 — refresh 폐기 + 그 기기 푸시 삭제 | `security/security.service.ts:28`~`:92` | 없음 (로그아웃 쪽은 있음) → 그 뒤 `security.service.spec.ts` (단건 · 전체 차단의 대상 기기) | 2026-10-15 수정("로그아웃한 기기로 알림이 가지 않게") 지점 |
 | 캘린더 반복 · 음력 일정 펼치기 | `calendar/calendar.service.ts` | 없음 → 그 뒤 `calendar.service.spec.ts` (반복 회차 · 알림 대상) | 음력 변환 · 윤달 · 반복 종료일 경계 |
 | 휴지통 영구삭제 크론 | `maintenance/trash-cron.service.ts` | 없음 | 매일 데이터를 지운다 (구독 결제일 넘기기 크론은 2026-10-22 가계부 자동 등록을 넣으면서 `subscription-cron.service.spec.ts` 를 만들었다) |
 | 대시보드 현금흐름 예측 · 통합 D-day | `dashboard/dashboard.service.ts` | 없음 | 주기 환산(주 52/12 · 평일 261/12) |

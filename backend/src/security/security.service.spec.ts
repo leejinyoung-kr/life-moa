@@ -1,5 +1,11 @@
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { env } from '../config/env';
 import { SecurityService } from './security.service';
+
+// env 는 얼어 있어 바꿀 수 없다 — 데모 분기를 시험하려고 바꿀 수 있는 사본으로 바꿔 끼운다
+jest.mock('../config/env', () => ({
+  env: { ...jest.requireActual('../config/env').env },
+}));
 
 // 「이 기기」 는 요청한 access 토큰의 세션 id(sid)로 가린다 — is_current 는 마지막 로그인 기기라 다른 기기가 로그인하면 넘어간다
 describe('SecurityService — 요청 기기 기준', () => {
@@ -70,6 +76,26 @@ describe('SecurityService — 요청 기기 기준', () => {
     expect(prisma.loginSession.findMany).toHaveBeenCalledWith({
       where: { user_id: 1, revoked_at: null, id: { not: 5 } },
       select: { id: true },
+    });
+  });
+
+  // 데모는 방문자 모두가 한 계정을 같이 써, 세션을 끊으면 다른 방문자가 쫓겨난다
+  describe('데모', () => {
+    afterEach(() => ((env as { DEMO_MODE: boolean }).DEMO_MODE = false));
+
+    it('단건 로그아웃을 막는다', async () => {
+      (env as { DEMO_MODE: boolean }).DEMO_MODE = true;
+      prisma.loginSession.findFirst.mockResolvedValue(rows[0]);
+      await expect(svc().revokeSession(1, 6, 5)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(prisma.loginSession.update).not.toHaveBeenCalled();
+    });
+
+    it('전체 로그아웃을 막는다', async () => {
+      (env as { DEMO_MODE: boolean }).DEMO_MODE = true;
+      await expect(svc().revokeAll(1, 5)).rejects.toThrow(ForbiddenException);
+      expect(prisma.loginSession.updateMany).not.toHaveBeenCalled();
     });
   });
 

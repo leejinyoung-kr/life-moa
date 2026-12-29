@@ -81,8 +81,9 @@ export default function SettingsPage() {
       clearVaultToken();
       // 전체를 새로 불러 지운 계정의 캐시를 버린다(알림은 새 화면에 남지 않아 로그인 화면이 곧 확인이다)
       leaveToLogin();
-    } catch {
-      notify.error('계정 삭제에 실패했습니다.');
+    } catch (e) {
+      // 서버가 이유를 주면(데모에서 막힘 등) 그대로 보여 준다
+      notify.error((e as Error).message || '계정 삭제에 실패했습니다.');
     }
   }
 

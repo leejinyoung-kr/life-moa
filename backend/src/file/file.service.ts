@@ -56,7 +56,7 @@ export class FileService {
     private storage: StorageService,
   ) {}
 
-  // 현재 폴더의 하위 폴더·파일 목록 + 조상 경로(브레드크럼) + 전체 사용량
+  // 현재 폴더의 하위 폴더·파일 목록 + 조상 경로(브레드크럼) + 전체 사용량 + 저장 한도(STORAGE_QUOTA_MB, 없으면 null)
   async list(userId: number, folderId?: number) {
     const [folders, files, usage, ancestors] = await Promise.all([
       this.prisma.storageFolder.findMany({
@@ -109,6 +109,9 @@ export class FileService {
         createdAt: f.created_at.toISOString(),
       })),
       totalBytes: Number(usage._sum.size ?? 0),
+      quotaBytes: env.STORAGE_QUOTA_MB
+        ? env.STORAGE_QUOTA_MB * 1024 * 1024
+        : null,
     };
   }
 

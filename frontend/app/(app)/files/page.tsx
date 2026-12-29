@@ -62,7 +62,8 @@ const CLEAR_WORD = '비우기';
 type SearchScope = 'all' | 'here';
 type ViewMode = 'grid' | 'list';
 
-const FREE_BYTES = 10 * 1024 ** 3; // 10GB
+// 서버가 한도를 두지 않을 때 보여 주는 기준 — B2 무료 용량 10GB
+const FREE_BYTES = 10 * 1024 ** 3;
 
 const SECTION = 'text-[0.875rem] text-primary flex items-center gap-1.5';
 
@@ -107,7 +108,7 @@ export default function FilesPage() {
 
   // 현재 폴더 목록 (React Query — folderId 별 캐시)
   const dataQuery = useApiQuery(qk.files.list(currentFolderId), () => getFiles(currentFolderId));
-  const data = dataQuery.data ?? { breadcrumb: [], folders: [], files: [], totalBytes: 0 };
+  const data = dataQuery.data ?? { breadcrumb: [], folders: [], files: [], totalBytes: 0, quotaBytes: null };
   // 지금 폴더에 아무것도 없으면 ZIP 받기 · 비우기를 막는다 (눌러 봐야 '없습니다' 알림만 뜬다)
   const folderEmpty = data.folders.length === 0 && data.files.length === 0;
   // 변이 후 파일 트리 무효화 (전체 검색 결과도 같이)
@@ -341,7 +342,10 @@ export default function FilesPage() {
     }
   }
 
-  const usagePct = Math.min((data.totalBytes / FREE_BYTES) * 100, 100);
+  // 서버 저장 한도(데모 50MB 등)가 있으면 그것을, 없으면 B2 무료 용량을 기준으로 보여 준다
+  const capBytes = data.quotaBytes ?? FREE_BYTES;
+  const capLabel = data.quotaBytes ? formatBytes(data.quotaBytes) : '10 GB';
+  const usagePct = Math.min((data.totalBytes / capBytes) * 100, 100);
 
   // 보여 줄 목록 — 전체 검색이면 서버 결과(위치 포함), 아니면 현재 폴더 목록을 이름으로 거른 것
   const lower = search.toLowerCase();
@@ -409,7 +413,7 @@ export default function FilesPage() {
       <div className="mb-4">
         <div className="flex justify-between text-[0.78rem] mb-1.5 tabular-nums">
           <span className="text-primary">{formatBytes(data.totalBytes)} 사용 중</span>
-          <span className="text-muted">10 GB 중 {usagePct.toFixed(1)}%</span>
+          <span className="text-muted">{capLabel} 중 {usagePct.toFixed(1)}%</span>
         </div>
         <div className="h-1 bg-elevated overflow-hidden">
           <div className="h-full bg-accent transition-all" style={{ width: `${usagePct}%` }} />

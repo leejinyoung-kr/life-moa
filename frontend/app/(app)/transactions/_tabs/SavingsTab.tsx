@@ -488,8 +488,8 @@ export default function SavingsTab({
                         <span className="text-[0.75rem] text-muted">
                           {bankLabel[c.bank] ?? c.bank} · {enumLabel(SAVING_TYPE_LABEL, savingCats, c.type)}
                           <span className="xl:hidden">
-                            {' '}
-                            · {c.interestRate}%{c.monthlyAmount > 0 ? ` · 월 ${won(c.monthlyAmount)}` : ''}
+                            {c.interestRate > 0 ? ` · ${c.interestRate}%` : ''}
+                            {c.monthlyAmount > 0 ? ` · 월 ${won(c.monthlyAmount)}` : ''}
                           </span>
                           {/* 메모는 한 줄로 잘라 보이고, 마우스를 올리면 전체를 보인다 — 상품 칸이 넓어지지 않게 */}
                           {c.memo && (
@@ -508,7 +508,8 @@ export default function SavingsTab({
                     <td className="td-mono td-right text-muted max-xl:hidden">
                       {c.monthlyAmount > 0 ? won(c.monthlyAmount) : '-'}
                     </td>
-                    <td className="td-mono td-right max-xl:hidden">{c.interestRate}%</td>
+                    {/* 금리 칸은 비울 수 없는 컬럼이라 비우면 0 으로 저장된다 — 월 납입처럼 0 은 '-' */}
+                    <td className="td-mono td-right max-xl:hidden">{c.interestRate > 0 ? `${c.interestRate}%` : '-'}</td>
                     {/* 만기일과 예상액을 한 칸에 쌓지 않고 나눈다 — 임박 · 만기됨은 날짜 옆 배지로 */}
                     <td className="td-mono">
                       {c.maturityDate ? (
@@ -576,7 +577,10 @@ export default function SavingsTab({
                   </>
                 }
                 fields={[
-                  { label: '금리', value: <span className="text-accent-dark font-medium">{c.interestRate}%</span> },
+                  {
+                    label: '금리',
+                    value: c.interestRate > 0 ? <span className="text-accent-dark font-medium">{c.interestRate}%</span> : null,
+                  },
                   { label: '월 납입', value: c.monthlyAmount > 0 ? won(c.monthlyAmount) : null },
                   { label: '가입일', value: dotDate(c.startDate) },
                   {
