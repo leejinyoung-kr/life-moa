@@ -1,6 +1,6 @@
 /**
  * 공통 버튼 (Tailwind).
- * variant(primary/ghost/danger/solid-danger/link) + size(md/sm/lg/inline). href 를 주면 Next Link 로 렌더된다(새로 불러오지 않고 화면만 바꾼다).
+ * variant(primary/ghost/danger/solid-danger/link) + size(md/sm/lg/inline). href 를 주면 앱 안 주소는 Next Link(새로 불러오지 않고 화면만 바꾼다), 전체 주소(http(s):// — 백엔드 로그인 링크 등)는 일반 a 로 렌더된다.
  * link + inline 은 글줄 안에 들어가는 링크 모양(브레드크럼 · 위치 표시)이다.
  * loading 이면 비활성화되고 children 대신 loadingLabel 을 보여준다.
  */
@@ -39,6 +39,11 @@ export function buttonClasses(variant: Variant = 'primary', size: Size = 'md', e
   return `${BASE} ${VARIANT[variant]} ${SIZE[size]} ${extra}`.trim();
 }
 
+// 화면 경로가 아닌 전체 주소인지 (http(s):// 등 — 로그인 링크는 백엔드 전체 주소라 전체 새로 불러오기로 가야 한다)
+export function isOutsideApp(href: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//');
+}
+
 type CommonProps = {
   variant?: Variant;
   size?: Size;
@@ -65,6 +70,14 @@ export default function Button(props: ButtonProps | LinkProps) {
 
   if ('href' in props && props.href !== undefined) {
     const { href, ...anchorRest } = rest as AnchorHTMLAttributes<HTMLAnchorElement> & { href: string };
+    // 백엔드 · 외부 주소를 Link 로 두면 미리 불러오기(prefetch)가 구글 로그인 리다이렉트를 따라가다 CORS 오류를 낸다
+    if (isOutsideApp(href)) {
+      return (
+        <a href={href} className={cls} {...anchorRest}>
+          {children}
+        </a>
+      );
+    }
     return (
       <Link href={href} className={cls} {...anchorRest}>
         {children}
