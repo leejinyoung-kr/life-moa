@@ -56,7 +56,7 @@ import {
   RECUR_FREQ_OPTIONS,
   LUNAR_RECUR_FREQ_OPTIONS,
 } from '@/lib/calendar';
-import { TypeMark, CHIP_TONE, NotifyCheckbox } from './parts';
+import { TypeMark, CHIP_TONE, NotifyCheckbox, OptionCheckbox } from './parts';
 import BulkEventModal from './BulkEventModal';
 import type { CalEvent, EvType, RecurFreq } from '@/api/calendar';
 
@@ -432,67 +432,35 @@ function EventFormModal({
           }))}
         />
       </FieldGroup>
+      {/* 날짜 칸 — 두 칸씩(휴대폰은 한 칸). 기간이면 시작일 · 마감일, 아니면 날짜 · 반복, 반복이면 아래 줄에 종료일 */}
       <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1 items-start">
-        <div className="flex flex-col gap-2">
-          {periodOn && (
-            <Field label="시작일" required error={errors.periodStart}>
-              <input
-                type="date"
-                className="input"
-                aria-label="시작일"
-                value={periodStart}
-                onChange={(e) => {
-                  setPeriodStart(e.target.value);
-                  clearError('periodStart');
-                }}
-              />
-            </Field>
-          )}
-          <Field label={periodOn ? '마감일' : editing && isRecurring ? '시작일' : '날짜'} required error={errors.date}>
+        {periodOn && (
+          <Field label="시작일" required error={errors.periodStart}>
             <input
               type="date"
               className="input"
-              aria-label={periodOn ? '마감일' : '날짜'}
-              value={date}
+              aria-label="시작일"
+              value={periodStart}
               onChange={(e) => {
-                setDate(e.target.value);
-                clearError('date');
+                setPeriodStart(e.target.value);
+                clearError('periodStart');
               }}
             />
           </Field>
-          {!isRecurring && !isLunar && (
-            <label className="flex items-center gap-2 min-h-8 text-[0.84rem] text-secondary cursor-pointer">
-              <input
-                type="checkbox"
-                className="checkbox"
-                checked={periodOn}
-                onChange={(e) => {
-                  setPeriodOn(e.target.checked);
-                  clearError('periodStart');
-                }}
-              />
-              <IconCalendarPlus width={14} height={14} className="text-muted" />
-              여러 날 이어지는 일정
-            </label>
-          )}
-          {!periodOn && (
-            <label className="flex items-center gap-2 min-h-8 text-[0.84rem] text-secondary cursor-pointer">
-              <input
-                type="checkbox"
-                className="checkbox"
-                checked={isLunar}
-                onChange={(e) => handleLunarToggle(e.target.checked)}
-              />
-              <IconMoon width={14} height={14} className="text-muted" />
-              음력 날짜로 반복
-            </label>
-          )}
-          {periodOn && <p className="text-[0.72rem] text-muted">알림 · D-day 는 마감일 기준입니다.</p>}
-          {isLunar && (
-            <p className="text-[0.72rem] text-muted">위 날짜(양력)에 해당하는 음력 날짜를 기준으로 매년 반복합니다.</p>
-          )}
-        </div>
-        <div className="flex flex-col gap-4">
+        )}
+        <Field label={periodOn ? '마감일' : editing && isRecurring ? '시작일' : '날짜'} required error={errors.date}>
+          <input
+            type="date"
+            className="input"
+            aria-label={periodOn ? '마감일' : '날짜'}
+            value={date}
+            onChange={(e) => {
+              setDate(e.target.value);
+              clearError('date');
+            }}
+          />
+        </Field>
+        {!periodOn && (
           <Field label="반복">
             <select
               className="input"
@@ -507,20 +475,46 @@ function EventFormModal({
               ))}
             </select>
           </Field>
-          {isRecurring && (
-            <Field label="반복 종료일 (선택)">
-              <input
-                type="date"
-                className="input"
-                aria-label="반복 종료일"
-                value={recurUntil}
-                onChange={(e) => setRecurUntil(e.target.value)}
-              />
-            </Field>
-          )}
-        </div>
+        )}
+        {isRecurring && (
+          <Field label="반복 종료일 (선택)">
+            <input
+              type="date"
+              className="input"
+              aria-label="반복 종료일"
+              value={recurUntil}
+              onChange={(e) => setRecurUntil(e.target.value)}
+            />
+          </Field>
+        )}
       </div>
-      <NotifyCheckbox checked={notifyOn} onChange={setNotifyOn} />
+      {/* 선택 묶음 — 기간 · 음력 · 알림을 같은 간격으로. 기간과 반복 · 음력은 같이 쓰지 않아 서로 숨긴다 */}
+      <div className="flex flex-col">
+        {!isRecurring && !isLunar && (
+          <OptionCheckbox
+            checked={periodOn}
+            onChange={(on) => {
+              setPeriodOn(on);
+              clearError('periodStart');
+            }}
+            icon={<IconCalendarPlus />}
+            hint="알림 · D-day 는 마감일 기준입니다."
+          >
+            여러 날 이어지는 일정
+          </OptionCheckbox>
+        )}
+        {!periodOn && (
+          <OptionCheckbox
+            checked={isLunar}
+            onChange={handleLunarToggle}
+            icon={<IconMoon />}
+            hint="위 날짜(양력)에 해당하는 음력 날짜를 기준으로 매년 반복합니다."
+          >
+            음력 날짜로 반복
+          </OptionCheckbox>
+        )}
+        <NotifyCheckbox checked={notifyOn} onChange={setNotifyOn} />
+      </div>
       <Field label="메모 (선택)">
         <textarea
           className="input min-h-18"
