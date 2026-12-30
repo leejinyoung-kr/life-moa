@@ -19,6 +19,22 @@ function assertOwnEvent(e: CalendarEvent): void {
     );
 }
 
+// 기간 일정 검사 — 시작일이 마감일보다 앞이고, 반복 · 음력이 아닐 때만 (반복 회차마다 기간을 펼치지 않는다)
+function assertPeriod(
+  periodStart: Date | null,
+  date: Date,
+  recurFreq: CalRecurFreq,
+  isLunar: boolean,
+): void {
+  if (!periodStart) return;
+  if (recurFreq !== 'none' || isLunar)
+    throw new BadRequestException(
+      '기간 일정은 반복 · 음력 없이 한 번만 넣을 수 있습니다.',
+    );
+  if (periodStart.getTime() >= date.getTime())
+    throw new BadRequestException('시작일은 마감일보다 앞이어야 합니다.');
+}
+
 // Date → 'YYYY-MM-DD'
 function toDateStr(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -258,6 +274,10 @@ export interface CalEventDto {
   lunarDay?: number | null;
   lunarLeap?: boolean;
   notify?: boolean;
+  // 기간 시작일 — 있으면 이 날부터 date(마감일)까지 이어진다. 화면이 날마다 펼쳐 그린다
+  periodStart?: string | null;
+  // 완료 — 받아 온 곳에서 끝낸 일정. 지우지 않고 흐리게 보인다
+  done?: boolean;
   // 다른 앱에서 받아 온 일정 — 여기서는 고치거나 지울 수 없다 (ADR 0012)
   external?: boolean;
 }
@@ -269,7 +289,7 @@ export class CalendarService {
     private holidayService: HolidayService,
   ) {}
 
-  // 일정 목록 — month(YYYY-MM) 지정 시 해당 월만. 실제(반복 발생 포함) + 가상 합산
+  // 일정 목록 — month(YYYY-MM) 지정 시 해당 월에 걸치는 것만. 실제(반복 발생 포함) + 가상 합산, 기간 일정은 마감일 한 건
   async findAll(userId: number, month?: string) {
     const range = month ? monthRange(month) : undefined;
     const where: Prisma.CalendarEventWhereInput = {
@@ -278,7 +298,15 @@ export class CalendarService {
     };
     if (range) {
       where.OR = [
-        { recur_freq: 'none', date: range },
+        // 반복 없는 일정은 [시작일(없으면 마감일), 마감일] 이 그 달에 걸치면
+        {
+          recur_freq: 'none',
+          date: { gte: range.gte },
+          OR: [
+            { period_start: null, date: { lt: range.lt } },
+            { period_start: { lt: range.lt } },
+          ],
+        },
         {
           recur_freq: { not: 'none' },
           date: { lt: range.lt },
@@ -369,7 +397,7 @@ export class CalendarService {
     return created.map((e) => this.toDto(e));
   }
 
-  // day 에 회차가 있고 알림을 켠 일정 — 매일 오전 9시 알림 작업이 쓴다 (반복 · 음력 회차 포함)
+  // day 에 회차가 있고 알림을 켠, 끝나지 않은 일정 — 매일 오전 9시 알림 작업이 쓴다 (반복 · 음력 회차 포함, 기간 일정은 마감일에)
   async notifyTargetsOn(
     userId: number,
     day: Date,
@@ -383,6 +411,7 @@ export class CalendarService {
         user_id: userId,
         deleted_at: null,
         notify: true,
+        done: false,
         OR: [
           { recur_freq: 'none', date: range },
           {
@@ -409,10 +438,24 @@ export class CalendarService {
     const resolved = dateChanged
       ? this.resolveEventDate(dto.date ?? toDateStr(existing.date), isLunar)
       : null;
+    // 기간은 저장된 값과 합친 결과로 검사한다 — 반복만 바꿔 보내도 기간 일정이 반복이 되지 않게
+    const periodStart =
+      dto.periodStart === undefined
+        ? existing.period_start
+        : dto.periodStart
+          ? new Date(dto.periodStart)
+          : null;
+    assertPeriod(
+      periodStart,
+      resolved?.date ?? existing.date,
+      dto.recurFreq ?? existing.recur_freq,
+      isLunar,
+    );
     const updated = await this.prisma.calendarEvent.update({
       where: { id },
       data: {
         date: resolved?.date,
+        period_start: dto.periodStart === undefined ? undefined : periodStart,
         type: dto.type,
         title: dto.title,
         memo: dto.memo,
@@ -508,6 +551,8 @@ export class CalendarService {
       lunarDay: e.lunar_day,
       lunarLeap: e.lunar_leap,
       notify: e.notify,
+      periodStart: e.period_start ? toDateStr(e.period_start) : null,
+      done: e.done,
       external: !!e.source,
     };
   }
@@ -585,7 +630,7 @@ export class CalendarService {
     return this.toHolidayDtos(holidays);
   }
 
-  // 내 일정(실제 행)의 오늘 이후 회차 — 반복 일정은 다음 발생일 1건으로. 다가오는 일정 · 대시보드가 같이 쓴다
+  // 내 일정(실제 행)의 오늘 이후 끝나지 않은 회차 — 반복 일정은 다음 발생일 1건으로. 다가오는 일정 · 대시보드가 같이 쓴다
   private async ownUpcoming(
     userId: number,
     today: Date,
@@ -594,6 +639,7 @@ export class CalendarService {
       where: {
         user_id: userId,
         deleted_at: null,
+        done: false,
         OR: [
           { recur_freq: 'none', date: { gte: today } },
           {
@@ -646,7 +692,7 @@ export class CalendarService {
     };
   }
 
-  // 추가 DTO → 저장할 행 (음력이면 음력 월/일을 계산해 넣는다)
+  // 추가 DTO → 저장할 행 (음력이면 음력 월/일을 계산해 넣고, 기간이면 검사한다)
   private toCreateData(
     userId: number,
     dto: CreateEventDto,
@@ -656,9 +702,12 @@ export class CalendarService {
       dto.date,
       isLunar,
     );
+    const periodStart = dto.periodStart ? new Date(dto.periodStart) : null;
+    assertPeriod(periodStart, date, dto.recurFreq ?? 'none', isLunar);
     return {
       user_id: userId,
       date,
+      period_start: periodStart,
       type: dto.type,
       title: dto.title,
       memo: dto.memo,

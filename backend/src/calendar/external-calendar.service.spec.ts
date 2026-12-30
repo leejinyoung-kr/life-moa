@@ -41,6 +41,7 @@ describe('ExternalCalendarService', () => {
     date: new Date('2027-01-05T00:00:00Z'),
     title: '서류 내기',
     memo: null,
+    done: false,
     deleted_at: null,
     ...extra,
   });
@@ -88,9 +89,55 @@ describe('ExternalCalendarService', () => {
         date: new Date('2027-01-05T00:00:00Z'),
         title: '서류 내기',
         memo: '메모',
+        done: false,
       },
     });
     expect(transaction).toHaveBeenCalledTimes(1);
+  });
+
+  // 예전에는 완료한 할 일이 목록에서 빠져 캘린더에서 지워졌다 — 완료는 지우지 않고 표시만 바꾼다
+  it('완료로 온 일정은 완료로 만들고, 완료 여부만 바뀌어도 고친다', async () => {
+    rows = [row(1, 'was-open'), row(2, 'still-done', { done: true })];
+    fetchMock.mockResolvedValue(
+      reply(200, {
+        items: [
+          {
+            id: 'new-done',
+            date: '2027-01-05',
+            title: '서류 내기',
+            memo: null,
+            done: true,
+          },
+          {
+            id: 'was-open',
+            date: '2027-01-05',
+            title: '서류 내기',
+            memo: null,
+            done: true,
+          },
+          {
+            id: 'still-done',
+            date: '2027-01-05',
+            title: '서류 내기',
+            memo: null,
+            done: true,
+          },
+        ],
+      }),
+    );
+    expect(await svc().sync()).toEqual({
+      received: 3,
+      created: 1,
+      updated: 1,
+      removed: 0,
+    });
+    expect(create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ external_id: 'new-done', done: true }),
+    });
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 1 },
+      data: expect.objectContaining({ done: true, deleted_at: null }),
+    });
   });
 
   it('같으면 건드리지 않고, 바뀐 것은 고치고, 지운 것이 다시 오면 되살리고, 빠진 것은 지운다', async () => {
@@ -122,6 +169,7 @@ describe('ExternalCalendarService', () => {
         date: new Date('2027-01-09T00:00:00Z'),
         title: '서류 내기',
         memo: null,
+        done: false,
         deleted_at: null,
       },
     });
@@ -198,6 +246,22 @@ describe('parseFeed', () => {
       ],
     });
     expect(Array.from(m.memo!)).toHaveLength(300);
+  });
+
+  it('done 이 없으면 끝나지 않은 것으로 본다 — 완료 여부를 보내기 전 모양도 받는다', () => {
+    const [a, b] = parseFeed({
+      items: [
+        { id: 'a', date: '2027-01-05', title: 'x' },
+        { id: 'b', date: '2027-01-05', title: 'y', done: true },
+      ],
+    });
+    expect(a.done).toBe(false);
+    expect(b.done).toBe(true);
+    expect(() =>
+      parseFeed({
+        items: [{ id: 'a', date: '2027-01-05', title: 'x', done: 'yes' }],
+      }),
+    ).toThrow('모양이 다름');
   });
 
   it('items 가 없거나 id 가 겹치거나 빈 제목이면 던진다', () => {

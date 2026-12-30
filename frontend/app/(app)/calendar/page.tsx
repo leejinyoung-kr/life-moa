@@ -32,6 +32,7 @@ import PageHeader from '@/components/PageHeader';
 import ErrorBanner from '@/components/ErrorBanner';
 import EmptyState from '@/components/EmptyState';
 import Modal from '@/components/Modal';
+import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import Segmented from '@/components/ui/Segmented';
@@ -49,6 +50,8 @@ import {
   EV_LEGEND,
   VIRT_SOURCE_META,
   ddLabel,
+  groupByDay,
+  periodLabel,
   RECUR_FREQ_LABEL,
   RECUR_FREQ_OPTIONS,
   LUNAR_RECUR_FREQ_OPTIONS,
@@ -70,6 +73,11 @@ function dayLabel(iso: string): string {
   return `${m}월 ${d}일 ${DOW[new Date(y, m - 1, d).getDay()]}요일`;
 }
 
+// YYYY-MM-DD → "2026.10.18 (일)"
+function dotDate(iso: string): string {
+  return `${iso.replaceAll('-', '.')} (${DOW[new Date(`${iso}T00:00:00`).getDay()]})`;
+}
+
 // 두 날짜(YYYY-MM-DD) 사이 일수 (to - from)
 function daysBetween(from: string, to: string): number {
   const [fy, fm, fd] = from.split('-').map(Number);
@@ -82,6 +90,12 @@ function daysBetween(from: string, to: string): number {
 const isLinked = (ev: CalEvent) => (ev.virtual && ev.type !== 'holiday') || !!ev.external;
 // 여기서 고치거나 지울 수 있는 일정 — 직접 넣은 것만
 const isOwn = (ev: CalEvent) => !ev.virtual && !ev.external;
+
+// 날짜 칸 칩의 굵기 · 흐림 — 기간 일정은 마감일 칸만 진하게, 완료한 일정은 취소선으로 흐리게
+function chipState(ev: CalEvent, iso?: string): string {
+  const inPeriod = !!ev.periodStart && iso !== ev.date;
+  return `${inPeriod ? 'font-normal opacity-60' : 'font-medium'} ${ev.done ? 'line-through opacity-50' : ''}`;
+}
 
 // 연동 일정의 원래 화면 경로 (없으면 null)
 const sourcePath = (ev: CalEvent) =>
@@ -183,10 +197,21 @@ function EventDetailModal({
       }
     >
       <div className="grid grid-cols-[72px_1fr] gap-x-3 gap-y-2 text-[0.84rem]">
-        <span className="text-muted">날짜</span>
+        <span className="text-muted">{event.periodStart ? '기간' : '날짜'}</span>
         <span className="tabular-nums">
-          {event.date.replaceAll('-', '.')} ({DOW[new Date(`${event.date}T00:00:00`).getDay()]})
+          {event.periodStart ? `${dotDate(event.periodStart)} ~ ` : ''}
+          {dotDate(event.date)}
         </span>
+        {event.done && (
+          <>
+            <span className="text-muted">상태</span>
+            <span>
+              <Badge tone="success" size="sm">
+                완료
+              </Badge>
+            </span>
+          </>
+        )}
         {event.isLunar && (
           <>
             <span className="text-muted">음력</span>
@@ -205,7 +230,7 @@ function EventDetailModal({
             </span>
           </>
         )}
-        {event.notify && (
+        {event.notify && !event.done && (
           <>
             <span className="text-muted">알림</span>
             <span className="flex items-center gap-1.5">
@@ -261,6 +286,9 @@ function EventFormModal({
   const [recurFreq, setRecurFreq] = useState<RecurFreq>('none');
   const [recurUntil, setRecurUntil] = useState('');
   const [notifyOn, setNotifyOn] = useState(false);
+  // 기간 일정 — 켜면 시작일 칸이 열리고 날짜 칸은 마감일이 된다 (반복 · 음력과 같이 쓰지 않는다)
+  const [periodOn, setPeriodOn] = useState(false);
+  const [periodStart, setPeriodStart] = useState('');
   const [saving, setSaving] = useState(false);
   const { errors, setErrors, clearError, reset } = useFormErrors();
 
@@ -282,6 +310,8 @@ function EventFormModal({
       setRecurFreq(ev.recurFreq ?? 'none');
       setRecurUntil(ev.recurUntil ?? '');
       setNotifyOn(!!ev.notify);
+      setPeriodOn(!!ev.periodStart);
+      setPeriodStart(ev.periodStart ?? '');
     } else {
       // 직접 넣는 일정은 대개 할일이다 — 구독 결제 · 만기는 각 화면에서 연결되어 들어온다
       setTitle('');
@@ -291,6 +321,8 @@ function EventFormModal({
       setRecurFreq('none');
       setRecurUntil('');
       setNotifyOn(false);
+      setPeriodOn(false);
+      setPeriodStart('');
       setDate(state.date ?? localDate());
     }
   }, [state.open, state.date, state.event, reset]);
@@ -298,13 +330,24 @@ function EventFormModal({
   // 음력 체크 시 반복 옵션을 매년으로 제한(음력 매주/매월 반복은 지원하지 않음) — 음력 체크의 주 목적이 매년 반복(생일 등)이므로 기본값도 매년으로
   function handleLunarToggle(checked: boolean) {
     setIsLunar(checked);
-    if (checked) setRecurFreq('yearly');
+    if (checked) {
+      setRecurFreq('yearly');
+      setPeriodOn(false);
+    }
+  }
+
+  // 반복을 고르면 기간은 끈다 — 기간은 한 번만 있는 일정에만
+  function handleRecurChange(freq: RecurFreq) {
+    setRecurFreq(freq);
+    if (freq !== 'none') setPeriodOn(false);
   }
 
   function validate() {
     const err: Record<string, string> = {};
     if (!title.trim()) err.title = '제목을 입력하세요.';
     if (!date) err.date = '날짜를 선택하세요.';
+    if (periodOn && !periodStart) err.periodStart = '시작일을 선택하세요.';
+    else if (periodOn && date && periodStart >= date) err.periodStart = '시작일은 마감일보다 앞이어야 합니다.';
     setErrors(err);
     return !Object.keys(err).length;
   }
@@ -323,6 +366,7 @@ function EventFormModal({
           isLunar,
           recurFreq,
           recurUntil: isRecurring && recurUntil ? recurUntil : null,
+          periodStart: periodOn ? periodStart : null,
           notify: notifyOn,
         });
         notify.updated('일정');
@@ -335,6 +379,7 @@ function EventFormModal({
           isLunar: isLunar || undefined,
           recurFreq: isRecurring ? recurFreq : undefined,
           recurUntil: isRecurring && recurUntil ? recurUntil : undefined,
+          periodStart: periodOn ? periodStart : undefined,
           notify: notifyOn,
         });
         notify.added('일정');
@@ -389,11 +434,25 @@ function EventFormModal({
       </FieldGroup>
       <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1 items-start">
         <div className="flex flex-col gap-2">
-          <Field label={editing && isRecurring ? '시작일' : '날짜'} required error={errors.date}>
+          {periodOn && (
+            <Field label="시작일" required error={errors.periodStart}>
+              <input
+                type="date"
+                className="input"
+                aria-label="시작일"
+                value={periodStart}
+                onChange={(e) => {
+                  setPeriodStart(e.target.value);
+                  clearError('periodStart');
+                }}
+              />
+            </Field>
+          )}
+          <Field label={periodOn ? '마감일' : editing && isRecurring ? '시작일' : '날짜'} required error={errors.date}>
             <input
               type="date"
               className="input"
-              aria-label="날짜"
+              aria-label={periodOn ? '마감일' : '날짜'}
               value={date}
               onChange={(e) => {
                 setDate(e.target.value);
@@ -401,16 +460,34 @@ function EventFormModal({
               }}
             />
           </Field>
-          <label className="flex items-center gap-2 min-h-8 text-[0.84rem] text-secondary cursor-pointer">
-            <input
-              type="checkbox"
-              className="checkbox"
-              checked={isLunar}
-              onChange={(e) => handleLunarToggle(e.target.checked)}
-            />
-            <IconMoon width={14} height={14} className="text-muted" />
-            음력 날짜로 반복
-          </label>
+          {!isRecurring && !isLunar && (
+            <label className="flex items-center gap-2 min-h-8 text-[0.84rem] text-secondary cursor-pointer">
+              <input
+                type="checkbox"
+                className="checkbox"
+                checked={periodOn}
+                onChange={(e) => {
+                  setPeriodOn(e.target.checked);
+                  clearError('periodStart');
+                }}
+              />
+              <IconCalendarPlus width={14} height={14} className="text-muted" />
+              여러 날 이어지는 일정
+            </label>
+          )}
+          {!periodOn && (
+            <label className="flex items-center gap-2 min-h-8 text-[0.84rem] text-secondary cursor-pointer">
+              <input
+                type="checkbox"
+                className="checkbox"
+                checked={isLunar}
+                onChange={(e) => handleLunarToggle(e.target.checked)}
+              />
+              <IconMoon width={14} height={14} className="text-muted" />
+              음력 날짜로 반복
+            </label>
+          )}
+          {periodOn && <p className="text-[0.72rem] text-muted">알림 · D-day 는 마감일 기준입니다.</p>}
           {isLunar && (
             <p className="text-[0.72rem] text-muted">위 날짜(양력)에 해당하는 음력 날짜를 기준으로 매년 반복합니다.</p>
           )}
@@ -421,7 +498,7 @@ function EventFormModal({
               className="input"
               aria-label="반복"
               value={recurFreq}
-              onChange={(e) => setRecurFreq(e.target.value as RecurFreq)}
+              onChange={(e) => handleRecurChange(e.target.value as RecurFreq)}
             >
               {(isLunar ? LUNAR_RECUR_FREQ_OPTIONS : RECUR_FREQ_OPTIONS).map((o) => (
                 <option key={o.value} value={o.value}>
@@ -483,11 +560,10 @@ export default function CalendarPage() {
   });
   const settingsQuery = useApiQuery(qk.settings.detail(), getSettings);
   const showHolidays = settingsQuery.data?.showHolidays ?? true;
-  const eventsByDate = useMemo(() => {
-    const map: Record<string, CalEvent[]> = {};
-    for (const ev of eventsQuery.data ?? []) (map[ev.date] ??= []).push(ev);
-    return map;
-  }, [eventsQuery.data]);
+  const eventsByDate = useMemo(
+    () => (month ? groupByDay(eventsQuery.data ?? [], month) : {}),
+    [eventsQuery.data, month],
+  );
   const error = eventsQuery.error?.message ?? null;
   const reload = () => invalidate(qk.calendar.all);
 
@@ -644,7 +720,7 @@ export default function CalendarPage() {
                       <span
                         key={ev.id}
                         title={ev.title}
-                        className={`flex items-center gap-1 text-[0.6875rem] font-medium leading-[1.4] px-1.5 py-px rounded min-w-0 whitespace-nowrap overflow-hidden ${CHIP_TONE[ev.type]}`}
+                        className={`flex items-center gap-1 text-[0.6875rem] leading-[1.4] px-1.5 py-px rounded min-w-0 whitespace-nowrap overflow-hidden ${CHIP_TONE[ev.type]} ${chipState(ev, cell.iso)}`}
                       >
                         {isLinked(ev) && <IconLink width={10} height={10} className="shrink-0 opacity-70" />}
                         {ev.isLunar && <IconMoon width={10} height={10} className="shrink-0 opacity-70" />}
@@ -689,12 +765,18 @@ export default function CalendarPage() {
                     <TypeMark type={ev.type} />
                     <span className="flex flex-col min-w-0 leading-[1.35]">
                       <span className="flex items-center gap-1.5 text-[0.84rem] text-primary min-w-0">
-                        <span className="truncate">{ev.title}</span>
+                        <span className={`truncate ${ev.done ? 'line-through text-muted' : ''}`}>{ev.title}</span>
                         {isLinked(ev) && <IconLink width={12} height={12} className="shrink-0 text-muted" />}
                         {ev.isLunar && <IconMoon width={12} height={12} className="shrink-0 text-muted" />}
+                        {ev.done && (
+                          <Badge tone="success" size="sm">
+                            완료
+                          </Badge>
+                        )}
                       </span>
                       <span className="text-[0.72rem] text-muted">
                         {EV_TYPE_LABEL[ev.type]}
+                        {periodLabel(ev) ? ` · ${periodLabel(ev)}` : ''}
                         {ev.type === 'holiday'
                           ? ''
                           : ev.external

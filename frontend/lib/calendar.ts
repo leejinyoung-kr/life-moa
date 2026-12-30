@@ -1,4 +1,5 @@
-import type { EvType, RecurFreq, VirtSource } from '@/api/calendar';
+import type { CalEvent, EvType, RecurFreq, VirtSource } from '@/api/calendar';
+
 export const RECUR_FREQ_LABEL: Record<RecurFreq, string> = {
   none: '반복 없음',
   weekly: '매주',
@@ -47,6 +48,45 @@ export const EV_LEGEND: { type: EvType; label: string }[] = EV_TYPE_OPTIONS.map(
   type: o.value,
   label: o.label,
 }));
+
+// 'YYYY-MM-DD' 다음 날 (UTC 로 계산 — 서머타임 · 시간대와 무관하게 하루씩)
+function nextDay(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+}
+
+// 'YYYY-MM' 의 첫날 · 마지막 날
+function monthBounds(month: string): [string, string] {
+  const [y, m] = month.split('-').map(Number);
+  return [`${month}-01`, new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)];
+}
+
+// 일정이 보이는 날들 — 기간 일정은 시작일부터 마감일(date)까지를 보는 달 안으로 잘라서(먼 마감일도 그 달 날수만큼만 돈다), 아니면 그날 하루
+function eventDays(ev: CalEvent, month: string): string[] {
+  if (!ev.periodStart || ev.periodStart >= ev.date) return [ev.date];
+  const [first, last] = monthBounds(month);
+  const from = ev.periodStart > first ? ev.periodStart : first;
+  const to = ev.date < last ? ev.date : last;
+  const days: string[] = [];
+  for (let d = from; d <= to; d = nextDay(d)) days.push(d);
+  return days;
+}
+
+// 보는 달(YYYY-MM)의 날짜별 일정 묶음 — 기간 일정은 날마다 넣고, 한 날 안에서는 끝나지 않은 일정이 먼저
+export function groupByDay(events: CalEvent[], month: string): Record<string, CalEvent[]> {
+  const map: Record<string, CalEvent[]> = {};
+  for (const ev of events) for (const day of eventDays(ev, month)) (map[day] ??= []).push(ev);
+  for (const list of Object.values(map)) list.sort((a, b) => Number(!!a.done) - Number(!!b.done));
+  return map;
+}
+
+// 기간 표시 「1/2 ~ 1/5」 — 해가 바뀌면 연도까지, 기간이 없으면 null
+export function periodLabel(ev: CalEvent): string | null {
+  if (!ev.periodStart) return null;
+  const [sy, sm, sd] = ev.periodStart.split('-').map(Number);
+  const [ey, em, ed] = ev.date.split('-').map(Number);
+  return sy === ey ? `${sm}/${sd} ~ ${em}/${ed}` : `${sy}/${sm}/${sd} ~ ${ey}/${em}/${ed}`;
+}
 
 // 남은 일수 → D-day 라벨 (오늘/내일/D-n, 지난 날은 n일 전)
 export function ddLabel(days: number): string {

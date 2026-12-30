@@ -13,6 +13,11 @@ export class CreateEventDto {
   @IsDay()
   date: string;
 
+  // 기간 시작일 (YYYY-MM-DD) — 있으면 이 날부터 date(마감일)까지 이어지는 일정. 반복 없는 양력 일정만, 수정에서 null 이면 지운다
+  @IsOptional()
+  @IsDay()
+  periodStart?: string | null;
+
   @IsEnum(CalEventType)
   type: CalEventType;
 

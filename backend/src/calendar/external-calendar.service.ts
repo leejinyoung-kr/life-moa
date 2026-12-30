@@ -19,12 +19,13 @@ const ID = /^[A-Za-z0-9._:-]+$/;
 // id 비교 열쇠 — DB 정렬 규칙(utf8mb4_unicode_ci)이 대소문자를 같게 보므로 코드도 같게 본다
 const key = (id: string) => id.toLowerCase();
 
-// 받아 온 일정 하나 — date 는 시각 없는 한국 날짜 'YYYY-MM-DD'
+// 받아 온 일정 하나 — date 는 시각 없는 한국 날짜 'YYYY-MM-DD', done 은 받아 온 곳에서 끝냈는지
 export interface ExternalItem {
   id: string;
   date: string;
   title: string;
   memo: string | null;
+  done: boolean;
 }
 
 // 한 번 맞춘 결과 건수
@@ -65,7 +66,9 @@ export function parseFeed(body: unknown): ExternalItem[] {
       it.title.trim().length > 0 &&
       (it.memo === null ||
         it.memo === undefined ||
-        typeof it.memo === 'string');
+        typeof it.memo === 'string') &&
+      // done 이 없는 옛 모양도 받는다 — 보내는 쪽보다 먼저 배포되므로
+      (it.done === undefined || typeof it.done === 'boolean');
     if (!ok) throw new Error(`외부 일정 응답 ${i + 1}번째 모양이 다름`);
     const id = it.id as string;
     if (seen.has(key(id))) throw new Error(`외부 일정 id 가 겹침: ${id}`);
@@ -76,12 +79,13 @@ export function parseFeed(body: unknown): ExternalItem[] {
       date: it.date as string,
       title: cut((it.title as string).trim(), TITLE_MAX),
       memo: memo === null ? null : cut(memo, MEMO_MAX),
+      done: it.done === true,
     };
   });
 }
 
 // 외부 일정 받아 오기 (ADR 0012) — 다른 앱이 내놓는 일정 목록 전부를 받아 한 사용자의 캘린더에 맞춘다.
-// 없으면 만들고, 바뀌었으면 고치고, 목록에서 빠진 것은 지운다(휴지통). 받아 온 일정은 알림을 켠 「할 일」 로 넣는다
+// 없으면 만들고, 바뀌었으면 고치고, 목록에서 빠진 것은 지운다(휴지통). 받아 온 일정은 알림을 켠 「할 일」 로 넣는다 — 완료는 지우지 않고 done 으로 남긴다
 @Injectable()
 export class ExternalCalendarService {
   constructor(private prisma: PrismaService) {}
@@ -135,6 +139,7 @@ export class ExternalCalendarService {
               date,
               title: it.title,
               memo: it.memo,
+              done: it.done,
             },
           }),
         );
@@ -144,13 +149,20 @@ export class ExternalCalendarService {
         row.deleted_at === null &&
         row.date.getTime() === date.getTime() &&
         row.title === it.title &&
-        row.memo === it.memo;
+        row.memo === it.memo &&
+        row.done === it.done;
       if (same) continue;
       updated++;
       ops.push(
         this.prisma.calendarEvent.update({
           where: { id: row.id },
-          data: { date, title: it.title, memo: it.memo, deleted_at: null },
+          data: {
+            date,
+            title: it.title,
+            memo: it.memo,
+            done: it.done,
+            deleted_at: null,
+          },
         }),
       );
     }

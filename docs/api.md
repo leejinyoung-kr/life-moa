@@ -139,9 +139,9 @@ Base URL: `http://localhost:8000/api/v1`
 
 | Method | Endpoint | 설명 |
 | --- | --- | --- |
-| GET | /calendar | 이벤트 목록 (실제 + 구독결제·예적금만기·공휴일 가상 이벤트. 투자계좌 만기는 2026-11 실제 일정으로 옮겼다). 다른 앱에서 받아 온 일정은 `external: true` (ADR 0012) |
-| GET | /calendar/upcoming | 다가오는 이벤트 |
-| POST | /calendar | 이벤트 생성 (양력/음력, 음력은 매년 반복만 지원, `notify` 당일 오전 9시 알림) |
+| GET | /calendar | 이벤트 목록 (실제 + 구독결제·예적금만기·공휴일 가상 이벤트. 투자계좌 만기는 2026-11 실제 일정으로 옮겼다). 다른 앱에서 받아 온 일정은 `external: true` (ADR 0012), 완료면 `done: true`. 기간 일정은 마감일(`date`) 한 건에 `periodStart` 가 붙고, 기간이 그 달에 걸치면 마감이 다음 달이어도 나온다 — 날마다 펼치는 것은 화면 |
+| GET | /calendar/upcoming | 다가오는 이벤트 (완료한 일정은 뺀다) |
+| POST | /calendar | 이벤트 생성 (양력/음력, 음력은 매년 반복만 지원, `notify` 당일 오전 9시 알림 — 기간 일정은 마감일에). `periodStart`(YYYY-MM-DD) 를 주면 그날부터 `date` 까지 이어지는 기간 일정 — 마감일보다 앞이어야 하고 반복 · 음력과 같이 쓸 수 없다(400). 수정에서 `periodStart: null` 이면 기간을 지운다 |
 | POST | /calendar/bulk | 이벤트 일괄 생성 `{ events: [생성 본문, …] }` (1~50건, 한 트랜잭션 — 하나라도 틀리면 전부 저장 안 함) |
 | PUT | /calendar/:id | 이벤트 수정 (받아 온 일정은 400 — 아래 삭제도 같다) |
 | DELETE | /calendar/:id?occurrenceDate=YYYY-MM-DD | 이벤트 삭제 (soft delete, 가상 이벤트는 원본 테이블 soft delete, 공휴일은 삭제 불가). 반복 이벤트에서 `occurrenceDate`(클릭한 회차 날짜) 지정 시 그 회차부터 이후 반복만 중단(`recur_until` 조정)하고 이전 회차는 유지 — 첫 회차 지정 시 전체 삭제와 동일 |

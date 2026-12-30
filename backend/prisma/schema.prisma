@@ -358,6 +358,8 @@ model CalendarEvent {
   recur_freq  CalRecurFreq @default(none)
   recur_until DateTime?    @db.Date /// 반복 종료일 (null = 무기한)
   notify      Boolean      @default(false) /// 당일 오전 9시 알림(푸시) 여부
+  period_start DateTime?   @db.Date /// 기간 시작일 (null = 하루 일정, date 가 마감일 — 반복 없는 양력 일정만)
+  done        Boolean      @default(false) /// 완료 여부 (받아 온 일정은 받아 온 곳 값 — 완료면 알림 · 다가오는 일정에서 뺀다)
   source      String?      @db.VarChar(30) /// 받아 온 곳 (null = 직접 넣음, 받아 온 일정은 고칠 수 없다 — ADR 0012)
   external_id String?      @db.VarChar(100) /// 받아 온 곳의 일정 id
   deleted_at  DateTime?

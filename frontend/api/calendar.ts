@@ -30,6 +30,8 @@ export interface CalEvent {
   lunarDay?: number | null;
   lunarLeap?: boolean;
   notify?: boolean; // 당일 오전 9시 알림(푸시) — 직접 등록한 일정만
+  periodStart?: string | null; // 기간 시작일 — 있으면 이 날부터 date(마감일)까지 이어진다
+  done?: boolean; // 완료 — 받아 온 곳에서 끝낸 일정 (지우지 않고 흐리게)
   external?: boolean; // 다른 앱에서 받아 온 일정 — 여기서는 고치거나 지울 수 없다 (ADR 0012)
 }
 
