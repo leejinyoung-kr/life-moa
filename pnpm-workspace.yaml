@@ -27,10 +27,14 @@ overrides:
   # exceljs 4.4 의 옛 unzipper 0.10(→ fstream → rimraf → glob 7) — 스트림 읽기(WorkbookReader)만 쓰고 이 앱은 xlsx.load 로 읽는다. 0.12 도 Parse API 가 같다 (2026-12-11)
   'exceljs>unzipper': 0.12.5
   # exceljs 의 archiver(스트림 쓰기 — 거래 내보내기가 씀) 아래 — archiver 5 는 이 glob 을 불러오기만 하고 부르지 않는다
-  'archiver-utils>glob': ^14.0.7
-  # jest 의 파일 찾기 — 14 도 require('glob') 의 glob · glob.sync 가 같다
-  'glob@>=9.0.0 <14.0.6': ^14.0.7
-  'minimatch@>=7.4.0 <11.0.10': ^11.0.10
+  'archiver-utils>glob': 15.0.16
+  # jest 의 파일 찾기 — 15 도 require('glob') 의 glob · glob.sync 가 같다(빠진 스트림은 쓰는 곳이 없다)
+  'glob@>=9.0.0 <15.0.14': 15.0.16
+  # 경로 패턴 — 패턴 컴파일 서비스 거부 등(11.0.25 에서 고침). 새 판이 잦아 며칠 지난 판으로 고정한다 (2026-12-31)
+  'minimatch@>=7.4.0 <11.0.25': 11.0.28
+  # YAML 읽기 — 별칭으로 메모리 늘리기(4.3.3 · 3.15.3 에서 고침). eslint · jest 설정 읽기가 쓴다 (2026-12-31)
+  'js-yaml@>=4.0.0 <4.3.3': ^4.3.3
+  'js-yaml@>=3.0.0 <3.15.3': ^3.15.3
   # eslint-config-next · prisma 아래
   cross-spawn: ^7.1.0
   # concurrently(개발 서버 동시 실행) 아래
