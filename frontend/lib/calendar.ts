@@ -1,4 +1,5 @@
 import type { CalEvent, EvType, RecurFreq, VirtSource } from '@/api/calendar';
+import { shortDate } from './date';
 
 export const RECUR_FREQ_LABEL: Record<RecurFreq, string> = {
   none: '반복 없음',
@@ -80,12 +81,9 @@ export function groupByDay(events: CalEvent[], month: string): Record<string, Ca
   return map;
 }
 
-// 기간 표시 「1/2 ~ 1/5」 — 해가 바뀌면 연도까지, 기간이 없으면 null
-export function periodLabel(ev: CalEvent): string | null {
-  if (!ev.periodStart) return null;
-  const [sy, sm, sd] = ev.periodStart.split('-').map(Number);
-  const [ey, em, ed] = ev.date.split('-').map(Number);
-  return sy === ey ? `${sm}/${sd} ~ ${em}/${ed}` : `${sy}/${sm}/${sd} ~ ${ey}/${em}/${ed}`;
+// 기간 표시 「01-02 ~ 01-05」 — 올해가 아닌 날은 연도까지, 기간이 없으면 null
+export function periodLabel(ev: CalEvent, now = new Date()): string | null {
+  return ev.periodStart ? `${shortDate(ev.periodStart, now)} ~ ${shortDate(ev.date, now)}` : null;
 }
 
 // 남은 일수 → D-day 라벨 (오늘/내일/D-n, 지난 날은 n일 전)

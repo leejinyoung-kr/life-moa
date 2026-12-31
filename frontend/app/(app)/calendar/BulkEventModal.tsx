@@ -6,6 +6,7 @@
  * 제목이 빈 행은 건너뛰고, 서버는 한 트랜잭션으로 저장해 일부만 들어가는 일이 없다.
  */
 import { useEffect, useState } from 'react';
+import { useFormErrors } from '@/lib/useFormErrors';
 import { IconClose, IconPlus } from '@/components/icons';
 import { notify } from '@/lib/toast';
 import { localDate } from '@/lib/finance';
@@ -49,8 +50,8 @@ export default function BulkEventModal({
   const [rows, setRows] = useState<Row[]>([]);
   // 엔터로 새 행을 만들면 그 행 제목에 바로 커서를 둔다
   const [focusKey, setFocusKey] = useState<number | null>(null);
-  const [invalid, setInvalid] = useState<Set<number>>(new Set());
-  const [error, setError] = useState('');
+  // 칸 이름은 title-<행> · date-<행>
+  const { errors, setErrors, clearError, reset } = useFormErrors();
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -61,22 +62,17 @@ export default function BulkEventModal({
     setNotifyOn(false);
     setRows([newRow(date), newRow(date), newRow(date)]);
     setFocusKey(null);
-    setInvalid(new Set());
-    setError('');
-  }, [open, defaultDate]);
+    reset();
+  }, [open, defaultDate, reset]);
 
   const filled = rows.filter((r) => r.title.trim());
 
-  // 행 한 칸 고치기 — 고친 행의 빨간 표시와 오류 문구는 지운다 (다시 저장할 때 다시 검사)
+  // 행 한 칸 고치기 — 고친 칸의 빨간 표시는 지운다 (다시 저장할 때 다시 검사).
+  // 제목은 하나만 있으면 되니, 어느 행이든 제목을 적으면 「제목을 하나 이상」 표시를 모두 지운다
   function updateRow(key: number, patch: Partial<Row>) {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-    if (invalid.has(key))
-      setInvalid((s) => {
-        const n = new Set(s);
-        n.delete(key);
-        return n;
-      });
-    setError('');
+    if (patch.title !== undefined) for (const r of rows) clearError(`title-${r.key}`);
+    clearError(`date-${key}`);
   }
 
   // 맨 아래에 행 추가 (최대 MAX_ROWS)
@@ -89,6 +85,10 @@ export default function BulkEventModal({
 
   // 행 삭제 — 마지막 한 행은 남긴다
   function removeRow(key: number) {
+    if (rows.length > 1) {
+      clearError(`title-${key}`);
+      clearError(`date-${key}`);
+    }
     setRows((rs) => (rs.length > 1 ? rs.filter((r) => r.key !== key) : rs));
   }
 
@@ -100,17 +100,11 @@ export default function BulkEventModal({
   }
 
   async function handleSave() {
-    if (!filled.length) {
-      setError('제목을 하나 이상 입력하세요.');
-      return;
-    }
-    const noDate = filled.filter((r) => !r.date);
-    if (noDate.length) {
-      setInvalid(new Set(noDate.map((r) => r.key)));
-      setError('날짜를 선택하세요.');
-      return;
-    }
-    setError('');
+    const err: Record<string, string> = {};
+    if (!filled.length) err[`title-${rows[0].key}`] = '제목을 하나 이상 입력하세요.';
+    for (const r of filled) if (!r.date) err[`date-${r.key}`] = '날짜를 선택하세요.';
+    setErrors(err);
+    if (Object.keys(err).length) return;
     setSaving(true);
     try {
       await createEvents({
@@ -127,6 +121,8 @@ export default function BulkEventModal({
 
   return (
     <Modal
+      form
+      closeDisabled={saving}
       open={open}
       onClose={onClose}
       title="일정 일괄 추가"
@@ -176,6 +172,7 @@ export default function BulkEventModal({
               className="input flex-1 min-w-0 max-sm:basis-full"
               placeholder={idx === 0 ? '예: 연말정산 서류 챙기기' : ''}
               aria-label={`${idx + 1}번째 제목`}
+              aria-invalid={!!errors[`title-${r.key}`] || undefined}
               maxLength={200}
               autoFocus={r.key === focusKey}
               value={r.title}
@@ -186,7 +183,7 @@ export default function BulkEventModal({
               type="date"
               className="input w-38 max-sm:flex-1"
               aria-label={`${idx + 1}번째 날짜`}
-              aria-invalid={invalid.has(r.key) || undefined}
+              aria-invalid={!!errors[`date-${r.key}`] || undefined}
               value={r.date}
               onChange={(e) => updateRow(r.key, { date: e.target.value })}
             />
@@ -195,9 +192,9 @@ export default function BulkEventModal({
             </IconButton>
           </div>
         ))}
-        {error && (
+        {Object.keys(errors).length > 0 && (
           <p role="alert" className="text-[0.75rem] text-danger">
-            {error}
+            {Object.values(errors)[0]}
           </p>
         )}
         {rows.length < MAX_ROWS && (

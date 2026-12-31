@@ -23,6 +23,7 @@ import {
 import { notify } from '@/lib/toast';
 import { withEulReul } from '@/lib/korean';
 import { useApiQuery, useInvalidate } from '@/queries/query';
+import { shortDateDow } from '@/lib/date';
 import { useFormErrors } from '@/lib/useFormErrors';
 import { useLastValue } from '@/lib/useLastValue';
 import { qk } from '@/queries/keys';
@@ -71,11 +72,6 @@ const isoOf = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}
 function dayLabel(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
   return `${m}월 ${d}일 ${DOW[new Date(y, m - 1, d).getDay()]}요일`;
-}
-
-// YYYY-MM-DD → "2026.10.18 (일)"
-function dotDate(iso: string): string {
-  return `${iso.replaceAll('-', '.')} (${DOW[new Date(`${iso}T00:00:00`).getDay()]})`;
 }
 
 // 두 날짜(YYYY-MM-DD) 사이 일수 (to - from)
@@ -199,8 +195,8 @@ function EventDetailModal({
       <div className="grid grid-cols-[72px_1fr] gap-x-3 gap-y-2 text-[0.84rem]">
         <span className="text-muted">{event.periodStart ? '기간' : '날짜'}</span>
         <span className="tabular-nums">
-          {event.periodStart ? `${dotDate(event.periodStart)} ~ ` : ''}
-          {dotDate(event.date)}
+          {event.periodStart ? `${shortDateDow(event.periodStart)} ~ ` : ''}
+          {shortDateDow(event.date)}
         </span>
         {event.done && (
           <>
@@ -226,7 +222,7 @@ function EventDetailModal({
             <span className="text-muted">반복</span>
             <span>
               {RECUR_FREQ_LABEL[event.recurFreq!]}
-              {event.recurUntil ? ` · ${event.recurUntil}까지` : ''}
+              {event.recurUntil ? ` · ${shortDateDow(event.recurUntil)}까지` : ''}
             </span>
           </>
         )}
@@ -252,7 +248,7 @@ function EventDetailModal({
           <IconLink width={14} height={14} className="shrink-0 text-muted" />
           <span className="flex-1 break-keep">
             {event.external
-              ? '다른 앱에서 받아 온 일정입니다. 고치거나 지우는 것은 그 앱에서 합니다.'
+              ? '다른 앱에서 받아 온 일정입니다. 수정 · 삭제는 그 앱에서 합니다.'
               : `${sourceLabel} 관리에서 온 일정입니다. 수정은 원래 화면에서 합니다.`}
           </span>
         </div>
@@ -396,6 +392,8 @@ function EventFormModal({
     editing && isRecurring ? '반복 일정은 모든 회차에 적용됩니다. 날짜는 첫 회차 기준입니다.' : undefined;
   return (
     <Modal
+      form
+      closeDisabled={saving}
       open={state.open}
       onClose={onClose}
       title={editing ? '일정 수정' : '일정 추가'}
@@ -639,7 +637,7 @@ export default function CalendarPage() {
         }
       />
 
-      <ErrorBanner message={error} />
+      <ErrorBanner message={error} onRetry={eventsQuery.refetch} />
 
       <div className="grid grid-cols-1 min-[900px]:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start">
         {/* 달력 카드 — 머리에 달 이동, 칸 사이 선은 바탕색이 비쳐 보이는 1px 틈으로 그린다 */}
@@ -746,7 +744,10 @@ export default function CalendarPage() {
                 {selIso && todayIso ? ddLabel(daysBetween(todayIso, selIso)) : ''}
               </span>
             </CardHeader>
-            {selEvents.length === 0 && <EmptyState size="sm" message="이 날은 일정이 없습니다." />}
+            {/* 불러오는 중 · 실패에는 「없습니다」 라고 하지 않는다 */}
+            {eventsQuery.isSuccess && selEvents.length === 0 && (
+              <EmptyState size="sm" message="이 날은 일정이 없습니다." />
+            )}
             {selEvents.map((ev) => {
               const path = sourcePath(ev);
               return (
@@ -826,7 +827,7 @@ export default function CalendarPage() {
                 <IconLink width={13} height={13} className="shrink-0 mt-0.75" />
                 <span>
                   연결 표시는 구독 · 예적금 화면이나 다른 앱에서 온 일정입니다. 수정은 원래 화면에서 하고, 구독 · 예적금
-                  일정은 여기서 지우면 원본도 지워집니다.
+                  일정은 여기서 삭제하면 원본도 삭제됩니다.
                 </span>
               </p>
             </CardBody>

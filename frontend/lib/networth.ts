@@ -1,16 +1,11 @@
-// 「11/25 00:50」 — 한국 시각. 휴대폰 한 줄에 들어가게 짧게 쓴다
 import type { AssetType, InvestmentInfo } from '@/api/asset';
-function monthDayTime(iso: string): string {
-  const k = new Date(new Date(iso).getTime() + 9 * 60 * 60_000);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${k.getUTCMonth() + 1}/${k.getUTCDate()} ${p(k.getUTCHours())}:${p(k.getUTCMinutes())}`;
-}
+import { dateTime } from './date';
 
 // 투자 줄 보조 글자 — 주식모아에서 받은 시각 · 빠진 시세 (어디서 받는지는 페이지 부제목에 적는다)
 export function investmentSubText(info: InvestmentInfo | null): string {
   if (!info) return '';
   const missing = info.priceMissing || info.fxMissing ? ' (일부 시세 없음)' : '';
-  return `${monthDayTime(info.fetchedAt)} 기준${missing}`;
+  return `${dateTime(info.fetchedAt)} 기준${missing}`;
 }
 
 // ── 라벨/색상맵 ──────────────────────────────────────────────────

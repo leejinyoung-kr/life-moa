@@ -6,7 +6,7 @@
  */
 import type { ReactNode } from 'react';
 import Button from './ui/Button';
-import EmptyState from './EmptyState';
+import ListEmpty, { type ListEmptyProps } from './ListEmpty';
 import SelectAllBar from './SelectAllBar';
 import { Card } from './ui/Card';
 
@@ -117,7 +117,7 @@ export function MobileCardList({
   className = '',
   children,
 }: {
-  empty?: string | false;
+  empty?: ListEmptyProps | false;
   /** 카드에 체크박스가 있을 때 맨 위 전체선택 줄 — 표 머리의 전체선택이 휴대폰에선 숨으므로 */
   selection?: { all: boolean; count: number; onToggleAll: () => void };
   className?: string;
@@ -129,7 +129,7 @@ export function MobileCardList({
         {!empty && selection && (
           <SelectAllBar checked={selection.all} onToggle={selection.onToggleAll} count={selection.count} />
         )}
-        {empty && <EmptyState message={empty} />}
+        {empty && <ListEmpty {...empty} />}
         {children}
       </Card>
     </div>

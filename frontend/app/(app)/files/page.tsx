@@ -5,6 +5,8 @@
  * 중첩 폴더 탐색(브레드크럼), 업로드, 다운로드, 삭제를 B2 백엔드 API와 연동한다. 격자 / 목록 보기를 바꿀 수 있다.
  */
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { useFormErrors } from '@/lib/useFormErrors';
 import { notify } from '@/lib/toast';
 import {
   clearFiles,
@@ -74,6 +76,7 @@ export default function FilesPage() {
   const [dragOver, setDragOver] = useState(false);
   const [folderModal, setFolderModal] = useState(false);
   const [folderName, setFolderName] = useState('');
+  const { errors, setErrors, clearError, reset } = useFormErrors();
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   // 업로드 진행 — 몇 번째 파일인지 · 실패 수 · 지금 파일 이름과 진행률
@@ -212,20 +215,26 @@ export default function FilesPage() {
   // 폴더 생성 창 열기 — 이름은 열 때 비운다 (닫을 때 비우면 창이 흐려지는 동안 글자가 먼저 사라진다)
   function openFolderModal() {
     setFolderName('');
+    reset();
     setFolderModal(true);
   }
 
   // 폴더 생성
   async function handleCreateFolder() {
-    if (!folderName.trim()) return;
+    // 이름 칸에서 Enter 를 잇달아 눌러도 한 번만 만든다
+    if (saving) return;
+    if (!folderName.trim()) {
+      setErrors({ folderName: '폴더 이름을 입력하세요.' });
+      return;
+    }
     setSaving(true);
     try {
       await createFolder(folderName.trim(), currentFolderId ?? null);
-      notify.success('폴더가 생성되었습니다.');
+      notify.success('폴더가 추가됐습니다.');
       setFolderModal(false);
       reload();
     } catch {
-      notify.error('폴더 생성에 실패했습니다.');
+      notify.error('폴더를 추가하지 못했습니다.');
     } finally {
       setSaving(false);
     }
@@ -244,8 +253,15 @@ export default function FilesPage() {
     }
   }
 
+  // 확인 창을 띄우기 전에 누른 버튼을 풀고 초점을 돌려 둔다 — 준비하는 동안 잠긴 버튼은 초점을 잃어, 창을 닫아도 돌아올 곳이 없다
+  function returnFocus(opener: HTMLElement | null, unlock: () => void) {
+    flushSync(unlock);
+    opener?.focus();
+  }
+
   // 지금 폴더(루트면 보관함 전체)를 하위 폴더까지 ZIP 으로 받기 — 먼저 개수·용량을 보여 주고 확인받는다
   async function handleDownloadZip() {
+    const opener = document.activeElement as HTMLElement | null;
     const where = data.breadcrumb.at(-1)?.name;
     setZipping(true);
     try {
@@ -260,6 +276,7 @@ export default function FilesPage() {
         );
         return;
       }
+      returnFocus(opener, () => setZipping(false));
       if (
         !(await confirm(
           `${where ? `"${where}" 폴더` : '보관함 전체'}의 파일 ${s.fileCount}개(${formatBytes(s.totalBytes)})를 ZIP 으로 받을까요?`,
@@ -268,6 +285,7 @@ export default function FilesPage() {
         ))
       )
         return;
+      setZipping(true);
       await downloadZip(currentFolderId, `${where ?? '파일보관함'}_${localDate()}.zip`, (received) =>
         setZipProgress({ received, total: s.totalBytes }),
       );
@@ -282,15 +300,17 @@ export default function FilesPage() {
 
   // 지금 폴더(루트면 보관함 전체) 비우기 준비 — 지울 개수·용량을 받아 확인 창을 띄운다
   async function handleClearAsk() {
+    const opener = document.activeElement as HTMLElement | null;
     const folderId = currentFolderId;
     const folderName = data.breadcrumb.at(-1)?.name ?? '';
     setClearing(true);
     try {
       const s = await getClearSummary(folderId);
       if (s.fileCount === 0 && s.folderCount === 0) {
-        notify.error('지울 파일이 없습니다.');
+        notify.error('삭제할 파일이 없습니다.');
         return;
       }
+      returnFocus(opener, () => setClearing(false));
       setClearWord('');
       setClearPlan({ ...s, folderId, folderName });
     } catch (e) {
@@ -302,11 +322,11 @@ export default function FilesPage() {
 
   // 비우기 실행 — 확인 창에 띄운 그 폴더만
   async function handleClear() {
-    if (!clearPlan) return;
+    if (!clearPlan || clearing) return;
     setClearing(true);
     try {
       const r = await clearFiles(clearPlan.folderId);
-      notify.success(`폴더 ${r.deletedFolders}개 · 파일 ${r.deletedFiles}개를 지웠습니다.`);
+      notify.success(`폴더 ${r.deletedFolders}개 · 파일 ${r.deletedFiles}개를 삭제했습니다.`);
       setClearPlan(null);
       reload();
     } catch (e) {
@@ -369,14 +389,14 @@ export default function FilesPage() {
     <AppShell activePath="/files">
       <PageHeader
         title="파일 보관함"
-        description="폴더를 생성하여 파일을 정리하거나, 바로 업로드할 수 있습니다."
+        description="폴더를 추가해 파일을 정리하거나, 바로 업로드할 수 있습니다."
         actions={
           <>
             <Button variant="ghost" onClick={openFolderModal}>
               <IconFolderPlus />
-              폴더 생성
+              폴더 추가
             </Button>
-            {/* 휴대폰 브라우저는 폴더를 고를 수 없어 숨긴다 — 제목 줄에 폴더 생성 · 업로드 둘만 남는다 */}
+            {/* 휴대폰 브라우저는 폴더를 고를 수 없어 숨긴다 — 제목 줄에 폴더 추가 · 업로드 둘만 남는다 */}
             <label
               className={
                 buttonClasses('ghost', 'md', 'max-md:hidden') + (uploading ? ' opacity-60 pointer-events-none' : '')
@@ -561,7 +581,7 @@ export default function FilesPage() {
       </FilterPanel>
       {searchingAll && (
         <p className="text-[0.78rem] text-muted mb-3">
-          &quot;{search.trim()}&quot; — 모든 폴더에서 찾은 결과예요. 위치를 누르면 그 폴더로 이동합니다.
+          &quot;{search.trim()}&quot; — 모든 폴더에서 찾은 결과입니다. 위치를 누르면 그 폴더로 이동합니다.
         </p>
       )}
 
@@ -619,7 +639,7 @@ export default function FilesPage() {
                   {!search && (
                     <div
                       {...clickable(openFolderModal)}
-                      aria-label="새 폴더 생성"
+                      aria-label="새 폴더 추가"
                       className="flex flex-col items-center justify-center gap-1.5 min-h-14 border border-dashed border-border rounded-ui bg-background text-muted text-[0.8125rem] cursor-pointer transition-colors hover:border-border-hover hover:bg-hover hover:text-primary"
                       onClick={openFolderModal}
                     >
@@ -657,30 +677,28 @@ export default function FilesPage() {
 
       {/* 폴더 생성 모달 */}
       <Modal
+        form
+        closeDisabled={saving}
         open={folderModal}
         onClose={() => setFolderModal(false)}
-        title="새 폴더 생성"
-        footer={
-          <ModalFooter
-            onClose={() => setFolderModal(false)}
-            onSave={handleCreateFolder}
-            saving={saving}
-            saveLabel="생성"
-          />
-        }
+        title="새 폴더 추가"
+        footer={<ModalFooter onClose={() => setFolderModal(false)} onSave={handleCreateFolder} saving={saving} />}
       >
-        <Field label="폴더 이름">
+        <Field label="폴더 이름" required error={errors.folderName}>
           <input
             type="text"
             className="input"
             placeholder="예: 보험 서류"
             value={folderName}
-            onChange={(e) => setFolderName(e.target.value)}
+            onChange={(e) => {
+              setFolderName(e.target.value);
+              clearError('folderName');
+            }}
             onKeyDown={(e) => e.key === 'Enter' && handleCreateFolder()}
             autoFocus
           />
         </Field>
-        {currentFolderId !== undefined && <p className="text-[0.78rem] text-muted mt-2">현재 폴더 안에 생성됩니다.</p>}
+        {currentFolderId !== undefined && <p className="text-[0.78rem] text-muted mt-2">지금 폴더 안에 추가합니다.</p>}
       </Modal>
 
       {/* 파일 보기 창 */}
@@ -699,13 +717,13 @@ export default function FilesPage() {
         title={clearPlan?.folderId === undefined ? '보관함 전체 비우기' : `"${clearPlan.folderName}" 폴더 비우기`}
         message={
           clearPlan
-            ? `폴더 ${clearPlan.folderCount}개 · 파일 ${clearPlan.fileCount}개(${formatBytes(clearPlan.totalBytes)})를 지웁니다. 되돌릴 수 없어요. 계속하려면 "${CLEAR_WORD}"를 입력하세요.`
+            ? `폴더 ${clearPlan.folderCount}개 · 파일 ${clearPlan.fileCount}개(${formatBytes(clearPlan.totalBytes)})를 삭제합니다. 되돌릴 수 없습니다. 계속하려면 "${CLEAR_WORD}"를 입력하세요.`
             : ''
         }
         confirmLabel="비우기"
         confirmDisabled={clearWord.trim() !== CLEAR_WORD}
         loading={clearing}
-        loadingLabel="지우는 중…"
+        loadingLabel="비우는 중…"
         onConfirm={handleClear}
         onCancel={() => setClearPlan(null)}
       >

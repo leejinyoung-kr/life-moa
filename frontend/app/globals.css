@@ -275,6 +275,7 @@
   }
   textarea.input {
     min-height: 72px;
+    resize: none;
   }
   .input:focus {
     border-color: var(--accent);

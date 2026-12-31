@@ -39,11 +39,18 @@ export default function MoreMenu({
     setPos({ top, right: window.innerWidth - r.right });
   }
 
+  // 초점을 더보기 버튼으로 — 고른 항목은 사라지므로, 이어서 열리는 창이 닫힌 뒤 돌아올 곳이 된다
+  function focusButton() {
+    btnRef.current?.querySelector('button')?.focus();
+  }
+
   useEffect(() => {
     if (!pos) return;
     const close = () => setPos(null);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      if (e.key !== 'Escape') return;
+      close();
+      focusButton();
     };
     const onDown = (e: MouseEvent) => {
       if (!menuRef.current?.contains(e.target as Node)) close();
@@ -92,6 +99,7 @@ export default function MoreMenu({
                 className={`w-full flex items-center gap-2.5 px-3 h-10 text-left text-[0.84rem] transition-colors disabled:opacity-45 [&_svg]:w-4 [&_svg]:h-4 ${it.danger ? 'text-danger hover:bg-danger-dim' : 'text-primary hover:bg-hover'}`}
                 onClick={() => {
                   setPos(null);
+                  focusButton();
                   it.onSelect();
                 }}
               >

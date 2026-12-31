@@ -3,7 +3,7 @@
 import QueryError from './QueryError';
 
 // 페이지 한가운데에 표시하는 공통 "불러오는 중..." 텍스트.
-// size: md 는 페이지 전체, sm 은 모달 · 카드 안
+// size: md 는 페이지 전체, sm 은 모달 · 카드 안. 1초 안에 끝나면 글자가 깜빡이지 않게 1초 뒤에 나타난다
 export function PageLoading({
   message = '불러오는 중...',
   size = 'md',
@@ -15,7 +15,7 @@ export function PageLoading({
 }) {
   return (
     <div
-      className={`text-center text-muted ${size === 'sm' ? 'py-6 text-[0.84rem]' : 'py-16 text-sm'} ${className}`.trim()}
+      className={`text-center text-muted [animation:fadeIn_0.2s_ease_1s_both] ${size === 'sm' ? 'py-6 text-[0.84rem]' : 'py-16 text-sm'} ${className}`.trim()}
     >
       {message}
     </div>

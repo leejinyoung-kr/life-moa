@@ -6,6 +6,9 @@
 import { toast } from 'sonner';
 import { iga, eulreul } from './korean';
 
+// 실패는 읽을 시간이 더 필요하다 — 성공 3초(layout 의 Toaster) · 실패 5초
+const FAIL = { duration: 5000 };
+
 export const notify = {
   // ── 성공 ──────────────────────────────────────────
   added: (label = '항목') => toast.success(`${label}${iga(label)} 추가됐습니다.`),
@@ -27,20 +30,20 @@ export const notify = {
       ? toast.success(`${count}건이 추가됐습니다.`)
       : toast.warning('추가할 줄이 없습니다. 양식에 내역을 채워서 올려 주세요.'),
   excelPartial: (imported: number, failed: number, detail = '') =>
-    toast.warning(`${imported}건 추가 · ${failed}건 실패${detail}`),
+    toast.warning(`${imported}건 추가 · ${failed}건 실패${detail}`, FAIL),
 
   // ── 실패 ──────────────────────────────────────────
-  saveFailed: () => toast.error('저장에 실패했습니다.'),
-  deleteFailed: () => toast.error('삭제에 실패했습니다.'),
-  updateFailed: () => toast.error('수정에 실패했습니다.'),
-  loadFailed: () => toast.error('불러오지 못했습니다.'),
+  saveFailed: () => toast.error('저장에 실패했습니다.', FAIL),
+  deleteFailed: () => toast.error('삭제에 실패했습니다.', FAIL),
+  updateFailed: () => toast.error('수정에 실패했습니다.', FAIL),
+  loadFailed: () => toast.error('불러오지 못했습니다.', FAIL),
 
   // ── 안내 ──────────────────────────────────────────
   comingSoon: () => toast('준비 중인 기능입니다.'),
 
   // ── passthrough (특수 문구) ───────────────────────
   success: (msg: string) => toast.success(msg),
-  error: (msg: string) => toast.error(msg),
+  error: (msg: string) => toast.error(msg, FAIL),
 };
 
 // 텍스트를 클립보드에 복사하고 성공 토스트를 띄운다 (실패는 조용히 무시).

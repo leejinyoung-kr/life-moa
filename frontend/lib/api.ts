@@ -126,11 +126,20 @@ export async function ensureSession(): Promise<boolean> {
   return tryRefresh();
 }
 
+// 서버에 닿지 못하면 브라우저의 영어 문구(Failed to fetch) 대신 한글 이유를 던지는 fetch
+async function request(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new Error('서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.');
+  }
+}
+
 // 인증 헤더를 붙여 요청하고 JSON 을 반환. 401 이면 refresh 후 1회(같은 계정일 때만), 423 이면 잠금 해제 후 1회 재시도. 실패 시 메시지로 throw
 export async function apiFetch<T>(path: string, options: RequestInit = {}, retried: Retried = {}): Promise<T> {
   const token = getToken();
   const vault = getVaultToken();
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await request(`${API_BASE}${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -173,7 +182,7 @@ export async function apiUpload<T>(path: string, file: File, field = 'file', ret
   const token = getToken();
   const form = new FormData();
   form.append(field, file);
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await request(`${API_BASE}${path}`, {
     method: 'POST',
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: form,
@@ -242,7 +251,7 @@ export function apiUploadProgress<T>(
       })();
       reject(new Error(message ?? `요청 실패 (${xhr.status})`));
     };
-    xhr.onerror = () => reject(new Error('네트워크 오류가 발생했습니다.'));
+    xhr.onerror = () => reject(new Error('서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.'));
     xhr.send(form);
   });
 }
@@ -275,7 +284,7 @@ export async function apiDownload(
 ): Promise<void> {
   const token = getToken();
   const vault = getVaultToken();
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await request(`${API_BASE}${path}`, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(vault ? { 'x-vault-token': vault } : {}),
@@ -324,7 +333,7 @@ export async function apiLogout(): Promise<void> {
 
 // 로그인 전 요청 — 토큰 없이, 서버가 주는 refresh 쿠키를 받게 credentials 포함. 오류 응답이면 서버 message(없으면 fallback)로 던지고, 본문이 없으면 null
 export async function loginPost<T>(path: string, body: unknown, fallback: string): Promise<T | null> {
-  const res = await fetch(`${LOGIN_API_BASE}${path}`, {
+  const res = await request(`${LOGIN_API_BASE}${path}`, {
     method: 'POST',
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     credentials: 'include',

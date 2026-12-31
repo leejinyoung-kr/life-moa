@@ -7,6 +7,17 @@ import type { ReactNode } from 'react';
 import { AlertCircle } from 'lucide-react';
 import Button from './Button';
 
+// 칸 아래 오류 문구 — 이름표 없는 칸(표 줄 · 한 줄 추가 폼)도 같은 모양으로. 그때 칸에는 aria-invalid 를 단다
+export function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <span className="text-[0.75rem] text-danger flex items-center gap-1.5 leading-[1.4] mt-1">
+      <AlertCircle size={13} className="shrink-0" aria-hidden />
+      {message}
+    </span>
+  );
+}
+
 // 라벨 + 입력요소 (label 로 감싸 접근성 이름 연결). error 가 있으면 안의 .input 이 빨간 테두리가 된다
 export function Field({
   label,
@@ -26,12 +37,7 @@ export function Field({
         {required && <span className="text-danger">*</span>}
       </span>
       {children}
-      {error && (
-        <span className="text-[0.75rem] text-danger flex items-center gap-1.5 leading-[1.4]">
-          <AlertCircle size={13} className="shrink-0" aria-hidden />
-          {error}
-        </span>
-      )}
+      <FieldError message={error} />
     </label>
   );
 }

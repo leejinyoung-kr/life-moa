@@ -23,8 +23,3 @@ export const isText = (mime: string, name: string) =>
   mime.startsWith('text/') ||
   /^application\/(json|xml|x-yaml|yaml)$/.test(mime) ||
   /\.(txt|md|csv|tsv|log|json|ya?ml|xml|ini|conf)$/i.test(name);
-
-// 올린 날 표시
-export function fmtFileDate(iso: string) {
-  return new Date(iso).toLocaleDateString('ko-KR');
-}

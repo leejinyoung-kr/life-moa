@@ -27,6 +27,9 @@ import { IconBan, IconDrag, IconEdit, IconPlay, IconPlus, IconRefresh, IconTrash
 import { createCategory, deleteCategory, getCodeItems, seedCategories, updateCategory } from '@/api/category';
 import { useApiQuery } from '@/queries/query';
 import { PageLoading } from '@/components/QueryState';
+import QueryError from '@/components/QueryError';
+import { FieldError } from '@/components/ui/Field';
+import { useFormErrors } from '@/lib/useFormErrors';
 import type { CategoryDomain, CodeItem } from '@/api/category';
 
 // 자산 유형(asset)은 순자산 계산에 고정돼 어느 화면도 읽지 않아 탭에서 뺐다 — DB 행 · enum 은 남아 있다 (2026-10-20)
@@ -49,6 +52,7 @@ interface SortableRowProps {
   level: 'flat' | 'parent' | 'child';
   editingId: number | null;
   editLabel: string;
+  editError?: string;
   onEditLabelChange: (v: string) => void;
   onEdit: (item: CodeItem) => void;
   onEditSave: () => void;
@@ -63,6 +67,7 @@ function SortableRow({
   level,
   editingId,
   editLabel,
+  editError,
   onEditLabelChange,
   onEdit,
   onEditSave,
@@ -91,18 +96,19 @@ function SortableRow({
 
       {editingId === item.id ? (
         <div className="flex items-center gap-2 flex-1 min-w-0 py-1.5">
-          <input
-            type="text"
-            className="input flex-1 min-w-0"
-            aria-label={`${item.code} 표시명`}
-            value={editLabel}
-            onChange={(e) => onEditLabelChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') onEditSave();
-              if (e.key === 'Escape') onEditCancel();
-            }}
-            autoFocus
-          />
+          <div className="flex-1 min-w-0">
+            <input
+              type="text"
+              className="input"
+              aria-label={`${item.code} 표시명`}
+              aria-invalid={!!editError || undefined}
+              value={editLabel}
+              onChange={(e) => onEditLabelChange(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && onEditSave()}
+              autoFocus
+            />
+            <FieldError message={editError} />
+          </div>
           <Button variant="ghost" size="sm" onClick={onEditSave}>
             저장
           </Button>
@@ -159,6 +165,8 @@ export default function CodesPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editLabel, setEditLabel] = useState('');
   const [saving, setSaving] = useState(false);
+  // code · label 은 추가 칸, edit 는 줄 안 표시명 수정 칸
+  const { errors, setErrors, clearError, reset } = useFormErrors();
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const { confirm, confirmElement } = useConfirm();
@@ -249,10 +257,12 @@ export default function CodesPage() {
 
   // 항목 추가
   async function handleAdd() {
-    if (!newCode.trim() || !newLabel.trim()) {
-      notify.error('코드와 표시명을 모두 입력하세요.');
-      return;
-    }
+    if (saving) return;
+    const err: Record<string, string> = {};
+    if (!newCode.trim()) err.code = '코드를 입력하세요.';
+    if (!newLabel.trim()) err.label = '표시명을 입력하세요.';
+    setErrors(err);
+    if (Object.keys(err).length) return;
     setSaving(true);
     try {
       // 가계부 도메인에서 대분류 선택 시 소분류로 등록(parentCode), "새 대분류"면 대분류로 등록
@@ -274,9 +284,21 @@ export default function CodesPage() {
     }
   }
 
+  // 줄 안에서 표시명 고치기 시작 — 다른 칸의 오류 표시는 지운다
+  function startEdit(item: CodeItem) {
+    reset();
+    setEditingId(item.id);
+    setEditLabel(item.label);
+  }
+
   // 라벨 수정 저장
   async function saveEdit(id: number) {
-    if (!editLabel.trim()) return;
+    if (!editLabel.trim()) {
+      setErrors({ edit: '표시명을 입력하세요.' });
+      return;
+    }
+    if (saving) return;
+    setSaving(true);
     try {
       await updateCategory(id, { label: editLabel.trim() });
       notify.success('수정됐습니다.');
@@ -284,7 +306,15 @@ export default function CodesPage() {
       load();
     } catch {
       notify.updateFailed();
+    } finally {
+      setSaving(false);
     }
+  }
+
+  // 표시명 칸을 고치면 빨간 표시를 지운다
+  function changeEditLabel(v: string) {
+    setEditLabel(v);
+    clearError('edit');
   }
 
   // 활성/비활성 토글
@@ -336,7 +366,10 @@ export default function CodesPage() {
           label="종류"
           className="max-md:flex-nowrap md:flex-wrap"
           value={domain}
-          onChange={setDomain}
+          onChange={(d) => {
+            setDomain(d);
+            reset();
+          }}
           items={DOMAINS.map((d) => ({ value: d.key, label: d.label }))}
         />
       </DragScroll>
@@ -360,7 +393,15 @@ export default function CodesPage() {
         <div>
           {loading && <PageLoading size="sm" />}
 
-          {!loading && items.length === 0 && <EmptyState message="항목이 없습니다. 추가하거나 기본값을 복원하세요." />}
+          {query.isError && (
+            <QueryError className="m-4.5" message="항목을 불러오지 못했습니다." onRetry={query.refetch} />
+          )}
+          {query.isSuccess && items.length === 0 && (
+            <EmptyState
+              message="항목이 없습니다. 아래에서 추가하거나 기본값을 복원하세요."
+              action={{ label: '기본값 복원', onClick: handleSeed }}
+            />
+          )}
 
           <div className="max-h-64.5 md:max-h-118.25 overflow-y-auto">
             {/* 가계부: 대분류 → 소분류 그룹(드래그 없음). 그 외 도메인: 드래그 정렬 평면 목록 */}
@@ -376,11 +417,9 @@ export default function CodesPage() {
                           level="parent"
                           editingId={editingId}
                           editLabel={editLabel}
-                          onEditLabelChange={setEditLabel}
-                          onEdit={(it) => {
-                            setEditingId(it.id);
-                            setEditLabel(it.label);
-                          }}
+                          editError={errors.edit}
+                          onEditLabelChange={changeEditLabel}
+                          onEdit={startEdit}
                           onEditSave={() => saveEdit(p.id)}
                           onEditCancel={() => setEditingId(null)}
                           onToggle={toggleActive}
@@ -398,11 +437,9 @@ export default function CodesPage() {
                               level="child"
                               editingId={editingId}
                               editLabel={editLabel}
-                              onEditLabelChange={setEditLabel}
-                              onEdit={(it) => {
-                                setEditingId(it.id);
-                                setEditLabel(it.label);
-                              }}
+                              editError={errors.edit}
+                              onEditLabelChange={changeEditLabel}
+                              onEdit={startEdit}
                               onEditSave={() => saveEdit(c.id)}
                               onEditCancel={() => setEditingId(null)}
                               onToggle={toggleActive}
@@ -425,11 +462,9 @@ export default function CodesPage() {
                       level="flat"
                       editingId={editingId}
                       editLabel={editLabel}
-                      onEditLabelChange={setEditLabel}
-                      onEdit={(it) => {
-                        setEditingId(it.id);
-                        setEditLabel(it.label);
-                      }}
+                      editError={errors.edit}
+                      onEditLabelChange={changeEditLabel}
+                      onEdit={startEdit}
                       onEditSave={() => saveEdit(item.id)}
                       onEditCancel={() => setEditingId(null)}
                       onToggle={toggleActive}
@@ -443,7 +478,7 @@ export default function CodesPage() {
         </div>
 
         {/* 추가 폼 — 모바일은 세로 스택(입력란들 → 추가 버튼), 데스크탑은 한 줄 */}
-        <div className="flex flex-col gap-2 px-4.5 py-3 border-t border-border md:flex-row md:items-center">
+        <div className="flex flex-col gap-2 px-4.5 py-3 border-t border-border md:flex-row md:items-start">
           {hierDomain && (
             <select
               className="input max-md:w-full md:w-auto! md:min-w-30 shrink-0"
@@ -459,23 +494,37 @@ export default function CodesPage() {
               ))}
             </select>
           )}
-          <input
-            type="text"
-            className="input max-md:w-full md:flex-1"
-            placeholder="코드 (영문, 예: food)"
-            value={newCode}
-            onChange={(e) => setNewCode(e.target.value)}
-            aria-label="코드"
-          />
-          <input
-            type="text"
-            className="input max-md:w-full md:flex-[1.5]"
-            placeholder="표시명 (예: 식비)"
-            value={newLabel}
-            onChange={(e) => setNewLabel(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
-            aria-label="표시명"
-          />
+          <div className="md:flex-1 min-w-0">
+            <input
+              type="text"
+              className="input"
+              placeholder="코드 (영문, 예: food)"
+              value={newCode}
+              onChange={(e) => {
+                setNewCode(e.target.value);
+                clearError('code');
+              }}
+              aria-label="코드"
+              aria-invalid={!!errors.code || undefined}
+            />
+            <FieldError message={errors.code} />
+          </div>
+          <div className="md:flex-[1.5] min-w-0">
+            <input
+              type="text"
+              className="input"
+              placeholder="표시명 (예: 식비)"
+              value={newLabel}
+              onChange={(e) => {
+                setNewLabel(e.target.value);
+                clearError('label');
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
+              aria-label="표시명"
+              aria-invalid={!!errors.label || undefined}
+            />
+            <FieldError message={errors.label} />
+          </div>
           <Button className="max-md:w-full" onClick={handleAdd} disabled={saving}>
             <IconPlus />
             추가

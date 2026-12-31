@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pwStrength, fmtCredDate } from '../../lib/credential';
+import { pwStrength } from '../../lib/credential';
 
 describe('pwStrength', () => {
   it('빈 값 → 0% danger', () => {
@@ -26,11 +26,5 @@ describe('pwStrength', () => {
     const r = pwStrength('Abcdefgh1234!');
     expect(r.tone).toBe('green');
     expect(r.pct).toBe(100);
-  });
-});
-
-describe('fmtCredDate', () => {
-  it('ISO → YYYY.MM.DD', () => {
-    expect(fmtCredDate('2026-06-05T12:00:00.000Z')).toBe('2026.06.05');
   });
 });

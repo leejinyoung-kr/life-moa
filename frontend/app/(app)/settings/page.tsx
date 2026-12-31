@@ -319,7 +319,7 @@ export default function SettingsPage() {
               stack
               labelClass="danger"
               label="계정 삭제"
-              desc="계정을 삭제하면 모든 데이터와 파일이 지워지고 되돌릴 수 없습니다."
+              desc="계정을 삭제하면 모든 데이터와 파일이 삭제되고 되돌릴 수 없습니다."
             >
               <Button variant="danger" onClick={handleDeleteAccount}>
                 계정 삭제

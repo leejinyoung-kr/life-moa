@@ -5,7 +5,8 @@ import { notify, copyToClipboard } from '@/lib/toast';
 import { getBackupCodes, getTotp, revealCredential, saveBackupCodes } from '@/api/credential';
 import { getVaultToken } from '@/lib/vault';
 import { useLastValue } from '@/lib/useLastValue';
-import { fmtCredDate } from '@/lib/credential';
+import { isoDate } from '@/lib/date';
+import { useFormErrors } from '@/lib/useFormErrors';
 import Modal from '@/components/Modal';
 import Button from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
@@ -65,6 +66,7 @@ export default function DetailModal({
   const shown = useLastValue(cred);
   // 열어 둔 사이 보관함이 다시 잠겼는지 — 잠기면 평문(비밀번호 · TOTP · 백업코드)을 지우고 더 받지 않는다
   const [relocked, setRelocked] = useState(false);
+  const { errors, setErrors, clearError, reset } = useFormErrors();
 
   // 모달이 바뀌면 원문을 새로 받아오고 비밀번호는 다시 가린다
   useEffect(() => {
@@ -165,6 +167,12 @@ export default function DetailModal({
     });
   }
 
+  // 백업코드 입력 칸 열기
+  function startBackupDraft() {
+    reset();
+    setBackupDraft('');
+  }
+
   // 백업코드 저장(기존 덮어씀) — 대상 사이트가 준 복구 코드를 한 줄에 하나씩 붙여 넣은 것
   async function handleSaveBackup() {
     if (!cred || backupBusy || backupDraft === null) return;
@@ -173,7 +181,7 @@ export default function DetailModal({
       .map((c) => c.trim())
       .filter(Boolean);
     if (!codes.length) {
-      notify.error('백업코드를 한 줄에 하나씩 넣어 주세요.');
+      setErrors({ backup: '백업코드를 한 줄에 하나씩 입력하세요.' });
       return;
     }
     setBackupBusy(true);
@@ -228,7 +236,7 @@ export default function DetailModal({
           {shown.url ?? '—'} · {shown.category}
         </div>
       </div>
-      <IconButton label="닫기" variant="bordered" size="lg" onClick={onClose}>
+      <IconButton label="닫기" variant="bordered" size="lg" onClick={onClose} disabled={backupBusy}>
         <IconClose width={16} height={16} />
       </IconButton>
     </div>
@@ -236,6 +244,9 @@ export default function DetailModal({
 
   return (
     <Modal
+      // 백업코드를 적는 동안은 입력 창 — Esc 로 닫혀 적은 코드가 사라지지 않게
+      form={backupDraft !== null}
+      closeDisabled={backupBusy}
       open={!!cred}
       onClose={onClose}
       title={shown.name}
@@ -243,13 +254,13 @@ export default function DetailModal({
       size="sm"
       footer={
         <>
-          <Button variant="danger" className="mr-auto" onClick={onDelete}>
+          <Button variant="danger" className="mr-auto" onClick={onDelete} disabled={backupBusy}>
             삭제
           </Button>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={backupBusy}>
             닫기
           </Button>
-          <Button variant="ghost" onClick={onEdit}>
+          <Button variant="ghost" onClick={onEdit} disabled={backupBusy}>
             수정
           </Button>
         </>
@@ -317,12 +328,19 @@ export default function DetailModal({
             문자 · 보안 키 2FA 사이트도 복구 코드를 주므로 TOTP 저장 여부(has2fa)와 상관없이 보인다 */}
         {backupDraft !== null ? (
           <div className="py-3 border-b border-border-subtle">
-            <Field label="2FA 백업코드 — 사이트에서 받은 복구 코드를 한 줄에 하나씩 붙여 넣습니다">
+            <Field
+              label="2FA 백업코드 — 사이트에서 받은 복구 코드를 한 줄에 하나씩 붙여 넣습니다"
+              required
+              error={errors.backup}
+            >
               {/* 맞춤법 검사가 켜진 브라우저는 입력 글자를 외부 검사 서비스로 보낼 수 있어 끈다 */}
               <textarea
                 className="input input-mono min-h-32"
                 value={backupDraft}
-                onChange={(e) => setBackupDraft(e.target.value)}
+                onChange={(e) => {
+                  setBackupDraft(e.target.value);
+                  clearError('backup');
+                }}
                 placeholder={'1234 5678\n2345 6789'}
                 spellCheck={false}
                 autoComplete="off"
@@ -364,14 +382,8 @@ export default function DetailModal({
               >
                 전체 복사
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="flex-1"
-                onClick={() => setBackupDraft('')}
-                disabled={backupBusy}
-              >
-                바꾸기
+              <Button variant="ghost" size="sm" className="flex-1" onClick={startBackupDraft} disabled={backupBusy}>
+                수정
               </Button>
             </div>
           </div>
@@ -385,7 +397,7 @@ export default function DetailModal({
                 보기
               </Button>
             ) : (
-              <Button variant="ghost" size="sm" onClick={() => setBackupDraft('')} disabled={backupBusy}>
+              <Button variant="ghost" size="sm" onClick={startBackupDraft} disabled={backupBusy}>
                 입력
               </Button>
             )}
@@ -405,7 +417,7 @@ export default function DetailModal({
         </div>
 
         <div className="flex items-center gap-1.5 text-[0.72rem] text-muted [&_svg]:w-3 [&_svg]:h-3">
-          <IconClock />이 창을 열면 열람이 기록됩니다 · 수정일 {fmtCredDate(shown.updatedAt)}
+          <IconClock />이 창을 열면 열람이 기록됩니다 · 수정일 {isoDate(shown.updatedAt)}
         </div>
       </div>
     </Modal>

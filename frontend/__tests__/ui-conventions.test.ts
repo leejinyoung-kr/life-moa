@@ -105,6 +105,34 @@ describe('공통 UI 규칙', () => {
     expect(offenders(/#dc2626|#F04438|#d32f1e/i)).toEqual([]);
   });
 
+  // 입력 창은 닫을 때 묻지 않아 Esc 로 닫히면 쓰던 내용이 사라진다 — 저장 버튼(ModalFooter)이 있으면 form 을 단다
+  it('저장하는 창은 form 이고, 저장 중에는 닫히지 않는다', () => {
+    const bad: string[] = [];
+    for (const f of FILES) {
+      for (const t of openTags(f.text, 'Modal')) {
+        if (!/<ModalFooter/.test(t.tag)) continue;
+        if (!/\sform\s/.test(t.tag) || !/closeDisabled=/.test(t.tag)) bad.push(`${f.rel}:${t.line}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('화면 날짜는 lib/date 로 만든다', () => {
+    expect(
+      offenders(/replaceAll\('-', '\.'\)|toLocaleDateString|toLocaleTimeString|getMonth\(\) \+ 1\)\.padStart/),
+    ).toEqual([]);
+  });
+
+  it('목록이 비었을 때는 ListEmpty 로 — 받는 중 · 실패를 「없습니다」 로 보이지 않는다', () => {
+    expect(offenders(/<TableEmptyRow (?!colSpan=\{\d+\} empty=)/)).toEqual([]);
+  });
+
+  // 검색어를 비우는 「지우기」 는 데이터 삭제가 아니다
+  it('버튼 낱말은 추가 · 수정 · 삭제', () => {
+    expect(offenders(/^\s*(더하기|고치기|바꾸기|등록)\s*$|label: '(지우기|더하기|고치기|바꾸기|등록)'/)).toEqual([]);
+    expect(offenders(/^\s*지우기\s*$/, ['app/(app)/files/page.tsx', 'components/GlobalSearch.tsx'])).toEqual([]);
+  });
+
   // Modal 은 닫혀도 남아서 흐려지므로, 닫을 때 창이 쓰던 값을 비우면 그동안 다른 제목 · 빈 내용이 보인다
   it('모달은 닫을 때 open 만 끄고, 상세 창은 마지막 값으로 그린다', () => {
     // set…({ open: false, … }) 대신 set…((s) => ({ ...s, open: false }))

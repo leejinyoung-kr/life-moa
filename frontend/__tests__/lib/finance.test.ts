@@ -2,7 +2,6 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   won,
   signedWon,
-  dotDate,
   daysUntil,
   currentMonth,
   shiftMonth,
@@ -77,10 +76,6 @@ describe('signedWon', () => {
   it('수입은 +', () => expect(signedWon('income', 1000)).toBe('+₩1,000'));
   it('지출은 -', () => expect(signedWon('expense', 1000)).toBe('-₩1,000'));
   it('자산이동도 -', () => expect(signedWon('transfer', 1000)).toBe('-₩1,000'));
-});
-
-describe('dotDate', () => {
-  it('YYYY-MM-DD → YYYY.MM.DD', () => expect(dotDate('2026-06-05')).toBe('2026.06.05'));
 });
 
 describe('daysUntil', () => {

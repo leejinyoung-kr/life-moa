@@ -129,11 +129,6 @@ export function signedWon(type: TransactionType, n: number): string {
   return `${sign}${won(Math.abs(n))}`;
 }
 
-// YYYY-MM-DD → YYYY.MM.DD
-export function dotDate(d: string): string {
-  return d.replaceAll('-', '.');
-}
-
 // 만기 예상금액 — 예금: 단리, 적금: 현재 잔액 + 남은 회차 월납입 단리 합산. 청약·기타·만기일 없음은 null
 export function calcMaturityAmount(saving: Saving): number | null {
   if (!saving.maturityDate) return null;

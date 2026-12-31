@@ -61,27 +61,33 @@ export default function SecurityPage() {
     <AppShell activePath="/security">
       <PageHeader title="보안" description="로그인 기기와 보관함 잠금을 관리하고 최근 열람 기록을 확인합니다." />
 
-      <ErrorBanner message={error} />
+      <ErrorBanner
+        message={error}
+        onRetry={() => {
+          sessionsQuery.refetch();
+          logsQuery.refetch();
+        }}
+      />
 
       <StatStrip>
         <StatCard
           icon={<IconMonitor />}
           tone="amber"
           label="로그인 기기"
-          value={sessionsQuery.data ? `${sessions.length}대` : '-'}
+          value={sessionsQuery.data ? `${sessions.length}대` : '—'}
         />
         <StatCard
           icon={vault?.enabled ? <IconLock /> : <IconUnlock />}
           tone="amber"
           label="보관함 잠금"
-          value={vault ? (vault.enabled ? '사용 중' : '미설정') : '-'}
+          value={vault ? (vault.enabled ? '사용 중' : '미설정') : '—'}
           change="AES-256-GCM 암호화"
         />
         <StatCard
           icon={<IconEye />}
           tone="amber"
           label="최근 열람"
-          value={logsQuery.data ? `${logs.length}건` : '-'}
+          value={logsQuery.data ? `${logs.length}건` : '—'}
           change={logs[0] ? `마지막 ${relativeTime(logs[0].at)}` : undefined}
         />
       </StatStrip>
@@ -141,7 +147,7 @@ export default function SecurityPage() {
             <span className="text-[0.78rem] text-muted max-md:hidden">복호화할 때마다 한 줄씩 남습니다</span>
           </CardHeader>
           <div>
-            {logs.length === 0 && <EmptyState size="sm" message="열람 기록이 없습니다." />}
+            {logsQuery.isSuccess && logs.length === 0 && <EmptyState size="sm" message="열람 기록이 없습니다." />}
             {logs.map((l) => {
               const meta = ACCESS_ACTION_META[l.action];
               const ActionIcon = meta?.Icon ?? IconUnlock;

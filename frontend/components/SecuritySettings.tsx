@@ -17,8 +17,13 @@ import { SESSION_EXPIRY_OPTIONS, PW_AUTO_HIDE_OPTIONS } from '@/lib/settings';
 import { SettingGroup, SettingRow } from '@/components/SettingGroup';
 import { IconLock } from '@/components/icons';
 import Button from '@/components/ui/Button';
+import { FieldError } from '@/components/ui/Field';
+import { useFormErrors } from '@/lib/useFormErrors';
 import Badge from '@/components/ui/Badge';
 import type { VaultStatus } from '@/api/security';
+
+// 서버 규칙과 같다 (vault.dto.ts)
+const VAULT_PW_MIN = 8;
 
 // 자동잠금 시간 옵션 (분)
 const VAULT_TIMEOUT_OPTIONS = [
@@ -63,6 +68,7 @@ export default function SecuritySettings() {
   const [vaultPw, setVaultPw] = useState('');
   const [vaultTimeout, setVaultTimeout] = useState(5);
   const [vaultSaving, setVaultSaving] = useState(false);
+  const { errors, setErrors, clearError } = useFormErrors();
 
   // 마스터 잠금 상태 로드
   const loadVault = useCallback(async () => {
@@ -81,7 +87,11 @@ export default function SecuritySettings() {
 
   // 마스터 잠금 설정/변경
   async function handleSetupVault() {
-    if (!vaultPw || vaultSaving) return;
+    if (vaultSaving) return;
+    if (vaultPw.length < VAULT_PW_MIN) {
+      setErrors({ vaultPw: `${VAULT_PW_MIN}자 이상으로 입력하세요.` });
+      return;
+    }
     setVaultSaving(true);
     try {
       await setupVault(vaultPw, vaultTimeout);
@@ -98,7 +108,11 @@ export default function SecuritySettings() {
 
   // 마스터 잠금 해제(비활성화) — 현재 비번 확인
   async function handleDisableVault() {
-    if (!vaultPw || vaultSaving) return;
+    if (vaultSaving) return;
+    if (!vaultPw) {
+      setErrors({ vaultPw: '현재 마스터 비밀번호를 입력하세요.' });
+      return;
+    }
     setVaultSaving(true);
     try {
       await disableVault(vaultPw);
@@ -151,15 +165,22 @@ export default function SecuritySettings() {
             </div>
           )}
         </div>
-        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:shrink-0">
-          <input
-            type="password"
-            className="input sm:w-56"
-            placeholder={vault?.enabled ? '현재 마스터 비밀번호' : '새 마스터 비밀번호 (8자 이상)'}
-            value={vaultPw}
-            onChange={(e) => setVaultPw(e.target.value)}
-            aria-label="마스터 비밀번호"
-          />
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:shrink-0">
+          <div className="sm:w-56">
+            <input
+              type="password"
+              className="input"
+              placeholder={vault?.enabled ? '현재 마스터 비밀번호' : `새 마스터 비밀번호 (${VAULT_PW_MIN}자 이상)`}
+              value={vaultPw}
+              onChange={(e) => {
+                setVaultPw(e.target.value);
+                clearError('vaultPw');
+              }}
+              aria-label="마스터 비밀번호"
+              aria-invalid={!!errors.vaultPw || undefined}
+            />
+            <FieldError message={errors.vaultPw} />
+          </div>
           <div className="flex items-center gap-1.5">
             {!vault?.enabled && (
               <select
@@ -176,11 +197,11 @@ export default function SecuritySettings() {
               </select>
             )}
             {vault?.enabled ? (
-              <Button variant="danger" disabled={vaultSaving || !vaultPw} onClick={handleDisableVault}>
+              <Button variant="danger" disabled={vaultSaving} onClick={handleDisableVault}>
                 잠금 끄기
               </Button>
             ) : (
-              <Button disabled={vaultSaving || !vaultPw} onClick={handleSetupVault}>
+              <Button disabled={vaultSaving} onClick={handleSetupVault}>
                 <IconLock />
                 잠금 켜기
               </Button>

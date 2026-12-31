@@ -18,7 +18,8 @@ import Segmented from '@/components/ui/Segmented';
 import Pagination, { LimitSelect } from '@/components/Pagination';
 import ListToolbar from '@/components/ListToolbar';
 import ErrorBanner from '@/components/ErrorBanner';
-import EmptyState from '@/components/EmptyState';
+import ListEmpty from '@/components/ListEmpty';
+import { dateTime } from '@/lib/date';
 import SelectAllBar from '@/components/SelectAllBar';
 import { Card } from '@/components/ui/Card';
 import { useConfirm } from '@/components/ConfirmModal';
@@ -43,13 +44,6 @@ const ICON_TONE: Record<NotiTone, string> = {
   success: 'text-success',
   info: 'text-muted',
 };
-
-// ISO → 'YYYY.MM.DD HH:mm' (상세 창의 받은 시각)
-function formatReceived(iso: string): string {
-  const d = new Date(iso);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
 
 // 출처에 맞는 종류 아이콘
 function SourceIcon({ source, size }: { source: string; size: number }) {
@@ -157,7 +151,7 @@ export default function NotificationsPage() {
         }
       />
 
-      <ErrorBanner message={error} />
+      <ErrorBanner message={error} onRetry={itemsQuery.refetch} />
 
       {/* 거르기 알약 — 도구 줄은 다른 목록처럼 총 n건 ··· 선택삭제 · 개수 */}
       <Segmented
@@ -180,7 +174,16 @@ export default function NotificationsPage() {
       {/* 알림 목록 — 흰 카드 안 줄 목록, 클릭 시 상세 창 */}
       <Card clip className="flex flex-col mt-3">
         {paged.length > 0 && <SelectAllBar checked={allChecked} onToggle={toggleAll} count={selected.size} />}
-        {paged.length === 0 && <EmptyState size="lg" message="알림이 없습니다." />}
+        {paged.length === 0 && (
+          <ListEmpty
+            query={itemsQuery}
+            size="lg"
+            noun="알림"
+            message="알림이 없습니다."
+            filtered={tab !== 'all'}
+            onReset={() => handleChangeTab('all')}
+          />
+        )}
         {paged.map((n) => {
           return (
             <div
@@ -264,7 +267,7 @@ export default function NotificationsPage() {
           <p className="text-[0.875rem] leading-[1.65] text-primary break-keep">{shownDetail.desc}</p>
           <dl className="grid grid-cols-[64px_1fr] gap-x-3 gap-y-1.5 text-[0.78rem]">
             <dt className="text-muted">받은 시각</dt>
-            <dd className="text-primary">{formatReceived(shownDetail.occurredAt)}</dd>
+            <dd className="text-primary">{dateTime(shownDetail.occurredAt)}</dd>
             <dt className="text-muted">출처</dt>
             <dd className="text-primary">{shownDetail.source}</dd>
           </dl>

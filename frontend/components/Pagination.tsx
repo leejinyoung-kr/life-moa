@@ -9,7 +9,7 @@
 import { useEffect } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
-const LIMIT_OPTIONS = [10, 20, 30];
+const LIMIT_OPTIONS = [10, 30, 50];
 
 const PAG_BASE =
   'min-w-8 h-8 px-2 rounded-ui text-[0.8125rem] tabular-nums inline-flex items-center justify-center transition-colors';

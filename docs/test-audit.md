@@ -122,7 +122,7 @@
 | 캘린더 반복 · 음력 일정 펼치기 | `calendar/calendar.service.ts` | 없음 → 그 뒤 `calendar.service.spec.ts` (반복 회차 · 알림 대상) | 음력 변환 · 윤달 · 반복 종료일 경계 |
 | 휴지통 영구삭제 크론 | `maintenance/trash-cron.service.ts` | 없음 | 매일 데이터를 지운다 (구독 결제일 넘기기 크론은 2026-10-22 가계부 자동 등록을 넣으면서 `subscription-cron.service.spec.ts` 를 만들었다) |
 | 대시보드 현금흐름 예측 · 통합 D-day | `dashboard/dashboard.service.ts` | 없음 | 주기 환산(주 52/12 · 평일 261/12) |
-| frontend API 클라이언트 — 401 이면 refresh 한 번 · 동시 401 공유 | `frontend/lib/api.ts:59`~`:102` · `:144` | 없음 (vitest 는 `lib` 순수 함수만) → 그 뒤 `api-refresh.test.ts` (재시도) | 토큰 만료 때 무한 재시도 · 중복 refresh |
+| frontend API 클라이언트 — 401 이면 refresh 한 번 · 동시 401 공유 | `frontend/lib/api.ts:59`~`:102` · `:153` | 없음 (vitest 는 `lib` 순수 함수만) → 그 뒤 `api-refresh.test.ts` (재시도) | 토큰 만료 때 무한 재시도 · 중복 refresh |
 | DB 에 의존하는 규칙 전체 — UNIQUE(`running_key` · `idempotency_key` · `holiday(date,name)` · `net_worth_snapshot(user_id,month)`) | — | 통합 테스트 0개, P2002 는 mock | 이 규칙들은 코드가 아니라 DB 제약이 지킨다 |
 
 ## 4. 같이 본 CI 단계 결과 (로컬, 2026-10-18)

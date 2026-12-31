@@ -51,7 +51,8 @@ import {
   getSubscriptionSummary,
   updateSubscription,
 } from '@/api/subscription';
-import { won, usd, dotDate, daysUntil, localDate, activeWith } from '@/lib/finance';
+import { shortDate } from '@/lib/date';
+import { won, usd, daysUntil, localDate, activeWith } from '@/lib/finance';
 import { CYCLE_LABEL, STATUS_LABEL, SUB_CURRENCY_LABEL } from '@/lib/subscription';
 import type { Subscription, SubscriptionCycle, SubscriptionStatus } from '@/api/subscription';
 import type { Category } from '@/api/category';
@@ -166,6 +167,8 @@ function SubscriptionModal({
 
   return (
     <Modal
+      form
+      closeDisabled={saving}
       open={state.open}
       onClose={onClose}
       title={state.mode === 'edit' ? '구독 수정' : '구독 추가'}
@@ -398,6 +401,14 @@ export default function SubscriptionsPage() {
   const trialCount = allSubs.filter((s) => s.status === 'trial').length;
 
   const totalPages = Math.ceil(total / limit);
+  const empty = {
+    query: subsQuery,
+    noun: '구독',
+    message: '등록된 구독이 없습니다.',
+    filtered: !!search.trim(),
+    onReset: handleReset,
+    add: { label: '구독 추가', onClick: () => setModal({ open: true, mode: 'add' }) },
+  };
 
   return (
     <AppShell activePath="/subscriptions">
@@ -412,7 +423,14 @@ export default function SubscriptionsPage() {
         }
       />
 
-      <ErrorBanner message={error} />
+      <ErrorBanner
+        message={error}
+        onRetry={() => {
+          subsQuery.refetch();
+          summaryQuery.refetch();
+          allQuery.refetch();
+        }}
+      />
 
       {/* 상단 요약 통계 */}
       {summary && (
@@ -444,7 +462,7 @@ export default function SubscriptionsPage() {
             icon={<IconClock />}
             tone="green"
             value={
-              !summary.nextPayment ? '-' : summary.nextPayment.days === 0 ? '오늘' : `${summary.nextPayment.days}일`
+              !summary.nextPayment ? '—' : summary.nextPayment.days === 0 ? '오늘' : `${summary.nextPayment.days}일`
             }
             label="다음 결제까지"
             change={summary.nextPayment?.name ?? '예정 없음'}
@@ -459,7 +477,7 @@ export default function SubscriptionsPage() {
           <div className="flex-1 basis-60 text-[0.84rem]">
             <div className="font-semibold text-primary">무료 체험 종료 임박 — {trial.name}</div>
             <div className="text-muted">
-              {dotDate(trial.nextPaymentDate)} 부터 {CYCLE_LABEL[trial.cycle]} {won(trial.amount)} 자동 결제됩니다.
+              {shortDate(trial.nextPaymentDate)} 부터 {CYCLE_LABEL[trial.cycle]} {won(trial.amount)} 자동 결제됩니다.
               {(() => {
                 const dd = daysUntil(trial.nextPaymentDate);
                 return dd !== null && dd >= 0 ? ` 해지하려면 ${dd}일 남았습니다.` : '';
@@ -476,11 +494,9 @@ export default function SubscriptionsPage() {
       <section className="flex flex-col gap-2.5 mb-7">
         <div className="flex items-baseline justify-between gap-3">
           <CardTitle>{Number(today.slice(5, 7))}월 결제 순서</CardTitle>
-          <span className="text-[0.75rem] text-muted">
-            오늘 {Number(today.slice(5, 7))}.{Number(today.slice(8, 10))} 이후
-          </span>
+          <span className="text-[0.75rem] text-muted">오늘 {shortDate(today)} 이후</span>
         </div>
-        {payStrip.length === 0 ? (
+        {!allQuery.isSuccess ? null : payStrip.length === 0 ? (
           <EmptyState size="sm" message="이번 달 남은 결제가 없습니다." />
         ) : (
           <DragScroll className="flex bg-background border border-border rounded-panel shadow-card">
@@ -550,7 +566,7 @@ export default function SubscriptionsPage() {
               </tr>
             </thead>
             <tbody>
-              {subs.length === 0 && <TableEmptyRow colSpan={6} message="등록된 구독이 없습니다." />}
+              {subs.length === 0 && <TableEmptyRow colSpan={6} empty={empty} />}
               {subs.map((sub) => {
                 const dd = daysUntil(sub.nextPaymentDate);
                 return (
@@ -578,7 +594,7 @@ export default function SubscriptionsPage() {
                       <span className="text-[0.72rem] text-muted">/{CYCLE_LABEL[sub.cycle]}</span>
                     </td>
                     <td className="td-mono">
-                      {dotDate(sub.nextPaymentDate)}
+                      {shortDate(sub.nextPaymentDate)}
                       {dd !== null && dd >= 0 && (
                         <span className={`text-[0.75rem] ml-1 ${dd <= SOON_DAYS ? 'text-warning' : 'text-muted'}`}>
                           D-{dd}
@@ -617,7 +633,7 @@ export default function SubscriptionsPage() {
         </div>
       </Card>
       {/* 휴대폰: 카드 */}
-      <MobileCardList empty={subs.length === 0 && '등록된 구독이 없습니다.'}>
+      <MobileCardList empty={subs.length === 0 && empty}>
         {subs.map((sub) => {
           const dd = daysUntil(sub.nextPaymentDate);
           return (
@@ -639,7 +655,7 @@ export default function SubscriptionsPage() {
                   label: '다음 결제',
                   value: (
                     <>
-                      {dotDate(sub.nextPaymentDate)}
+                      {shortDate(sub.nextPaymentDate)}
                       {dd !== null && dd >= 0 && (
                         <span className={`ml-1.5 ${dd <= SOON_DAYS ? 'text-warning' : 'text-muted'}`}>D-{dd}</span>
                       )}

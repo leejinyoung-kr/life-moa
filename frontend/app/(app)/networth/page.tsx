@@ -52,7 +52,13 @@ export default function NetworthPage() {
         description="현금·예적금·투자를 합산해 순자산을 추적합니다. 투자는 주식모아에서 하루 한 번 받습니다."
       />
 
-      <ErrorBanner message={error} />
+      <ErrorBanner
+        message={error}
+        onRetry={() => {
+          summaryQuery.refetch();
+          trendQuery.refetch();
+        }}
+      />
 
       <Card className="mb-7">
         {/* 총 순자산 + 지난달 대비 */}

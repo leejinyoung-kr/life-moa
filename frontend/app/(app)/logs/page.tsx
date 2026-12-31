@@ -10,7 +10,8 @@ import SearchInput from '@/components/ui/SearchInput';
 import Pagination, { LimitSelect } from '@/components/Pagination';
 import ListToolbar from '@/components/ListToolbar';
 import ErrorBanner from '@/components/ErrorBanner';
-import EmptyState from '@/components/EmptyState';
+import ListEmpty from '@/components/ListEmpty';
+import { dateTime } from '@/lib/date';
 import { IconCaret } from '@/components/icons';
 import { useApiQuery } from '@/queries/query';
 import { qk } from '@/queries/keys';
@@ -82,13 +83,6 @@ function monthsAgo(n: number): string {
 }
 function toDay(): string {
   return localDate();
-}
-
-function formatLogTime(iso: string): string {
-  const d = new Date(iso);
-  const ymd = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
-  const hms = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
-  return `${ymd} ${hms}`;
 }
 
 interface Applied {
@@ -255,7 +249,7 @@ export default function LogsPage() {
         </div>
       </FilterPanel>
 
-      <ErrorBanner message={logsQuery.error?.message ?? null} />
+      <ErrorBanner message={logsQuery.error?.message ?? null} onRetry={logsQuery.refetch} />
 
       <ListToolbar total={total}>
         <LimitSelect
@@ -268,10 +262,21 @@ export default function LogsPage() {
 
       {/* 로그 목록 — 흰 카드 안 줄 목록, 행을 누르면 상세(metadata)가 펼쳐진다 */}
       <Card clip className="flex flex-col mt-3">
-        {!logsQuery.isLoading && items.length === 0 && <EmptyState size="lg" message="해당하는 로그가 없습니다." />}
+        {items.length === 0 && (
+          <ListEmpty
+            query={logsQuery}
+            size="lg"
+            noun="로그"
+            message="로그가 없습니다."
+            filtered
+            onReset={() => {
+              setLevel('all');
+              handleReset();
+            }}
+          />
+        )}
         {items.map((log) => {
           const isOpen = expanded.has(log.id);
-          const full = formatLogTime(log.created_at);
           return (
             <div
               key={log.id}
@@ -292,7 +297,7 @@ export default function LogsPage() {
                   {log.message}
                 </span>
                 <span className="max-md:ml-auto shrink-0 text-[0.78rem] text-muted tabular-nums whitespace-nowrap">
-                  {full}
+                  {dateTime(log.created_at)}
                 </span>
                 <IconCaret
                   className={`w-3.75 h-3.75 text-muted transition-transform shrink-0 ${isOpen ? 'rotate-180' : ''}`}
@@ -303,7 +308,7 @@ export default function LogsPage() {
               {isOpen && (
                 <div className="grid grid-cols-[96px_1fr] gap-x-4 gap-y-1.5 mx-4 mb-3 px-4 py-3 rounded-ui border border-border-subtle bg-surface text-[0.78rem]">
                   <span className="text-muted">시각</span>
-                  <span className="text-primary">{full}</span>
+                  <span className="text-primary">{dateTime(log.created_at, { seconds: true })}</span>
                   {log.metadata &&
                     Object.entries(log.metadata).map(([k, v]) => (
                       <Fragment key={k}>

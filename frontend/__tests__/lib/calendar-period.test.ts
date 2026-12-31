@@ -41,9 +41,10 @@ describe('groupByDay', () => {
 });
 
 describe('periodLabel', () => {
-  it('같은 해면 월.일 ~ 월.일, 해가 바뀌면 연도까지, 기간이 없으면 null', () => {
-    expect(periodLabel(ev({ periodStart: '2027-01-02' }))).toBe('1/2 ~ 1/5');
-    expect(periodLabel(ev({ periodStart: '2026-12-30', date: '2027-01-02' }))).toBe('2026/12/30 ~ 2027/1/2');
+  it('올해면 월-일 ~ 월-일, 올해가 아닌 날은 연도까지, 기간이 없으면 null', () => {
+    const now = new Date(2027, 0, 1);
+    expect(periodLabel(ev({ periodStart: '2027-01-02' }), now)).toBe('01-02 ~ 01-05');
+    expect(periodLabel(ev({ periodStart: '2026-12-30', date: '2027-01-02' }), now)).toBe('2026-12-30 ~ 01-02');
     expect(periodLabel(ev({}))).toBeNull();
   });
 });

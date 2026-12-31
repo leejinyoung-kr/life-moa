@@ -5,8 +5,9 @@
  * window.confirm() 대체 — createPortal로 body에 렌더해 z-index 문제를 방지하며
  * 백드롭 fade-in + 박스 slide-up 애니메이션을 적용한다.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { focusables, restoreFocus, topDialog, trapTab } from '@/lib/dialog';
 import { IconAlertCircle, IconCheck } from './icons';
 import Button from './ui/Button';
 
@@ -50,13 +51,33 @@ export default function ConfirmModal({
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
-  // Esc 로 취소 — 다른 모달 위에 떠 있을 때 그 모달까지 닫히지 않게 먼저(capture) 받아 멈춘다
+  const boxRef = useRef<HTMLDivElement>(null);
+  // 그리는 중에 적어 둔다 — autoFocus 칸이 있으면 아래 효과보다 먼저 초점을 가져가 연 요소를 잃는다
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpener(document.activeElement as HTMLElement | null);
+  }
+
+  // 열리면 초점을 창 안으로 — 입력칸(autoFocus)이 없으면 취소 버튼에. 닫히면 연 요소로 돌아간다
+  useEffect(() => {
+    if (!open) return;
+    const box = boxRef.current;
+    if (!box?.contains(document.activeElement)) focusables(box)[0]?.focus();
+    return () => restoreFocus(opener, box);
+  }, [open, opener]);
+
+  // Esc 로 취소 · Tab 은 창 안에서만 — 다른 모달 위에 떠 있을 때 그 모달이 같이 받지 않게 먼저(capture) 받아 멈춘다
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || loading) return;
+      if (e.key !== 'Escape' && e.key !== 'Tab') return;
+      // 이 창 위에 잠금 해제 창이 겹치면 그 창만 받는다 — 같은 window 의 리스너끼리는 stopPropagation 이 막지 못한다
+      if (topDialog() !== boxRef.current) return;
       e.stopPropagation();
-      onCancel();
+      if (e.key === 'Tab') trapTab(e, boxRef.current);
+      else if (!loading) onCancel();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -76,6 +97,7 @@ export default function ConfirmModal({
       role="presentation"
     >
       <div
+        ref={boxRef}
         className="bg-background border border-border rounded-panel shadow-overlay w-full max-w-[380px] flex flex-col [animation:slideUp_0.25s_ease]"
         role="alertdialog"
         aria-modal="true"

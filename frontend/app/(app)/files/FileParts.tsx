@@ -17,7 +17,8 @@ import {
   IconDownload,
   IconChevronRight,
 } from '@/components/icons';
-import { fileExt, fmtFileDate, formatBytes, isImage, type ShownFile, type ShownFolder } from './shared';
+import { isoDate } from '@/lib/date';
+import { fileExt, formatBytes, isImage, type ShownFile, type ShownFolder } from './shared';
 import type { BreadcrumbItem } from '@/api/file';
 import { getFileUrl } from '@/api/file';
 
@@ -164,7 +165,7 @@ export function FileCard({
         <div className="flex-1 min-w-0 flex flex-col leading-[1.35]">
           <span className="text-[0.8125rem] text-primary truncate">{file.name}</span>
           <span className="text-[0.72rem] text-muted">
-            {formatBytes(file.size)} · {fmtFileDate(file.createdAt)}
+            {formatBytes(file.size)} · {isoDate(file.createdAt)}
           </span>
           {file.path && (
             <div onClick={(e) => e.stopPropagation()}>
@@ -212,7 +213,7 @@ function FileRow({
           <span className="truncate">{file.name}</span>
           <span className="text-[0.75rem] text-muted md:hidden">
             {ext && `${ext} · `}
-            {formatBytes(file.size)} · {fmtFileDate(file.createdAt)}
+            {formatBytes(file.size)} · {isoDate(file.createdAt)}
           </span>
           {file.path && (
             <div onClick={(e) => e.stopPropagation()}>
@@ -223,7 +224,7 @@ function FileRow({
       </td>
       <td className="text-[0.75rem] text-muted tracking-[0.06em] max-md:hidden">{ext}</td>
       <td className="td-right td-mono text-muted max-md:hidden">{formatBytes(file.size)}</td>
-      <td className="td-mono text-muted max-md:hidden">{fmtFileDate(file.createdAt)}</td>
+      <td className="td-mono text-muted max-md:hidden">{isoDate(file.createdAt)}</td>
       <td onClick={(e) => e.stopPropagation()}>
         {/* 표 줄은 자리가 넉넉해 받기 · 삭제를 바로 보인다 (격자 카드만 더보기로 접는다) */}
         <div className="flex justify-end">
@@ -297,7 +298,7 @@ export function FileList({
               </td>
               <td className="text-muted max-md:hidden">폴더</td>
               <td className="td-right td-mono text-muted max-md:hidden">파일 {f.fileCount}개</td>
-              <td className="td-mono text-muted max-md:hidden">{fmtFileDate(f.createdAt)}</td>
+              <td className="td-mono text-muted max-md:hidden">{isoDate(f.createdAt)}</td>
               <td onClick={(e) => e.stopPropagation()}>
                 <div className="flex justify-end">
                   <IconButton label="폴더 삭제" variant="danger" onClick={() => onDeleteFolder(f)}>

@@ -10,7 +10,8 @@ import IconButton from '@/components/ui/IconButton';
 import { IconClose, IconDownload, IconDoc, IconImage } from '@/components/icons';
 import { useApiQuery } from '@/queries/query';
 import { useLastValue } from '@/lib/useLastValue';
-import { fileExt, fmtFileDate, formatBytes, isImage, isPdf, isText } from './shared';
+import { isoDate } from '@/lib/date';
+import { fileExt, formatBytes, isImage, isPdf, isText } from './shared';
 import type { FileItem } from '@/api/file';
 
 // 미리보기를 기다리는 동안 보여 주는 자리
@@ -74,7 +75,7 @@ export default function ViewerModal({
         <span className="text-[1.25rem] font-bold leading-tight text-primary truncate">{file.name}</span>
         <span className="text-[0.78rem] text-muted">
           {ext && `${ext} · `}
-          {formatBytes(file.size)} · {fmtFileDate(file.createdAt)}
+          {formatBytes(file.size)} · {isoDate(file.createdAt)}
         </span>
       </div>
       <IconButton label="닫기" variant="bordered" size="lg" onClick={onClose}>

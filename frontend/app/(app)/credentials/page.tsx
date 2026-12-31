@@ -31,7 +31,7 @@ import {
   importCredentials,
 } from '@/api/credential';
 import { getSettings } from '@/api/settings';
-import { fmtCredDate } from '@/lib/credential';
+import { isoDate } from '@/lib/date';
 
 import MobileCard, { MobileCardList } from '@/components/MobileCard';
 import TableEmptyRow from '@/components/TableEmptyRow';
@@ -66,6 +66,15 @@ export default function CredentialsPage() {
   function handleSearch() {
     setQuery(pendingQuery);
     setCategory(pendingCategory);
+    setPage(1);
+  }
+
+  // 조회 조건 초기화
+  function handleReset() {
+    setPendingQuery('');
+    setPendingCategory('전체');
+    setQuery('');
+    setCategory('전체');
     setPage(1);
   }
 
@@ -153,6 +162,8 @@ export default function CredentialsPage() {
 
   // 평문 엑셀 내려받기 실행
   async function handleDownloadData() {
+    // 확인 낱말 칸에서 엔터를 연달아 눌러도 한 번만
+    if (exporting) return;
     setExporting(true);
     try {
       await exportCredentials();
@@ -180,6 +191,14 @@ export default function CredentialsPage() {
     }
   }
 
+  const empty = {
+    query: listQuery,
+    noun: '계정',
+    message: '저장된 계정이 없습니다.',
+    filtered: !!query.trim() || category !== '전체',
+    onReset: handleReset,
+    add: { label: '계정 추가', onClick: () => setEdit({ open: true, mode: 'add', editing: null }) },
+  };
   const openEdit = (c: Credential) => setEdit({ open: true, mode: 'edit', editing: c });
 
   return (
@@ -197,7 +216,7 @@ export default function CredentialsPage() {
 
       <VaultStrip />
 
-      <ErrorBanner message={error} className="mb-4" />
+      <ErrorBanner message={error} onRetry={listQuery.refetch} className="mb-4" />
 
       <FilterPanel className="mb-3">
         <div className="flex gap-2 items-center">
@@ -278,7 +297,7 @@ export default function CredentialsPage() {
             </tr>
           </thead>
           <tbody>
-            {paged.length === 0 && <TableEmptyRow colSpan={7} message="저장된 계정이 없습니다." />}
+            {paged.length === 0 && <TableEmptyRow colSpan={7} empty={empty} />}
             {paged.map((c) => (
               <tr key={c.id} className="cursor-pointer" onClick={() => setDetail(c)}>
                 <td onClick={(e) => e.stopPropagation()}>
@@ -304,7 +323,7 @@ export default function CredentialsPage() {
                 <td className="whitespace-nowrap">
                   <TwoFaMark on={c.has2fa} />
                 </td>
-                <td className="td-mono text-muted">{fmtCredDate(c.updatedAt)}</td>
+                <td className="td-mono text-muted">{isoDate(c.updatedAt)}</td>
                 <td onClick={(e) => e.stopPropagation()}>
                   {/* 가계부 줄처럼 복사 · 수정 · 삭제를 바로 보인다 */}
                   <div className="flex justify-end">
@@ -326,7 +345,7 @@ export default function CredentialsPage() {
       </div>
 
       <MobileCardList
-        empty={paged.length === 0 && '저장된 계정이 없습니다.'}
+        empty={paged.length === 0 && empty}
         selection={{ all: allChecked, count: selected.size, onToggleAll: toggleAll }}
       >
         {paged.map((c) => (
@@ -341,7 +360,7 @@ export default function CredentialsPage() {
             fields={[
               { label: '아이디', value: c.username },
               { label: '카테고리', value: c.category },
-              { label: '수정일', value: fmtCredDate(c.updatedAt) },
+              { label: '수정일', value: isoDate(c.updatedAt) },
             ]}
             actions={[
               { label: '열기', onClick: () => setDetail(c) },

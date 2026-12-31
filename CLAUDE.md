@@ -149,11 +149,12 @@ docker compose exec backend npx prisma migrate deploy
   | 페이지 제목 (h1 · 부제목 · 우측 버튼) | `components/PageHeader` — 페이지에서 h1 을 직접 쓰지 않는다. 추가 같은 버튼은 늘 제목 줄 오른쪽(휴대폰도) — 휴대폰에서 넘치면 글자를 줄이거나(`추가`) 덜 쓰는 버튼을 숨긴다 |
   | 버튼 / 아이콘 버튼 | `ui/Button` (`variant` · `size` · `loading`, 글줄 안 링크는 `variant="link" size="inline"`) / `ui/IconButton` (`label` 필수, `variant` · `size`) |
   | 검색 입력 | `ui/SearchInput` (`onEnter`) |
-  | 입력 그룹 · 오류 | `ui/Field` — `error` 가 있으면 안의 `.input` 이 자동으로 빨개진다. `is-invalid` 를 손으로 붙이지 않는다 (Field 밖은 `aria-invalid`) |
+  | 입력 그룹 · 오류 | `ui/Field` — `error` 가 있으면 안의 `.input` 이 자동으로 빨개진다. `is-invalid` 를 손으로 붙이지 않는다 (Field 밖은 `aria-invalid` + `FieldError`). 오류 상태는 `lib/useFormErrors` — `setErrors` 가 첫 오류 칸으로 옮긴다. 저장 버튼은 빈 칸이 있어도 누를 수 있게 두고 저장할 때 검사한다 |
   | 탭 | 밑줄 · 세로 `ui/Tabs`, 알약 · 묶음 `ui/Segmented` (`role="tablist"`, 창 안에서 칸을 꽉 채우려면 `fill`) |
   | 카드 / 배지 / 토글 | `ui/Card`(`clip` · `hover` · `onClick` · `tone` accent · danger) / `ui/Badge`(`tone` · `size`, 상태에만) / `ui/Toggle` |
-  | 모달 | `Modal`(`size` · `subtitle` · `headerAction` · `footer`, 휴대폰도 여백 두고 가운데) · `ConfirmModal`(확인 · 입력이 붙는 확인은 `children` · `layer`). `Modal` 은 닫혀도 남아 흐려지므로 닫을 때 `open` 만 끄고(`setX((s) => ({ ...s, open: false }))`), `open={!!x}` 로 여닫는 상세 창은 `useLastValue(x)` 로 그린다 |
-  | 빈 상태 · 로딩 · 오류 | `EmptyState`(`size`) · `QueryState` / `PageLoading`(`size`) · `ErrorBanner` · `QueryError`, 테이블 빈 행은 `TableEmptyRow` |
+  | 모달 | `Modal`(`size` · `subtitle` · `headerAction` · `footer`, 휴대폰도 여백 두고 가운데. 추가 · 수정 창은 `form closeDisabled={saving}` — Esc · 저장 중에 안 닫힘. `header` 를 직접 그리면 그 닫기 버튼도 막는다) · `ConfirmModal`(확인 · 입력이 붙는 확인은 `children` · `layer`). `Modal` 은 닫혀도 남아 흐려지므로 닫을 때 `open` 만 끄고(`setX((s) => ({ ...s, open: false }))`), `open={!!x}` 로 여닫는 상세 창은 `useLastValue(x)` 로 그린다 |
+  | 빈 상태 · 로딩 · 오류 | 목록은 `ListEmpty`(빈 이유 + 추가 · 조건 초기화 · 다시 시도 버튼) — 표는 `TableEmptyRow empty`, 카드는 `MobileCardList empty` 로 넘긴다. 그 밖은 `EmptyState`(`size` · `action`) · `QueryState` / `PageLoading`(`size`, 1초 넘으면 보임) · `ErrorBanner`(`onRetry`) · `QueryError`. 불러오는 중 · 실패에 「없습니다」 를 보이지 않는다 |
+  | 날짜 · 시각 | `lib/date` 의 `shortDate` · `shortDateDow`(YYYY-MM-DD) · `isoDate` · `dateTime`(ISO) — `11-28 19:51`, 올해가 아니면 연도까지 |
   | 조회 조건 박스 / 엑셀 버튼 줄 | `FilterPanel` / `ExcelToolbar` |
   | 목록 위 도구 줄 (총 n건 ··· 선택삭제 · n개) | `ListToolbar`(`total` · `unit`, 합계 · 안내는 `summary`, 엑셀 · 통화는 `tools` — 휴대폰은 둘째 줄로) |
   | 휴대폰 목록 (md 미만, 표 대신) | `MobileCardList`(흰 카드 하나에 선으로 나눈 칸 — 알림 목록과 같은 모양) 안에 `MobileCard`(`title` · `sub` · `aside` · `fields` 이름표 줄 · `actions` 같은 폭 버튼, 여러 줄이면 배열의 배열). 카드에 체크박스가 있으면 `MobileCardList selection` 으로 전체선택 줄 (알림처럼 흰 카드 머리에 둘 때는 `SelectAllBar` 직접) |

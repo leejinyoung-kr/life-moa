@@ -2,10 +2,12 @@
 
 /**
  * 공통 모달 (Tailwind).
- * 닫기 버튼 / Esc 로만 닫힌다. 오버레이 클릭은 의도치 않은 닫힘 방지를 위해 비활성화.
+ * 바깥을 눌러도 닫히지 않는다. 보기 창은 닫기 버튼 · Esc 로, 입력 창(form)은 닫기 · 취소 버튼으로만 닫힌다 —
+ * 닫을 때 묻지 않으므로 Esc 를 잘못 눌러 쓰던 내용이 사라지지 않게 한다.
  * 본문·푸터는 children/footer 로 주입.
  */
 import { useEffect, useRef, type ReactNode } from 'react';
+import { focusables, restoreFocus, topDialog, trapTab } from '@/lib/dialog';
 import { IconClose } from './icons';
 import IconButton from './ui/IconButton';
 
@@ -24,6 +26,8 @@ interface ModalProps {
   headerAction?: ReactNode;
   /** 박스 너비: sm 380px · md 520px(기본) · lg 720px — 휴대폰에서는 양옆 16px 여백을 두고 가운데 뜬다 */
   size?: 'sm' | 'md' | 'lg';
+  /** 입력 창(추가 · 수정) — Esc 로 닫히지 않는다 */
+  form?: boolean;
   /** true 면 닫기 버튼 · Esc 로 닫히지 않는다 — 저장 중에 닫고 다른 항목을 열면 끝난 저장이 새 창을 닫아 버린다 */
   closeDisabled?: boolean;
 }
@@ -40,26 +44,18 @@ export default function Modal({
   subtitle,
   headerAction,
   size = 'md',
+  form = false,
   closeDisabled = false,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   // onClose 는 부모에서 매 렌더마다 새로 생성되는 인라인 함수일 수 있어 ref 로 최신값만 참조
   // (deps 에 그대로 넣으면 입력창 타이핑마다 effect 가 재실행되어 포커스가 되돌아감)
   const onCloseRef = useRef(onClose);
-  const closeDisabledRef = useRef(closeDisabled);
+  const escBlockedRef = useRef(form || closeDisabled);
   useEffect(() => {
     onCloseRef.current = onClose;
-    closeDisabledRef.current = closeDisabled;
-  }, [onClose, closeDisabled]);
-
-  // 포커스 가능한 요소 목록 조회 (disabled·숨김 제외)
-  function focusables(dialog: HTMLDivElement | null) {
-    return Array.from(
-      dialog?.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      ) ?? [],
-    ).filter((el) => el.offsetParent !== null);
-  }
+    escBlockedRef.current = form || closeDisabled;
+  }, [onClose, form, closeDisabled]);
 
   // 열릴 때 1회만 첫 포커스 가능한 요소로 이동 + 닫힐 때 트리거 요소로 포커스 복귀
   useEffect(() => {
@@ -68,12 +64,7 @@ export default function Modal({
     const prevFocused = document.activeElement as HTMLElement | null;
     focusables(dialog)[0]?.focus();
 
-    return () => {
-      if (prevFocused?.isConnected) prevFocused.focus();
-      // 연 요소가 다시 그려졌거나 포커스를 못 받는 요소(목록 행 등)면 포커스가 닫힌(가려진) 창 안에 남는다 — 창 밖으로 뺀다
-      const active = document.activeElement as HTMLElement | null;
-      if (active && dialog?.contains(active)) active.blur();
-    };
+    return () => restoreFocus(prevFocused, dialog);
   }, [open]);
 
   // Esc 로 닫기 + Tab 포커스 트랩(모달 밖으로 포커스 이탈 방지)
@@ -82,27 +73,10 @@ export default function Modal({
     const dialog = dialogRef.current;
 
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        if (!closeDisabledRef.current) onCloseRef.current();
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      const items = focusables(dialog);
-      if (items.length === 0) {
-        e.preventDefault();
-        return;
-      }
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-      // Shift+Tab 이 첫 요소를 넘어가거나, Tab 이 마지막을 넘어가면 반대편으로 순환
-      if (e.shiftKey && (active === first || !dialog?.contains(active))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first.focus();
-      }
+      // 창이 겹쳐 있으면 맨 위 창만 받는다
+      if (topDialog() !== dialog) return;
+      if (e.key === 'Escape' && !escBlockedRef.current) onCloseRef.current();
+      if (e.key === 'Tab') trapTab(e, dialog);
     }
 
     document.addEventListener('keydown', onKey);

@@ -14,6 +14,7 @@ import { Field, ModalFooter } from '@/components/ui/Field';
 import { useConfirm } from '@/components/ConfirmModal';
 import { IconBank, IconWon, IconTrendUp, IconAlertTriangle, IconEdit, IconCopy, IconTrash } from '@/components/icons';
 import { notify } from '@/lib/toast';
+import { shortDate } from '@/lib/date';
 import { useFormErrors } from '@/lib/useFormErrors';
 import { createSaving, deleteSaving, deleteSavings, getSavings, getSavingSummary, updateSaving } from '@/api/saving';
 import { usePagination } from '@/lib/usePagination';
@@ -21,6 +22,7 @@ import { useRowSelection } from '@/lib/useRowSelection';
 import { useApiQuery, useInvalidate } from '@/queries/query';
 import { qk } from '@/queries/keys';
 import MobileCard, { MobileCardList } from '@/components/MobileCard';
+import ErrorBanner from '@/components/ErrorBanner';
 import TableEmptyRow from '@/components/TableEmptyRow';
 import FilterPanel from '@/components/FilterPanel';
 import {
@@ -29,7 +31,6 @@ import {
   enumLabel,
   activeWith,
   won,
-  dotDate,
   daysUntil,
   calcMaturityAmount,
 } from '@/lib/finance';
@@ -139,6 +140,8 @@ function SavingsModal({
 
   return (
     <Modal
+      form
+      closeDisabled={saving}
       open={state.open}
       onClose={onClose}
       title={state.mode === 'edit' ? '예적금 수정' : '예적금 추가'}
@@ -347,10 +350,25 @@ export default function SavingsTab({
     }
   }
 
+  const empty = {
+    query: rowsQuery,
+    noun: '예적금',
+    message: '등록된 예적금이 없습니다.',
+    filtered: !!applied.type || !!applied.name,
+    onReset: handleReset,
+    add: { label: '예적금 추가', onClick: () => setModal({ open: true, mode: 'add' }) },
+  };
   const openEdit = (c: Saving) => setModal({ open: true, mode: 'edit', editing: c });
 
   return (
     <>
+      <ErrorBanner
+        message={(rowsQuery.error ?? summaryQuery.error)?.message}
+        onRetry={() => {
+          rowsQuery.refetch();
+          summaryQuery.refetch();
+        }}
+      />
       {summary && (
         <StatStrip>
           <StatCard
@@ -464,7 +482,7 @@ export default function SavingsTab({
               </tr>
             </thead>
             <tbody>
-              {paged.length === 0 && <TableEmptyRow colSpan={8} message="예적금 내역이 없습니다." />}
+              {paged.length === 0 && <TableEmptyRow colSpan={8} empty={empty} />}
               {paged.map((c) => {
                 const dleft = daysUntil(c.maturityDate);
                 const near = dleft !== null && dleft >= 0 && dleft <= 30;
@@ -506,17 +524,17 @@ export default function SavingsTab({
                     </td>
                     <td className="td-mono td-right">{won(c.balance)}</td>
                     <td className="td-mono td-right text-muted max-xl:hidden">
-                      {c.monthlyAmount > 0 ? won(c.monthlyAmount) : '-'}
+                      {c.monthlyAmount > 0 ? won(c.monthlyAmount) : '—'}
                     </td>
-                    {/* 금리 칸은 비울 수 없는 컬럼이라 비우면 0 으로 저장된다 — 월 납입처럼 0 은 '-' */}
+                    {/* 금리 칸은 비울 수 없는 컬럼이라 비우면 0 으로 저장된다 — 월 납입처럼 0 은 '—' */}
                     <td className="td-mono td-right max-xl:hidden">
-                      {c.interestRate > 0 ? `${c.interestRate}%` : '-'}
+                      {c.interestRate > 0 ? `${c.interestRate}%` : '—'}
                     </td>
                     {/* 만기일과 예상액을 한 칸에 쌓지 않고 나눈다 — 임박 · 만기됨은 날짜 옆 배지로 */}
                     <td className="td-mono">
                       {c.maturityDate ? (
                         <span className="flex items-center gap-2 pl-6">
-                          <span className={warn ? 'text-warning' : 'text-secondary'}>{dotDate(c.maturityDate)}</span>
+                          <span className={warn ? 'text-warning' : 'text-secondary'}>{shortDate(c.maturityDate)}</span>
                           {near && (
                             <Badge size="sm" tone="warning">
                               D-{dleft}
@@ -529,11 +547,11 @@ export default function SavingsTab({
                           )}
                         </span>
                       ) : (
-                        <span className="pl-6 text-muted">-</span>
+                        <span className="pl-6 text-muted">—</span>
                       )}
                     </td>
                     <td className={`td-mono td-right ${warn ? 'text-warning' : ''}`}>
-                      {maturityAmt !== null ? won(maturityAmt) : <span className="text-muted">-</span>}
+                      {maturityAmt !== null ? won(maturityAmt) : <span className="text-muted">—</span>}
                     </td>
                     <td onClick={(ev) => ev.stopPropagation()}>
                       <div className="flex justify-end pl-4">
@@ -555,7 +573,7 @@ export default function SavingsTab({
           </table>
         </div>
         <MobileCardList
-          empty={paged.length === 0 && '예적금 내역이 없습니다.'}
+          empty={paged.length === 0 && empty}
           selection={{ all: allChecked, count: selected.size, onToggleAll: toggleAll }}
         >
           {paged.map((c) => {
@@ -587,11 +605,11 @@ export default function SavingsTab({
                       ) : null,
                   },
                   { label: '월 납입', value: c.monthlyAmount > 0 ? won(c.monthlyAmount) : null },
-                  { label: '가입일', value: dotDate(c.startDate) },
+                  { label: '가입일', value: shortDate(c.startDate) },
                   {
                     label: '만기일',
                     value: c.maturityDate
-                      ? `${dotDate(c.maturityDate)}${near ? ` · D-${dleft}` : matured ? ' · 만기됨' : ''}`
+                      ? `${shortDate(c.maturityDate)}${near ? ` · D-${dleft}` : matured ? ' · 만기됨' : ''}`
                       : null,
                     tone: near || matured ? 'warning' : undefined,
                   },

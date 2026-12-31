@@ -19,6 +19,7 @@ import {
   IconArrowDown,
   IconChevronRight,
 } from '@/components/icons';
+import { shortDate } from '@/lib/date';
 import { won, manwon, usd, currentMonth, daysUntil, WEEKDAY_LABEL } from '@/lib/finance';
 import type { TransactionType } from '@/api/transaction';
 import type { DashboardEvType, DeadlineKind } from '@/api/dashboard';
@@ -87,16 +88,14 @@ function ListRow({
   );
 }
 
-// 다가오는 날짜 한 줄 — 날짜(한 줄, 올해가 아니면 연도까지) · 표식 · 이름/종류 · 남은 일수
+// 다가오는 날짜 한 줄 — 날짜 · 표식 · 이름/종류 · 남은 일수
 function UpcomingRow({ it }: { it: UpcomingItem }) {
-  const d = new Date(`${it.date}T00:00:00`);
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  const weekday = WEEKDAY_LABEL[d.getDay()];
+  const weekday = WEEKDAY_LABEL[new Date(`${it.date}T00:00:00`).getDay()];
   return (
     <ListRow
       lead={
         <span className="w-28 shrink-0 text-[0.875rem] font-medium text-primary tabular-nums whitespace-nowrap">
-          {(sameYear ? it.date.slice(5) : it.date).replaceAll('-', '.')}
+          {shortDate(it.date)}
           <span className="ml-1 font-normal text-muted">({weekday})</span>
         </span>
       }
@@ -344,7 +343,8 @@ export default function DashboardPage() {
               </Button>
             </CardHeader>
             <div className={PANEL_SCROLL}>
-              {upcoming.length === 0 && (
+              {/* 불러오는 중 · 실패에는 「없습니다」 라고 하지 않는다 */}
+              {summaryQuery.isSuccess && deadlinesQuery.isSuccess && upcoming.length === 0 && (
                 <div className="px-[18px] py-4 text-muted text-[0.84rem]">다가오는 날짜가 없습니다.</div>
               )}
               {[

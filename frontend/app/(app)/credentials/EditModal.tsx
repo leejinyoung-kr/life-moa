@@ -58,20 +58,21 @@ export default function EditModal({
     setMemo(editing?.memo ?? '');
   }, [state.open, editing, reset]);
 
+  const chosenCategory = category || categories[0] || '';
+  // 코드 관리에서 비활성화 · 삭제된 카테고리를 가진 계정도 저장할 때 값이 바뀌지 않게 선택지에 남긴다
+  const categoryOptions =
+    chosenCategory && !categories.includes(chosenCategory) ? [chosenCategory, ...categories] : categories;
+
   // 필수 입력 검사
   function validate() {
     const err: Record<string, string> = {};
     if (!serviceName.trim()) err.serviceName = '서비스명을 입력하세요.';
+    if (!chosenCategory) err.category = '카테고리를 고르세요. 없으면 코드 관리에서 추가합니다.';
     if (!username.trim()) err.username = '아이디를 입력하세요.';
     if (!isEdit && !pw) err.pw = '비밀번호를 입력하세요.';
     setErrors(err);
     return !Object.keys(err).length;
   }
-
-  const chosenCategory = category || categories[0] || '';
-  // 코드 관리에서 비활성화 · 삭제된 카테고리를 가진 계정도 저장할 때 값이 바뀌지 않게 선택지에 남긴다
-  const categoryOptions =
-    chosenCategory && !categories.includes(chosenCategory) ? [chosenCategory, ...categories] : categories;
 
   async function handleSave() {
     if (!validate()) return;
@@ -103,6 +104,8 @@ export default function EditModal({
 
   return (
     <Modal
+      form
+      closeDisabled={saving}
       open={state.open}
       onClose={onClose}
       title={isEdit ? '계정 수정' : '계정 추가'}
@@ -130,12 +133,15 @@ export default function EditModal({
             onChange={(e) => setUrl(e.target.value)}
           />
         </Field>
-        <Field label="카테고리" required>
+        <Field label="카테고리" required error={errors.category}>
           <select
             className="input"
             aria-label="카테고리"
             value={chosenCategory}
-            onChange={(e) => setCategory(e.target.value)}
+            onChange={(e) => {
+              setCategory(e.target.value);
+              clearError('category');
+            }}
           >
             {categoryOptions.map((c) => (
               <option key={c}>{c}</option>
