@@ -113,6 +113,8 @@ pnpm --filter backend exec prisma generate     # Prisma 타입 재생성
 
 ### 운영 배포 (홈서버)
 
+**언제** (2026-12-31): 작업은 `develop` 에 모으고 2주에 한 번 `main` 에 올린다(정기 배포). 문서만 바뀐 것도 다음 정기 배포 때 같이 나간다. 접속 · 로그인 · 저장이 안 되거나, 데이터가 틀리거나 사라지거나, 정보가 새어 나갈 수 있는 오류만 `main` 에서 딴 `hotfix/*` 브랜치로 바로 배포하고 `develop` 에도 합친다. 배포마다 `v2026.12.31` 같은 태그와 GitHub Release 에 바뀐 점을 남긴다. 긴급 수정 · 되돌리기 절차는 [런북](docs/runbooks/redeploy-rollback-keys.md).
+
 `.github/workflows/deploy-home-server.yml`이 GitHub 러너에서 `ci.yml` 검사(lint · 타입 · build · test)를 통과시킨 뒤, 홈서버 러너에서 그 커밋으로
 `docker compose build`(이미지 안에서는 테스트하지 않는다 — infra ADR 0009) → `check-env`(환경변수·키 설정)
 → `prisma migrate deploy`(1회성 컨테이너) → `crypto-check`(암호문 전체 복호화 점검, 읽기만)

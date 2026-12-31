@@ -26,9 +26,21 @@ GitHub Actions → `Deploy Home Server` → **Run workflow**(브랜치 `main`). 
 
 - 다른 브랜치에서 실행하면 배포 잡이 돌지 않는다(`if: github.ref == 'refs/heads/main'`).
 
-### 2. 이전 커밋으로 되돌리기 — 보통은 revert 를 배포
+### 2. 이전 커밋으로 되돌리기 · 긴급 수정 — `main` 에서 딴 브랜치로 *(2주 정기 배포로 바꾼 뒤 아직 해 보지 않음)*
 
-1. develop 에서 문제 커밋을 `git revert` → main 에 합쳐 push. 검사 · 배포를 평소대로 거친다.
+`develop` 에는 다음 정기 배포를 기다리는 변경이 쌓여 있을 수 있다. 그것이 딸려 나가지 않게 `main` 에서 시작한다 (2026-12-31).
+
+1. 브랜치를 따서 문제 커밋을 `git revert` 하거나 고친다. 검사 · 배포는 평소대로 거친다. 어디로 돌아갈지는 GitHub Release 의 태그(`v2026.12.31` 모양)로 본다 — 2026-12-31 전 배포에는 태그가 없다.
+
+   ```bash
+   git switch -c hotfix/<이름> origin/main
+   # revert 또는 수정 → 커밋 → 검사
+   git push origin hotfix/<이름>:main
+   git switch develop
+   git merge origin/main          # 빠뜨리면 다음 정기 배포와 어긋난다
+   git push origin develop
+   ```
+
 2. **마이그레이션이 들어 있던 커밋이면 먼저 본다.** Prisma migrate 에는 되돌리기(down)가 없다([ADR 0004](../adr/0004-auto-migrate-on-deploy.md)). 코드만 되돌리면 옛 코드가 새 스키마로 돈다.
    - 컬럼 · 테이블을 **더하기만** 한 마이그레이션 — 보통 옛 코드가 그대로 돈다.
    - **지우거나 바꾼** 마이그레이션 — 되돌리는 마이그레이션을 새로 만들거나, 아래 6 의 DB 복원이 필요하다. 이 경우는 해 본 적이 없다.
