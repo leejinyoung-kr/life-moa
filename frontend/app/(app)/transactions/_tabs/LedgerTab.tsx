@@ -180,7 +180,7 @@ const CYCLE_ITEMS: SegmentedItem<RecurringCycle>[] = [
 // 표 한 줄의 관리 — 같은 지출을 다시 적는 복사를 메뉴에 숨기지 않고 바로 보인다
 function EntryActions({ onEdit, onCopy, onDelete }: { onEdit: () => void; onCopy: () => void; onDelete: () => void }) {
   return (
-    <div className="flex justify-end shrink-0">
+    <div className="flex justify-center shrink-0">
       <IconButton label="복사" onClick={onCopy}>
         <IconCopy />
       </IconButton>
@@ -2079,7 +2079,7 @@ export default function LedgerTab({
               <th className="th-left">카테고리</th>
               <th className="th-left">결제수단</th>
               <th className="td-right">금액 (원)</th>
-              <th className="td-right">관리</th>
+              <th className="td-center">관리</th>
             </tr>
           </thead>
           <tbody>

@@ -562,7 +562,7 @@ export default function SubscriptionsPage() {
                 <th className="td-right">금액</th>
                 <th className="th-left">다음 결제</th>
                 <th className="th-left max-xl:hidden">결제수단</th>
-                <th className="td-right">관리</th>
+                <th className="td-center">관리</th>
               </tr>
             </thead>
             <tbody>
@@ -603,7 +603,7 @@ export default function SubscriptionsPage() {
                     </td>
                     <td className="td-muted max-xl:hidden">{payLabel[sub.payMethod] ?? sub.payMethod}</td>
                     <td>
-                      <div className="flex justify-end gap-0.5">
+                      <div className="flex justify-center gap-0.5">
                         <IconButton
                           label="수정"
                           onClick={(e) => {

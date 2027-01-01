@@ -476,7 +476,7 @@ export default function SavingsTab({
                   <span className="pl-6">만기일</span>
                 </th>
                 <th className="td-right">만기 예상액</th>
-                <th className="td-right">관리</th>
+                <th className="td-center">관리</th>
               </tr>
             </thead>
             <tbody>
@@ -552,7 +552,7 @@ export default function SavingsTab({
                       {maturityAmt !== null ? won(maturityAmt) : <span className="text-muted">—</span>}
                     </td>
                     <td onClick={(ev) => ev.stopPropagation()}>
-                      <div className="flex justify-end pl-4">
+                      <div className="flex justify-center">
                         <IconButton label="복사" onClick={() => handleDuplicate(c)}>
                           <IconCopy />
                         </IconButton>

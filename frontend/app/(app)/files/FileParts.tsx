@@ -227,7 +227,7 @@ function FileRow({
       <td className="td-mono text-muted max-md:hidden">{isoDate(file.createdAt)}</td>
       <td onClick={(e) => e.stopPropagation()}>
         {/* 표 줄은 자리가 넉넉해 받기 · 삭제를 바로 보인다 (격자 카드만 더보기로 접는다) */}
-        <div className="flex justify-end">
+        <div className="flex justify-center">
           <IconButton label="다운로드" onClick={onDownload}>
             <IconDownload />
           </IconButton>
@@ -272,7 +272,7 @@ export function FileList({
             <th className="th-left max-md:hidden">종류</th>
             <th className="th-right max-md:hidden">크기</th>
             <th className="th-left max-md:hidden">올린 날</th>
-            <th className="th-right">관리</th>
+            <th className="td-center">관리</th>
           </tr>
         </thead>
         <tbody>
@@ -298,7 +298,13 @@ export function FileList({
               <td className="td-right td-mono text-muted max-md:hidden">파일 {f.fileCount}개</td>
               <td className="td-mono text-muted max-md:hidden">{isoDate(f.createdAt)}</td>
               <td onClick={(e) => e.stopPropagation()}>
-                <div className="flex justify-end">
+                <div className="flex justify-center">
+                  {/* 파일 줄과 섞이면 다운로드 자리를 비워 삭제가 위아래로 맞게 */}
+                  {files.length > 0 && (
+                    <IconButton label="다운로드" className="invisible" disabled>
+                      <IconDownload />
+                    </IconButton>
+                  )}
                   <IconButton label="폴더 삭제" variant="danger" onClick={() => onDeleteFolder(f)}>
                     <IconTrash />
                   </IconButton>

@@ -291,7 +291,7 @@ export default function CredentialsPage() {
               <th className="th-left">아이디</th>
               <th className="th-left">2FA</th>
               <th className="th-left">수정일</th>
-              <th className="th-right">관리</th>
+              <th className="td-center">관리</th>
             </tr>
           </thead>
           <tbody>
@@ -324,7 +324,7 @@ export default function CredentialsPage() {
                 <td className="td-mono text-muted">{isoDate(c.updatedAt)}</td>
                 <td onClick={(e) => e.stopPropagation()}>
                   {/* 가계부 줄처럼 복사 · 수정 · 삭제를 바로 보인다 */}
-                  <div className="flex justify-end">
+                  <div className="flex justify-center">
                     <IconButton label="아이디 복사" onClick={() => copyToClipboard(c.username)}>
                       <IconCopy />
                     </IconButton>
