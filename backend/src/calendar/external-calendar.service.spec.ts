@@ -223,6 +223,75 @@ describe('ExternalCalendarService', () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
+  // 2026-12-30 06:35 — 내놓는 앱이 배포로 다시 켜지는 중이라 연결이 거부돼 그 회차가 실패로 남았다
+  describe('연결 실패', () => {
+    const refused = () =>
+      new TypeError('fetch failed', {
+        cause: new Error('connect ECONNREFUSED'),
+      });
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('30초 뒤 다시 불러 성공하면 그대로 맞춘다', async () => {
+      fetchMock
+        .mockRejectedValueOnce(refused())
+        .mockResolvedValueOnce(
+          reply(200, { items: [{ id: 'a', date: '2027-01-05', title: 'x' }] }),
+        );
+      const result = svc()
+        .sync()
+        .catch((e: unknown) => e);
+      await jest.advanceTimersByTimeAsync(29_000);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1_000);
+      expect(await result).toMatchObject({ received: 1, created: 1 });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('시간 초과도, 응답 본문을 받다가 끊겨도 다시 부른다', async () => {
+      const broken = new Response(
+        new ReadableStream({
+          start: (c) => c.error(new TypeError('terminated')),
+        }),
+        { status: 200 },
+      );
+      fetchMock
+        .mockRejectedValueOnce(new DOMException('timeout', 'TimeoutError'))
+        .mockResolvedValueOnce(broken)
+        .mockResolvedValueOnce(reply(200, { items: [] }));
+      const result = svc()
+        .sync()
+        .catch((e: unknown) => e);
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(await result).toMatchObject({ received: 0 });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('두 번 더 불러도 안 되면 원래 오류를 던지고 아무것도 바꾸지 않는다', async () => {
+      rows = [row(1, 'a')];
+      fetchMock.mockImplementation(async () => {
+        throw refused();
+      });
+      const result = svc()
+        .sync()
+        .catch((e: unknown) => e);
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(await result).toMatchObject({ message: 'fetch failed' });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(transaction).not.toHaveBeenCalled();
+    });
+
+    it('응답이 온 실패(401)는 다시 부르지 않는다', async () => {
+      fetchMock.mockResolvedValue(reply(401, {}));
+      await expect(svc().sync()).rejects.toThrow('응답 401');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('넣을 사용자가 없으면 부르지도 않고 던진다', async () => {
     findUser.mockResolvedValue(null);
     await expect(svc().sync()).rejects.toThrow('사용자가 없음');
