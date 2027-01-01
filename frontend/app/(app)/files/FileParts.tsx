@@ -240,7 +240,7 @@ function FileRow({
   );
 }
 
-// 파일 목록(표) — 행을 누르면 보기 창, 관리 열은 더보기 하나, 크기는 오른쪽. 휴대폰은 이름 아래에 종류 · 크기 · 날짜
+// 파일 목록(표) — 행을 누르면 보기 창, 관리 열은 받기 · 삭제 버튼, 크기는 오른쪽. 휴대폰은 이름 아래에 종류 · 크기 · 날짜
 export function FileList({
   folders,
   files,
@@ -272,9 +272,7 @@ export function FileList({
             <th className="th-left max-md:hidden">종류</th>
             <th className="th-right max-md:hidden">크기</th>
             <th className="th-left max-md:hidden">올린 날</th>
-            <th className="th-right">
-              <span className="sr-only">관리</span>
-            </th>
+            <th className="th-right">관리</th>
           </tr>
         </thead>
         <tbody>

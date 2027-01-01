@@ -476,9 +476,7 @@ export default function SavingsTab({
                   <span className="pl-6">만기일</span>
                 </th>
                 <th className="td-right">만기 예상액</th>
-                <th className="td-right">
-                  <span className="sr-only">관리</span>
-                </th>
+                <th className="td-right">관리</th>
               </tr>
             </thead>
             <tbody>

@@ -717,7 +717,7 @@ export default function FilesPage() {
         title={clearPlan?.folderId === undefined ? '보관함 전체 비우기' : `"${clearPlan.folderName}" 폴더 비우기`}
         message={
           clearPlan
-            ? `폴더 ${clearPlan.folderCount}개 · 파일 ${clearPlan.fileCount}개(${formatBytes(clearPlan.totalBytes)})를 삭제합니다. 되돌릴 수 없습니다. 계속하려면 "${CLEAR_WORD}"를 입력하세요.`
+            ? `폴더 ${clearPlan.folderCount}개 · 파일 ${clearPlan.fileCount}개(${formatBytes(clearPlan.totalBytes)})를 삭제할까요? 되돌릴 수 없습니다. 계속하려면 "${CLEAR_WORD}"를 입력하세요.`
             : ''
         }
         confirmLabel="비우기"

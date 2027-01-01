@@ -562,7 +562,7 @@ export default function SubscriptionsPage() {
                 <th className="td-right">금액</th>
                 <th className="th-left">다음 결제</th>
                 <th className="th-left max-xl:hidden">결제수단</th>
-                <th aria-label="관리" />
+                <th className="td-right">관리</th>
               </tr>
             </thead>
             <tbody>

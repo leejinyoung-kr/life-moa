@@ -291,9 +291,7 @@ export default function CredentialsPage() {
               <th className="th-left">아이디</th>
               <th className="th-left">2FA</th>
               <th className="th-left">수정일</th>
-              <th className="th-right">
-                <span className="sr-only">관리</span>
-              </th>
+              <th className="th-right">관리</th>
             </tr>
           </thead>
           <tbody>
@@ -402,7 +400,7 @@ export default function CredentialsPage() {
       <ConfirmModal
         open={exportOpen}
         title="평문 엑셀 내려받기"
-        message={`비밀번호가 평문으로 들어간 엑셀을 내려받습니다. 파일을 안전하게 다루세요. 계속하려면 "${EXPORT_WORD}"를 입력하세요.`}
+        message={`비밀번호가 평문으로 들어간 엑셀을 내려받을까요? 파일을 안전하게 다루세요. 계속하려면 "${EXPORT_WORD}"를 입력하세요.`}
         confirmLabel="내려받기"
         confirmDisabled={exportWord.trim() !== EXPORT_WORD}
         loading={exporting}

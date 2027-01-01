@@ -2079,9 +2079,7 @@ export default function LedgerTab({
               <th className="th-left">카테고리</th>
               <th className="th-left">결제수단</th>
               <th className="td-right">금액 (원)</th>
-              <th className="td-right">
-                <span className="sr-only">관리</span>
-              </th>
+              <th className="td-right">관리</th>
             </tr>
           </thead>
           <tbody>
