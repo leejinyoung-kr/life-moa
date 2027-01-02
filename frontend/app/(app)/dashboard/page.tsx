@@ -20,7 +20,7 @@ import {
   IconChevronRight,
 } from '@/components/icons';
 import { shortDate } from '@/lib/date';
-import { won, manwon, usd, currentMonth, daysUntil, WEEKDAY_LABEL } from '@/lib/finance';
+import { won, wonOrUnknown, manwon, usd, currentMonth, daysUntil, WEEKDAY_LABEL } from '@/lib/finance';
 import type { TransactionType } from '@/api/transaction';
 import type { DashboardEvType, DeadlineKind } from '@/api/dashboard';
 import { getNetWorthSummary } from '@/api/asset';
@@ -301,12 +301,12 @@ export default function DashboardPage() {
               </CardHeader>
               <div className="px-[18px] pt-4 pb-1.5 flex flex-col gap-3">
                 <span className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em] text-danger tabular-nums">
-                  −{won(forecast.totalMonthly)}
+                  {wonOrUnknown(forecast.totalMonthly, '−')}
                 </span>
                 <div className="grid grid-cols-2 border-y border-border-subtle">
                   <div className="py-2 flex flex-col">
                     <span className="text-[0.75rem] text-muted">구독 {forecast.subscriptions.count}건</span>
-                    <span className="tabular-nums">{won(forecast.subscriptions.monthly)}</span>
+                    <span className="tabular-nums">{wonOrUnknown(forecast.subscriptions.monthly)}</span>
                   </div>
                   <div className="py-2 pl-3.5 border-l border-border-subtle flex flex-col">
                     <span className="text-[0.75rem] text-muted">반복지출 {forecast.recurring.count}건</span>
@@ -315,19 +315,24 @@ export default function DashboardPage() {
                 </div>
               </div>
               <div className={`flex flex-col ${PANEL_SCROLL}`}>
-                {/* 카드 안 스크롤 없이 들어가게 금액이 큰 5건만 (서버가 월 환산액 큰 순으로 준다) */}
+                {/* 카드 안 스크롤 없이 들어가게 5건만 (서버가 금액을 모르는 항목, 월 환산액 큰 순으로 준다) */}
                 {forecast.items.slice(0, 5).map((it, i) => (
                   <ListRow
                     key={i}
                     name={it.name}
                     sub={`${it.kind === 'subscription' ? '구독' : '반복'} · ${it.cycle === 'yearly' ? '연' : it.cycle === 'weekly' ? '주' : '월'} ${it.currency === 'USD' ? usd(it.amount) : won(it.amount)}`}
-                    trailing={<span className="text-[0.84rem] tabular-nums text-danger">−{won(it.monthly)}</span>}
+                    trailing={
+                      <span className="text-[0.84rem] tabular-nums text-danger">{wonOrUnknown(it.monthly, '−')}</span>
+                    }
                   />
                 ))}
               </div>
               <p className="px-4.5 pt-2.5 pb-3.5 text-[0.72rem] text-muted">
-                {forecast.items.length > 5 && `금액이 큰 5건만 보입니다 (전체 ${forecast.items.length}건). `}연·주 단위
-                항목은 월로 환산한 추정치입니다.
+                {forecast.totalMonthly === null &&
+                  '환율을 받지 못해 달러 구독이 든 금액을 계산하지 못했습니다. 잠시 뒤 다시 열어 보세요. '}
+                {forecast.items.length > 5 &&
+                  `${forecast.totalMonthly === null ? '' : '금액이 큰 '}5건만 보입니다 (전체 ${forecast.items.length}건). `}
+                연·주 단위 항목은 월로 환산한 추정치입니다.
               </p>
             </Card>
           )}

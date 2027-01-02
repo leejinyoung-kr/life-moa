@@ -13,9 +13,10 @@ export interface Summary {
   upcoming: { type: DashboardEvType; title: string; date: string }[];
 }
 
+// 금액의 null — 달러 구독이 있는데 서버가 환율을 받지 못해 모르는 값
 export interface Forecast {
-  totalMonthly: number;
-  subscriptions: { count: number; monthly: number };
+  totalMonthly: number | null;
+  subscriptions: { count: number; monthly: number | null };
   recurring: { count: number; monthly: number };
   items: {
     name: string;
@@ -23,7 +24,7 @@ export interface Forecast {
     cycle: string;
     amount: number;
     currency: 'KRW' | 'USD';
-    monthly: number;
+    monthly: number | null;
   }[];
 }
 

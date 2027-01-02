@@ -113,6 +113,11 @@ export function won(n: number): string {
   return `${r < 0 ? '-' : ''}₩${Math.abs(r).toLocaleString('ko-KR')}`;
 }
 
+// 서버가 환율을 받지 못해 모를 수 있는 금액 — 모르면(null) 「확인 못 함」, 알면 앞에 부호를 붙인다
+export function wonOrUnknown(n: number | null, sign = ''): string {
+  return n === null ? '확인 못 함' : `${sign}${won(n)}`;
+}
+
 // 만 원 단위로 줄인 금액 (7,312,000 → "731만") — 막대 이름표처럼 좁은 자리용
 export function manwon(n: number): string {
   return `${Math.round(n / 10000).toLocaleString('ko-KR')}만`;

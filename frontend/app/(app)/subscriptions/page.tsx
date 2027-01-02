@@ -52,7 +52,7 @@ import {
   updateSubscription,
 } from '@/api/subscription';
 import { shortDate } from '@/lib/date';
-import { won, usd, daysUntil, localDate, activeWith } from '@/lib/finance';
+import { won, wonOrUnknown, usd, daysUntil, localDate, activeWith } from '@/lib/finance';
 import { CYCLE_LABEL, STATUS_LABEL, SUB_CURRENCY_LABEL } from '@/lib/subscription';
 import type { Subscription, SubscriptionCycle, SubscriptionStatus } from '@/api/subscription';
 import type { Category } from '@/api/category';
@@ -438,18 +438,18 @@ export default function SubscriptionsPage() {
           <StatCard
             icon={<IconRepeat />}
             tone="red"
-            value={won(summary.monthlyTotal)}
+            value={wonOrUnknown(summary.monthlyTotal)}
             valueTone="out"
             label="월 구독료"
-            change="월 환산 기준"
+            change={summary.monthlyTotal === null ? '환율을 받지 못했습니다' : '월 환산 기준'}
           />
           <StatCard
             icon={<IconCalendar />}
             tone="red"
-            value={won(summary.yearlyTotal)}
+            value={wonOrUnknown(summary.yearlyTotal)}
             valueTone="out"
             label="연 환산"
-            change="12개월 기준"
+            change={summary.yearlyTotal === null ? '환율을 받지 못했습니다' : '12개월 기준'}
           />
           <StatCard
             icon={<IconCube />}

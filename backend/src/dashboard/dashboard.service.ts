@@ -13,6 +13,19 @@ function toMonthly(amount: number, cycle: string): number {
   return amount;
 }
 
+// 금액 합계 — 모르는 금액(null)이 하나라도 있으면 null (일부만 더한 값을 합계처럼 보이지 않게)
+function sumKnown(amounts: (number | null)[]): number | null {
+  return amounts.reduce<number | null>(
+    (sum, n) => (sum === null || n === null ? null : sum + n),
+    0,
+  );
+}
+
+// 반올림 — 모르는 금액은 null 그대로
+function roundKnown(amount: number | null): number | null {
+  return amount === null ? null : Math.round(amount);
+}
+
 @Injectable()
 export class DashboardService {
   constructor(
@@ -85,7 +98,8 @@ export class DashboardService {
     };
   }
 
-  // 현금흐름 예측 — 활성 구독 + 자동이체 설정된 반복 지출을 월 단위로 환산·합산해 다음 달 고정지출을 추정
+  // 현금흐름 예측 — 활성 구독 + 자동이체 설정된 반복 지출을 월 단위로 환산·합산해 다음 달 고정지출을 추정.
+  // 달러 구독이 있는데 환율을 모르면 그 금액이 든 값만 null
   async cashflowForecast(userId: number) {
     const [subs, recurring] = await Promise.all([
       this.prisma.subscription.findMany({
@@ -109,20 +123,20 @@ export class DashboardService {
     // USD 구독이 하나라도 있을 때만 환율 조회 (구독 요약과 동일한 방식 — 행마다 호출하지 않고 1회만 재사용)
     const hasUsd = subs.some((s) => s.currency === 'USD');
     const usdToKrwRate = hasUsd
-      ? await this.exchangeRate.getExchangeRate('USD', 'KRW')
+      ? await this.exchangeRate.getRateOrLast('USD', 'KRW')
       : 1;
 
     // 구독: USD면 원화 환산 후 주기 환산 (표시용 amount/currency는 원래 통화 유지)
     const subItems = subs.map((s) => {
       const amount = s.amount.toNumber();
-      const krwAmount = s.currency === 'USD' ? amount * usdToKrwRate : amount;
+      const rate = s.currency === 'USD' ? usdToKrwRate : 1;
       return {
         name: s.name,
         kind: 'subscription' as const,
         cycle: s.cycle,
         amount,
         currency: s.currency,
-        monthly: toMonthly(krwAmount, s.cycle),
+        monthly: rate === null ? null : toMonthly(amount * rate, s.cycle),
       };
     });
 
@@ -140,20 +154,22 @@ export class DashboardService {
       };
     });
 
-    const subMonthly = subItems.reduce((s, i) => s + i.monthly, 0);
-    const recMonthly = recItems.reduce((s, i) => s + i.monthly, 0);
+    const subMonthly = sumKnown(subItems.map((i) => i.monthly));
+    const recMonthly = sumKnown(recItems.map((i) => i.monthly));
+    // 금액을 모르는 항목은 맨 앞 — 화면이 큰 것 5건만 보여 줘서 뒤에 두면 왜 합계가 없는지 안 보인다
+    const order = (n: number | null) => n ?? Number.MAX_VALUE;
     const items = [...subItems, ...recItems].sort(
-      (a, b) => b.monthly - a.monthly,
+      (a, b) => order(b.monthly) - order(a.monthly),
     );
 
     return {
-      totalMonthly: Math.round(subMonthly + recMonthly),
+      totalMonthly: roundKnown(sumKnown([subMonthly, recMonthly])),
       subscriptions: {
         count: subItems.length,
-        monthly: Math.round(subMonthly),
+        monthly: roundKnown(subMonthly),
       },
-      recurring: { count: recItems.length, monthly: Math.round(recMonthly) },
-      items: items.map((i) => ({ ...i, monthly: Math.round(i.monthly) })),
+      recurring: { count: recItems.length, monthly: roundKnown(recMonthly) },
+      items: items.map((i) => ({ ...i, monthly: roundKnown(i.monthly) })),
     };
   }
 

@@ -31,8 +31,9 @@ export interface Subscription {
 }
 
 export interface SubscriptionSummary {
-  monthlyTotal: number;
-  yearlyTotal: number;
+  // 합계의 null — 달러 구독이 있는데 서버가 환율을 받지 못해 모르는 값
+  monthlyTotal: number | null;
+  yearlyTotal: number | null;
   activeCount: number;
   nextPayment: { days: number; name: string } | null;
   // 체험 종료 임박 배너용 — 첫 체험 구독 (목록 페이징과 무관). 결제일은 항상 존재

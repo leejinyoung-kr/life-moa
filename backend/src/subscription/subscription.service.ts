@@ -19,14 +19,15 @@ function toDateStr(d: Date | null): string | null {
   return d ? d.toISOString().slice(0, 10) : null;
 }
 
-// 주기별 청구액을 월 기준으로 환산 (연→/12, 주→*52/12). USD면 rate로 원화 환산 후 계산
+// 주기별 청구액을 월 기준으로 환산 (연→/12, 주→*52/12). USD면 rate로 원화 환산 후 계산 — 환율을 모르면(null) null
 function toMonthly(
   amount: number,
   cycle: SubscriptionCycle,
   currency: SubscriptionCurrency,
-  usdToKrwRate: number,
-): number {
-  const krwAmount = currency === 'USD' ? amount * usdToKrwRate : amount;
+  usdToKrwRate: number | null,
+): number | null {
+  if (currency === 'USD' && usdToKrwRate === null) return null;
+  const krwAmount = currency === 'USD' ? amount * usdToKrwRate! : amount;
   if (cycle === 'yearly') return krwAmount / 12;
   if (cycle === 'weekly') return (krwAmount * 52) / 12;
   return krwAmount;
@@ -79,7 +80,8 @@ export class SubscriptionService {
     return rows.map((r) => this.toDto(r));
   }
 
-  // 요약 — 월 구독료 합계 / 연 환산 / 활성 구독 수 / 다음 결제까지(최소 D-day + 서비스명)
+  // 요약 — 월 구독료 합계 / 연 환산 / 활성 구독 수 / 다음 결제까지(최소 D-day + 서비스명).
+  // 달러 구독이 있는데 환율을 모르면 합계 둘만 null — 일부만 더한 금액을 합계처럼 보이지 않게
   async summary(userId: number) {
     const rows = await this.prisma.subscription.findMany({
       where: { user_id: userId, deleted_at: null },
@@ -91,16 +93,19 @@ export class SubscriptionService {
     // USD 구독이 하나라도 있을 때만 환율 조회 (행마다 호출하지 않고 1회만 재사용)
     const hasUsd = billing.some((r) => r.currency === 'USD');
     const usdToKrwRate = hasUsd
-      ? await this.exchangeRate.getExchangeRate('USD', 'KRW')
+      ? await this.exchangeRate.getRateOrLast('USD', 'KRW')
       : 1;
 
     // 월 · 연 합계는 각각 반올림 전 값에서 — 반올림한 월 합계에 12를 곱하면 연 구독료가 몇 원씩 틀어진다
-    const monthlyRaw = billing.reduce(
-      (sum, r) =>
-        sum + toMonthly(r.amount.toNumber(), r.cycle, r.currency, usdToKrwRate),
-      0,
-    );
-    const monthlyTotal = Math.round(monthlyRaw);
+    const monthlyRaw = billing.reduce<number | null>((sum, r) => {
+      const monthly = toMonthly(
+        r.amount.toNumber(),
+        r.cycle,
+        r.currency,
+        usdToKrwRate,
+      );
+      return sum === null || monthly === null ? null : sum + monthly;
+    }, 0);
 
     // 다음 결제 임박 — 오늘(KST) 이후 가장 가까운 결제일
     const today = kstToday();
@@ -129,8 +134,8 @@ export class SubscriptionService {
       : null;
 
     return {
-      monthlyTotal,
-      yearlyTotal: Math.round(monthlyRaw * 12),
+      monthlyTotal: monthlyRaw === null ? null : Math.round(monthlyRaw),
+      yearlyTotal: monthlyRaw === null ? null : Math.round(monthlyRaw * 12),
       activeCount: billing.length,
       nextPayment: upcoming ? { days: nextDays, name: upcoming.name } : null,
       trial,

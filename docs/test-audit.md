@@ -53,6 +53,8 @@
 | `recurring-schedule/recurring-schedule.service.spec.ts` | 자동이체 설정 필수값 · 토글 · 삭제 | 행동 검증 | 예외 · `active` 값 · 목록 길이 |
 | `subscription/billing-date.util.spec.ts` | 결제일 계산 — 말일 클램프 후 원래 결제일 복귀, 윤일, 여러 주기 넘기기, KST 오늘 | 행동 검증 (순수 함수) | 날짜 비교 |
 | `subscription/subscription.service.spec.ts` | 구독 요약의 USD 환율 환산 | 행동 검증 | 월 · 연 합계 숫자, KRW 만 있으면 환율 API 미호출 |
+| `exchange-rate/exchange-rate.service.spec.ts` | 환율 서버가 안 될 때 | 행동 검증 | 마지막 환율 · 7일 지나면 null · 1분 쉬기 · 가계부용은 던짐 |
+| `dashboard/dashboard.service.spec.ts` | 현금흐름 예측의 환율 처리 | 행동 검증 | 합계 숫자, 환율을 모르면 달러가 든 금액만 null |
 
 ### backend — 파일 · 운영
 

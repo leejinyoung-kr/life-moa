@@ -107,7 +107,7 @@ Base URL: `http://localhost:8000/api/v1`
 | Method | Endpoint | 설명 |
 | --- | --- | --- |
 | GET | /subscriptions | 구독 목록 |
-| GET | /subscriptions/summary | 요약 (월 총액/연 총액/구독 수) |
+| GET | /subscriptions/summary | 요약 (월 총액/연 총액/구독 수) — 달러 구독이 있는데 환율을 모르면 총액 둘은 `null` |
 | POST | /subscriptions | 구독 추가 (`autoLedger?` — 가계부 자동 등록, 기본 `true`) |
 | PUT | /subscriptions/:id | 구독 수정 |
 | DELETE | /subscriptions/:id | 구독 삭제 (soft delete) |
@@ -204,7 +204,7 @@ Base URL: `http://localhost:8000/api/v1`
 | Method | Endpoint | 설명 |
 | --- | --- | --- |
 | GET | /dashboard/summary | 요약 — 이번 달 수입/지출·순자산·활성구독(`activeSubs` = 결제 중 + 체험, `trialSubs` = 그중 체험) + 최근 거래·다가오는 일정 |
-| GET | /dashboard/cashflow-forecast | 현금흐름 예측 — 활성 구독 + 반복 지출거래 월 환산·합산 |
+| GET | /dashboard/cashflow-forecast | 현금흐름 예측 — 활성 구독 + 반복 지출거래 월 환산·합산. 환율을 모르면 달러가 든 금액만 `null` |
 | GET | /dashboard/deadlines | 통합 D-day — 예적금만기·구독결제 임박순 |
 
 ## 계정 보관함

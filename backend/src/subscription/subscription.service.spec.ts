@@ -21,7 +21,7 @@ describe('SubscriptionService.summary', () => {
       },
     };
     exchangeRate = {
-      getExchangeRate: jest.fn(async () => 1400),
+      getRateOrLast: jest.fn(async () => 1400),
     } as unknown as ExchangeRateService;
   });
 
@@ -49,16 +49,27 @@ describe('SubscriptionService.summary', () => {
     row({ amount: 10000, currency: 'KRW' });
     const res = await svc().summary(1);
     expect(res.monthlyTotal).toBe(10000);
-    expect(exchangeRate.getExchangeRate).not.toHaveBeenCalled();
+    expect(exchangeRate.getRateOrLast).not.toHaveBeenCalled();
   });
 
   it('USD 구독은 환율을 반영해 원화 합계에 더해진다', async () => {
     row({ amount: 10000, currency: 'KRW' });
     row({ amount: 10, currency: 'USD' }); // 10 * 1400 = 14000
     const res = await svc().summary(1);
-    expect(exchangeRate.getExchangeRate).toHaveBeenCalledWith('USD', 'KRW');
+    expect(exchangeRate.getRateOrLast).toHaveBeenCalledWith('USD', 'KRW');
     expect(res.monthlyTotal).toBe(24000);
     expect(res.yearlyTotal).toBe(24000 * 12);
+  });
+
+  it('환율을 모르면 합계만 null 이고 구독 수 · 다음 결제는 그대로 준다', async () => {
+    (exchangeRate.getRateOrLast as jest.Mock).mockResolvedValue(null);
+    row({ amount: 10000, currency: 'KRW' });
+    row({ amount: 10, currency: 'USD' });
+    const res = await svc().summary(1);
+    expect(res.monthlyTotal).toBeNull();
+    expect(res.yearlyTotal).toBeNull();
+    expect(res.activeCount).toBe(2);
+    expect(res.nextPayment?.name).toBe('테스트 구독');
   });
 
   // 예전에는 월 환산액(7,417)을 반올림한 뒤 12를 곱해 89,004원이 나왔다
@@ -75,7 +86,7 @@ describe('SubscriptionService.update (일시정지 해제)', () => {
   let current: any;
   let prisma: any;
   const exchangeRate = {
-    getExchangeRate: jest.fn(),
+    getRateOrLast: jest.fn(),
   } as unknown as ExchangeRateService;
   const svc = () => new SubscriptionService(prisma, exchangeRate);
   const d = (s: string) => new Date(`${s}T00:00:00Z`);
